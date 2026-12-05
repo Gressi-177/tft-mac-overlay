@@ -144,4 +144,26 @@ struct TFTDomainTests {
         #expect(bestAugMarker != nil)
         #expect(abs((bestAugMarker?.normX ?? 0) - 0.70) < 0.01)
     }
+
+    @Test("2560x1440 Real 16:9 TFT Shop & Augment boxes align with Riot UMG slot coordinates")
+    func testReal2560x1440TFTAlignment() {
+        let winW = 2560.0
+        let winH = 1440.0
+        let scale = 1440.0 / 1080.0 // 1.333333
+
+        // Real TFT Slot 0: short left-aligned champion name "Zac" at x=500/1920 (0.2604), yTop=1046/1080 (0.9685)
+        // True Slot 0 center in 2560x1440 is 575 * 1.3333 = 766.7, width ~256, height ~197
+        let slot0 = TFTSpatialLayout.shopCardBox(normX: 500.0 / 1920.0, normYTop: 1046.0 / 1080.0, winW: winW, winH: winH)
+        #expect(abs(slot0.frameCenterX - 575.0 * scale) <= 8.0)
+        #expect(slot0.frameWidth >= 240.0 && slot0.frameWidth <= 270.0)
+        #expect(slot0.frameHeight >= 180.0 && slot0.frameHeight <= 215.0)
+
+        // Real TFT Augment 0: title at x=552/1920 (0.2875), yTop=555/1080 (0.5139)
+        // True Augment 0 top edge is ~290 * 1.3333 = 386.7, so badgeY must sit above 380 (never inside the icon at y=593!)
+        let aug0 = TFTSpatialLayout.augmentCardBox(normX: 552.0 / 1920.0, normYTop: 555.0 / 1080.0, winW: winW, winH: winH)
+        #expect(abs(aug0.frameCenterX - 552.0 * scale) <= 10.0)
+        #expect(aug0.frameWidth >= 400.0)
+        #expect(aug0.frameHeight >= 600.0)
+        #expect(aug0.badgeY <= 375.0)
+    }
 }

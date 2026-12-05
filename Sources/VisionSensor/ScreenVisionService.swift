@@ -49,7 +49,7 @@ public final class ScreenVisionService: Sendable {
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = false
         request.recognitionLanguages = ["vi-VN", "en-US"]
-        request.minimumTextHeight = 0.012
+        request.minimumTextHeight = 0.008
 
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
         try handler.perform([request])

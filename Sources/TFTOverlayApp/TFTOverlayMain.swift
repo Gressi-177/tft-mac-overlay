@@ -13,9 +13,14 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
     private var store: OverlayStateStore?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
-
         let args = CommandLine.arguments
+        if let hIdx = args.firstIndex(of: "--headless-verify-2k"), hIdx + 2 < args.count {
+            NSApp.setActivationPolicy(.prohibited)
+            runHeadless2KVerification(augOutPath: args[hIdx + 1], shopOutPath: args[hIdx + 2])
+            return
+        }
+
+        NSApp.setActivationPolicy(.accessory)
         var logPath: String? = nil
         if let idx = args.firstIndex(of: "--log"), idx + 1 < args.count {
             logPath = args[idx + 1]
@@ -295,6 +300,55 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
            let rep = NSBitmapImageRep(data: tiff),
            let png = rep.representation(using: .png, properties: [:]) {
             try? png.write(to: URL(fileURLWithPath: path))
+        }
+    }
+
+    @MainActor
+    private func runHeadless2KVerification(augOutPath: String, shopOutPath: String) {
+        Task { @MainActor in
+            do {
+                let db = try MetaDatabase.loadBestAvailable()
+                let store = OverlayStateStore(db: db)
+                store.activatePlaybook(id: store.playbooks[0].id)
+                let size = CGSize(width: 2560, height: 1440)
+
+                for (scenarioIdx, outPath) in [(0, augOutPath), (3, shopOutPath)] {
+                    store.demoController.activeScenarioIndex = scenarioIdx
+                    let simRenderer = ImageRenderer(
+                        content: DemoSimulatorView(controller: store.demoController)
+                            .frame(width: size.width, height: size.height)
+                    )
+                    simRenderer.scale = 1.0
+                    guard let cgImg = simRenderer.cgImage,
+                          let baseImg = simRenderer.nsImage else { continue }
+
+                    let parsed = try store.visionService.recognizeHUD(from: cgImg, sourceName: "Headless2K")
+                    store.telemetry = parsed
+                    store.recommendation = store.engine.evaluate(telemetry: parsed, playbook: store.activePlaybook)
+
+                    let overRenderer = ImageRenderer(
+                        content: SpatialOverlayRootView(store: store)
+                            .frame(width: size.width, height: size.height)
+                    )
+                    overRenderer.scale = 1.0
+
+                    let bounds = NSRect(origin: .zero, size: size)
+                    let composite = NSImage(size: size)
+                    composite.lockFocus()
+                    baseImg.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1.0)
+                    overRenderer.nsImage?.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1.0)
+                    composite.unlockFocus()
+
+                    if let tiff = composite.tiffRepresentation,
+                       let rep = NSBitmapImageRep(data: tiff),
+                       let png = rep.representation(using: .png, properties: [:]) {
+                        try png.write(to: URL(fileURLWithPath: outPath))
+                    }
+                }
+            } catch {
+                fputs("Headless 2K verify error: \(error)\n", stderr)
+            }
+            NSApp.terminate(nil)
         }
     }
 }

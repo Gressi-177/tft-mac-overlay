@@ -51,7 +51,7 @@ public struct CoachEngine: Sendable {
                 }
             }
 
-            if obs.normYTop >= 0.16 && obs.normYTop <= 0.74 && obs.normX >= 0.08 && obs.normX <= 0.92 {
+            if obs.normYTop >= 0.36 && obs.normYTop <= 0.64 && obs.normX >= 0.16 && obs.normX <= 0.84 {
                 if let aug = db.matchAugment(from: clean) {
                     if !augments.contains(aug) {
                         augments.append(aug)
@@ -62,13 +62,15 @@ public struct CoachEngine: Sendable {
                 }
             }
 
-            if obs.normYTop >= 0.76 && obs.normX >= 0.12 && obs.normX <= 0.94 {
+            if obs.normYTop >= 0.86 && obs.normX >= 0.23 && obs.normX <= 0.80 {
                 if let unit = db.matchShopUnit(from: clean) {
                     if !shopUnits.contains(unit) {
                         shopUnits.append(unit)
                     }
-                    // Keep every distinct horizontal shop card slot (5 slots are ~0.12-0.16 apart)
-                    if !locatedShopSlots.contains(where: { abs($0.normX - obs.normX) < 0.055 }) {
+                    let slotIdx = TFTSpatialLayout.shopSlotIndex(normX: obs.normX, winW: 1920, winH: 1080)
+                    if !locatedShopSlots.contains(where: {
+                        TFTSpatialLayout.shopSlotIndex(normX: $0.normX, winW: 1920, winH: 1080) == slotIdx
+                    }) {
                         locatedShopSlots.append(
                             LocatedShopSlot(
                                 unit: unit,
@@ -85,7 +87,7 @@ public struct CoachEngine: Sendable {
 
         // Combine vertically stacked 2-line Augment titles
         let centerObs = observations
-            .filter { $0.normYTop >= 0.16 && $0.normYTop <= 0.74 && $0.normX >= 0.08 && $0.normX <= 0.92 }
+            .filter { $0.normYTop >= 0.36 && $0.normYTop <= 0.64 && $0.normX >= 0.16 && $0.normX <= 0.84 }
             .sorted { $0.normYTop < $1.normYTop }
         if centerObs.count >= 2 {
             for i in 0..<(centerObs.count - 1) {
@@ -260,8 +262,13 @@ public struct CoachEngine: Sendable {
             )
         }
 
-        // 2) In-Place Augment Card Rank & Tier Markers
-        if !telemetry.locatedAugments.isEmpty {
+        // 2) In-Place Augment Card Rank & Tier Markers (guard against single stray OCR match during combat rounds)
+        let isAugmentStage = ["2-1", "3-2", "4-2"].contains(telemetry.stage?.label ?? "")
+        let hasAugmentHeader = telemetry.rawLines.contains { line in
+            let n = MetaDatabase.normalize(line)
+            return n.contains("nang cap") || n.contains("augment")
+        }
+        if telemetry.locatedAugments.count >= 2 || (telemetry.locatedAugments.count == 1 && (isAugmentStage || hasAugmentHeader)) {
             let tierScore: (String) -> Double = { t in
                 switch t {
                 case "S": return 5.0

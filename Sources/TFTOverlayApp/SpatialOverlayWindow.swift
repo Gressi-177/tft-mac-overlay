@@ -29,6 +29,11 @@ public final class SpatialOverlayPanel: NSPanel {
 
     override public var canBecomeKey: Bool { false }
     override public var canBecomeMain: Bool { false }
+
+    /// Never let macOS AppKit clamp or shift the overlay frame below the Menu Bar or Notch.
+    override public func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        frameRect
+    }
 }
 
 public struct SpatialOverlayRootView: View {
@@ -121,38 +126,38 @@ private struct SpatialShopCardOverlay: View {
     }
 
     var body: some View {
-        let cardW = max(108, min(172, winW * 0.138))
-        let cardH = max(76, min(132, winH * 0.146))
-        let centerX = min(max(normX * winW, cardW * 0.5 + 8), winW - cardW * 0.5 - 8)
-        let cardBottomY = min(winH - 6, (normYTop + 0.038) * winH)
-        let cardCenterY = cardBottomY - cardH * 0.5
-        let badgeY = cardBottomY - cardH + 2
+        let box = TFTSpatialLayout.shopCardBox(
+            normX: normX,
+            normYTop: normYTop,
+            winW: Double(winW),
+            winH: Double(winH)
+        )
+        let fontScale = CGFloat(max(0.85, min(1.35, box.uiScale)))
 
         ZStack {
-            // Glowing border frame directly over the Shop slot card
-            RoundedRectangle(cornerRadius: 9)
-                .stroke(accentColor, lineWidth: 3)
+            // Glowing border frame snapped 1:1 to the exact Riot UMG Shop Slot
+            RoundedRectangle(cornerRadius: 8 * fontScale)
+                .stroke(accentColor, lineWidth: 3.0 * fontScale)
                 .background(
-                    RoundedRectangle(cornerRadius: 9)
-                        .fill(accentColor.opacity(0.08))
+                    RoundedRectangle(cornerRadius: 8 * fontScale)
+                        .fill(accentColor.opacity(0.07))
                 )
-                .shadow(color: accentColor.opacity(0.85), radius: 8, x: 0, y: 0)
-                .frame(width: cardW, height: cardH)
-                .position(x: centerX, y: cardCenterY)
+                .shadow(color: accentColor.opacity(0.85), radius: 8 * fontScale, x: 0, y: 0)
+                .frame(width: box.frameWidth, height: box.frameHeight)
+                .position(x: box.frameCenterX, y: box.frameCenterY)
 
             // Crisp Role Pill straddling the top border of the Shop card
-            // (never covers Gold/Streak above the shop, and never covers Champion Name/Cost at the bottom!)
             Text(role.rawValue)
-                .font(.system(size: 10.5, weight: .black))
+                .font(.system(size: 11 * fontScale, weight: .black))
                 .foregroundColor(.black)
                 .lineLimit(1)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 3)
+                .padding(.horizontal, 9 * fontScale)
+                .padding(.vertical, 3 * fontScale)
                 .background(accentColor)
-                .cornerRadius(6)
-                .shadow(color: Color.black.opacity(0.8), radius: 4, x: 0, y: 1)
+                .cornerRadius(6 * fontScale)
+                .shadow(color: Color.black.opacity(0.85), radius: 4, x: 0, y: 1)
                 .fixedSize()
-                .position(x: centerX, y: badgeY)
+                .position(x: box.badgeX, y: box.badgeY)
         }
     }
 }
@@ -198,52 +203,54 @@ private struct SpatialAugmentCardOverlay: View {
     }
 
     var body: some View {
-        let cardW = max(175, min(260, winW * 0.225))
-        let cardH = max(145, min(235, winH * 0.285))
-        let centerX = min(max(normX * winW, cardW * 0.5 + 12), winW - cardW * 0.5 - 12)
-        let cardCenterY = min(winH * 0.62, max(winH * 0.34, (normYTop - 0.015) * winH))
-        let badgeY = max(46, cardCenterY - cardH * 0.5 - 24)
+        let box = TFTSpatialLayout.augmentCardBox(
+            normX: normX,
+            normYTop: normYTop,
+            winW: Double(winW),
+            winH: Double(winH)
+        )
+        let fontScale = CGFloat(max(0.85, min(1.35, box.uiScale)))
 
         ZStack {
             if isBestPick {
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(bannerColor, lineWidth: 3.5)
+                RoundedRectangle(cornerRadius: 12 * fontScale)
+                    .stroke(bannerColor, lineWidth: 3.5 * fontScale)
                     .background(
-                        RoundedRectangle(cornerRadius: 12)
+                        RoundedRectangle(cornerRadius: 12 * fontScale)
                             .fill(bannerColor.opacity(0.06))
                     )
-                    .shadow(color: bannerColor.opacity(0.9), radius: 10, x: 0, y: 0)
-                    .frame(width: cardW, height: cardH)
-                    .position(x: centerX, y: cardCenterY)
+                    .shadow(color: bannerColor.opacity(0.9), radius: 10 * fontScale, x: 0, y: 0)
+                    .frame(width: box.frameWidth, height: box.frameHeight)
+                    .position(x: box.frameCenterX, y: box.frameCenterY)
             }
 
             VStack(spacing: 2) {
                 VStack(spacing: 2) {
                     Text(headlineText)
-                        .font(.system(size: isBestPick ? 11.5 : 10.5, weight: .black))
+                        .font(.system(size: (isBestPick ? 12.0 : 11.0) * fontScale, weight: .black))
                         .foregroundColor(isAvoid ? .white : .black)
                         .lineLimit(1)
 
                     if let synergyNote, !synergyNote.isEmpty {
                         Text(synergyNote)
-                            .font(.system(size: 9.5, weight: .bold))
+                            .font(.system(size: 10.0 * fontScale, weight: .bold))
                             .foregroundColor(isAvoid ? .white.opacity(0.9) : .black.opacity(0.85))
                             .lineLimit(1)
                     }
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
+                .padding(.horizontal, 11 * fontScale)
+                .padding(.vertical, 5 * fontScale)
                 .background(bannerColor)
-                .cornerRadius(8)
-                .shadow(color: Color.black.opacity(0.8), radius: 6, x: 0, y: 2)
+                .cornerRadius(8 * fontScale)
+                .shadow(color: Color.black.opacity(0.85), radius: 6, x: 0, y: 2)
 
                 Text("▼")
-                    .font(.system(size: 10, weight: .black))
+                    .font(.system(size: 10 * fontScale, weight: .black))
                     .foregroundColor(bannerColor)
                     .offset(y: -3)
             }
             .fixedSize()
-            .position(x: centerX, y: badgeY)
+            .position(x: box.badgeX, y: box.badgeY)
         }
     }
 }
@@ -268,48 +275,53 @@ private struct SpatialHUDTempoPill: View {
     }
 
     var body: some View {
-        let posX = min(max(normX * winW + 70, 165), winW * 0.46)
-        let posY = min(max(normYTop * winH - 14, winH * 0.64), winH * 0.86)
+        let pos = TFTSpatialLayout.hudTempoPillPosition(
+            normX: normX,
+            normYTop: normYTop,
+            winW: Double(winW),
+            winH: Double(winH)
+        )
+        let fontScale = CGFloat(max(0.85, min(1.30, pos.uiScale)))
 
-        HStack(spacing: 6) {
-            HStack(spacing: 3) {
+        HStack(spacing: 6 * fontScale) {
+            HStack(spacing: 3 * fontScale) {
                 Text("F")
-                    .font(.system(size: 9.5, weight: .black, design: .monospaced))
-                    .padding(.horizontal, 4).padding(.vertical, 1.5)
+                    .font(.system(size: 10 * fontScale, weight: .black, design: .monospaced))
+                    .padding(.horizontal, 4.5 * fontScale).padding(.vertical, 1.5 * fontScale)
                     .background(Color.purple)
                     .foregroundColor(.white)
-                    .cornerRadius(3)
+                    .cornerRadius(3.5 * fontScale)
                 Text(fLabel)
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 10.5 * fontScale, weight: .bold))
                     .foregroundColor(.white)
                     .lineLimit(1)
             }
 
-            Divider().frame(height: 12).background(Color.white.opacity(0.25))
+            Divider().frame(height: 13 * fontScale).background(Color.white.opacity(0.25))
 
-            HStack(spacing: 3) {
+            HStack(spacing: 3 * fontScale) {
                 Text("D")
-                    .font(.system(size: 9.5, weight: .black, design: .monospaced))
-                    .padding(.horizontal, 4).padding(.vertical, 1.5)
+                    .font(.system(size: 10 * fontScale, weight: .black, design: .monospaced))
+                    .padding(.horizontal, 4.5 * fontScale).padding(.vertical, 1.5 * fontScale)
                     .background(rollColor)
                     .foregroundColor(.black)
-                    .cornerRadius(3)
+                    .cornerRadius(3.5 * fontScale)
                 Text(dLabel)
-                    .font(.system(size: 10, weight: .heavy))
+                    .font(.system(size: 10.5 * fontScale, weight: .heavy))
                     .foregroundColor(rollColor)
                     .lineLimit(1)
             }
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 10 * fontScale)
+        .padding(.vertical, 5 * fontScale)
         .background(Color(red: 0.06, green: 0.08, blue: 0.13).opacity(0.92))
         .overlay(
-            RoundedRectangle(cornerRadius: 7)
-                .stroke(rollColor.opacity(0.65), lineWidth: 1.2)
+            RoundedRectangle(cornerRadius: 7 * fontScale)
+                .stroke(rollColor.opacity(0.65), lineWidth: 1.3)
         )
-        .cornerRadius(7)
-        .shadow(color: Color.black.opacity(0.7), radius: 5, x: 0, y: 2)
+        .cornerRadius(7 * fontScale)
+        .shadow(color: Color.black.opacity(0.75), radius: 5, x: 0, y: 2)
         .fixedSize()
-        .position(x: posX, y: posY)
+        .position(x: pos.x, y: pos.y)
     }
 }

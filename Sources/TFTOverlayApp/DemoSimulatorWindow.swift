@@ -43,7 +43,7 @@ public final class DemoSimulatorController: ObservableObject {
             win.makeKeyAndOrderFront(nil)
             return
         }
-        let rect = NSRect(x: 60, y: 100, width: 1020, height: 630)
+        let rect = NSRect(x: 60, y: 80, width: 1280, height: 720)
         let win = NSWindow(
             contentRect: rect,
             styleMask: [.titled, .closable, .miniaturizable],
@@ -82,145 +82,147 @@ struct DemoSimulatorView: View {
     }
 
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Color(red: 0.08, green: 0.11, blue: 0.18), Color(red: 0.05, green: 0.07, blue: 0.12)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+        GeometryReader { geo in
+            let winW = max(640, geo.size.width)
+            let winH = max(360, geo.size.height)
+            let scale = min(winW / 1920.0, winH / 1080.0)
 
-            VStack(spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                LinearGradient(
+                    colors: [Color(red: 0.08, green: 0.11, blue: 0.18), Color(red: 0.05, green: 0.07, blue: 0.12)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
+                // Top Stage Bar
                 HStack {
                     Text("MÔ PHỎNG MÀN HÌNH ĐTCL")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: 14 * scale, weight: .bold))
                         .foregroundColor(.white.opacity(0.5))
                     Spacer()
                     Text(current.stage)
-                        .font(.system(size: 26, weight: .heavy, design: .rounded))
+                        .font(.system(size: 28 * scale, weight: .heavy, design: .rounded))
                         .foregroundColor(.white)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 18 * scale)
+                        .padding(.vertical, 6 * scale)
                         .background(Color.black.opacity(0.65))
-                        .cornerRadius(8)
+                        .cornerRadius(8 * scale)
                     Spacer()
                     HStack(spacing: 6) {
                         ForEach(controller.scenarios) { sc in
                             Button(action: { controller.activeScenarioIndex = sc.id }) {
                                 Text("\(sc.id + 1)")
-                                    .font(.system(size: 12, weight: .bold))
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
+                                    .font(.system(size: 13 * scale, weight: .bold))
+                                    .padding(.horizontal, 8 * scale)
+                                    .padding(.vertical, 4 * scale)
                                     .background(controller.activeScenarioIndex == sc.id ? Color.orange : Color.white.opacity(0.15))
                                     .foregroundColor(.white)
-                                    .cornerRadius(6)
+                                    .cornerRadius(6 * scale)
                             }
                             .buttonStyle(.plain)
                         }
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
+                .padding(.horizontal, 24 * scale)
+                .padding(.top, 12 * scale)
 
-                Spacer()
-
+                // Exact Riot UMG Augment Cards (centered at winW*0.5 + [-408, 0, +405]*scale, y = winH*0.5 + 3*scale)
                 if !current.augments.isEmpty {
-                    VStack(spacing: 12) {
-                        Text("CHỌN MỘT NÂNG CẤP")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.7))
-                        HStack(spacing: 22) {
-                            ForEach(current.augments, id: \.self) { augName in
-                                VStack(spacing: 10) {
-                                    RoundedRectangle(cornerRadius: 8)
-                                        .fill(Color.purple.opacity(0.35))
-                                        .frame(width: 52, height: 52)
-                                    Text(augName)
-                                        .font(.system(size: 20, weight: .bold))
-                                        .foregroundColor(.white)
-                                        .multilineTextAlignment(.center)
-                                }
-                                .frame(width: 230, height: 175)
-                                .background(Color(red: 0.14, green: 0.17, blue: 0.26))
-                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.yellow.opacity(0.6), lineWidth: 2))
-                                .cornerRadius(12)
-                            }
+                    Text("CHỌN MỘT NÂNG CẤP")
+                        .font(.system(size: 22 * scale, weight: .bold))
+                        .foregroundColor(.white.opacity(0.8))
+                        .position(x: winW * 0.5, y: 205 * scale)
+
+                    ForEach(Array(current.augments.prefix(3).enumerated()), id: \.offset) { idx, augName in
+                        let cx = winW * 0.5 + CGFloat(TFTSpatialLayout.augmentSlotCenterOffsets1080[idx]) * scale
+                        let cy = winH * 0.5 + 3 * scale
+                        VStack(spacing: 22 * scale) {
+                            RoundedRectangle(cornerRadius: 10 * scale)
+                                .fill(Color.purple.opacity(0.35))
+                                .frame(width: 82 * scale, height: 82 * scale)
+                            Text(augName)
+                                .font(.system(size: 24 * scale, weight: .bold))
+                                .foregroundColor(.white)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 12 * scale)
                         }
+                        .frame(width: 336 * scale, height: 510 * scale)
+                        .background(Color(red: 0.14, green: 0.17, blue: 0.26))
+                        .overlay(RoundedRectangle(cornerRadius: 12 * scale).stroke(Color.yellow.opacity(0.55), lineWidth: 2))
+                        .cornerRadius(12 * scale)
+                        .position(x: cx, y: cy)
                     }
                 } else {
-                    VStack(spacing: 8) {
+                    VStack(spacing: 10 * scale) {
                         Text("Đang phát: \(current.name)")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.8))
-                        Text("Bấm 1 • 2 • 3 • 4 góc trên để đổi vòng đấu hoặc đổi Chiến Thuật trên Overlay để xem gợi ý tự thích ứng!")
-                            .font(.system(size: 13))
+                            .font(.system(size: 22 * scale, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.82))
+                        Text("Bấm 1 • 2 • 3 • 4 góc trên để đổi vòng đấu hoặc đổi Chiến Thuật trên Overlay!")
+                            .font(.system(size: 16 * scale))
                             .foregroundColor(.white.opacity(0.55))
                     }
+                    .position(x: winW * 0.5, y: winH * 0.45)
                 }
 
-                Spacer()
+                // Right Sidebar Player HP
+                HStack(spacing: 8 * scale) {
+                    Text("Bạn")
+                        .font(.system(size: 16 * scale, weight: .semibold))
+                        .foregroundColor(.green)
+                    Text("\(current.hp)")
+                        .font(.system(size: 28 * scale, weight: .heavy))
+                        .foregroundColor(.white)
+                }
+                .padding(.horizontal, 14 * scale)
+                .padding(.vertical, 8 * scale)
+                .background(Color.black.opacity(0.78))
+                .overlay(RoundedRectangle(cornerRadius: 8 * scale).stroke(Color.green, lineWidth: 2))
+                .cornerRadius(8 * scale)
+                .position(x: winW - 92 * scale, y: winH * 0.48)
 
-                VStack(spacing: 8) {
-                    HStack {
-                        Text("Lv. \(current.level)")
-                            .font(.system(size: 22, weight: .bold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 5)
-                            .background(Color.black.opacity(0.6))
-                            .cornerRadius(8)
-                        Spacer()
-                        Text("\(current.gold)")
-                            .font(.system(size: 24, weight: .heavy))
-                            .foregroundColor(Color(red: 1.0, green: 0.85, blue: 0.3))
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 5)
-                            .background(Color.black.opacity(0.65))
-                            .cornerRadius(8)
-                        Spacer()
-                        Spacer().frame(width: 110)
-                    }
-                    .padding(.horizontal, 28)
+                // Exact Riot UMG Level, Gold & 5 Left-Aligned Shop Cards
+                Text("Lv. \(current.level)")
+                    .font(.system(size: 22 * scale, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 14 * scale)
+                    .padding(.vertical, 5 * scale)
+                    .background(Color.black.opacity(0.7))
+                    .cornerRadius(7 * scale)
+                    .position(x: winW * 0.5 - 596 * scale, y: winH - 182 * scale)
 
-                    HStack(spacing: 12) {
-                        ForEach(current.shopUnits, id: \.self) { uName in
-                            VStack {
-                                Spacer()
-                                Text(uName)
-                                    .font(.system(size: 18, weight: .bold))
-                                    .foregroundColor(.white)
-                                    .padding(.vertical, 8)
-                                    .frame(maxWidth: .infinity)
-                                    .background(Color.black.opacity(0.75))
-                            }
-                            .frame(width: 165, height: 94)
-                            .background(Color(red: 0.16, green: 0.22, blue: 0.34))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.cyan.opacity(0.45), lineWidth: 1.5))
-                            .cornerRadius(8)
+                Text("\(current.gold)")
+                    .font(.system(size: 26 * scale, weight: .heavy))
+                    .foregroundColor(Color(red: 1.0, green: 0.85, blue: 0.3))
+                    .padding(.horizontal, 18 * scale)
+                    .padding(.vertical, 5 * scale)
+                    .background(Color.black.opacity(0.7))
+                    .cornerRadius(7 * scale)
+                    .position(x: winW * 0.5 - 65 * scale, y: winH - 184 * scale)
+
+                ForEach(Array(current.shopUnits.prefix(5).enumerated()), id: \.offset) { idx, uName in
+                    let cx = winW * 0.5 + CGFloat(TFTSpatialLayout.shopSlotCenterOffsets1080[idx]) * scale
+                    let cy = winH - 82 * scale
+                    VStack(spacing: 0) {
+                        Spacer()
+                        HStack {
+                            Text(uName)
+                                .font(.system(size: 19 * scale, weight: .bold))
+                                .foregroundColor(.white)
+                                .padding(.leading, 8 * scale)
+                            Spacer()
                         }
+                        .padding(.vertical, 5 * scale)
+                        .frame(maxWidth: .infinity)
+                        .background(Color.black.opacity(0.84))
                     }
-                    .padding(.bottom, 16)
+                    .frame(width: 192 * scale, height: 148 * scale)
+                    .background(Color(red: 0.16, green: 0.22, blue: 0.34))
+                    .overlay(RoundedRectangle(cornerRadius: 8 * scale).stroke(Color.cyan.opacity(0.45), lineWidth: 1.5))
+                    .cornerRadius(8 * scale)
+                    .position(x: cx, y: cy)
                 }
             }
-
-            HStack {
-                Spacer()
-                VStack(alignment: .trailing, spacing: 10) {
-                    HStack(spacing: 8) {
-                        Text("Bạn")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(.green)
-                        Text("\(current.hp)")
-                            .font(.system(size: 24, weight: .heavy))
-                            .foregroundColor(.white)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color.black.opacity(0.75))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.green, lineWidth: 2))
-                    .cornerRadius(8)
-                }
-                .padding(.trailing, 16)
-            }
+            .frame(width: winW, height: winH)
         }
     }
 }
