@@ -1,0 +1,310 @@
+import AppKit
+import SwiftUI
+import TFTDomain
+
+@MainActor
+final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
+    private var panel: FloatingOverlayPanel?
+    private var hostingView: NSHostingView<OverlayRootView>?
+    private var spatialPanel: SpatialOverlayPanel?
+    private var spatialHostingView: NSHostingView<SpatialOverlayRootView>?
+    private var hubController: MetaHubWindowController?
+    private var statusItem: NSStatusItem?
+    private var store: OverlayStateStore?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+
+        let args = CommandLine.arguments
+        var logPath: String? = nil
+        if let idx = args.firstIndex(of: "--log"), idx + 1 < args.count {
+            logPath = args[idx + 1]
+        }
+
+        do {
+            let db = try MetaDatabase.loadBestAvailable()
+            let stateStore = OverlayStateStore(db: db, logPath: logPath)
+            self.store = stateStore
+
+            let hub = MetaHubWindowController(store: stateStore)
+            self.hubController = hub
+
+            let host = NSHostingView(rootView: OverlayRootView(store: stateStore))
+            host.sizingOptions = [.intrinsicContentSize]
+            self.hostingView = host
+
+            let fitted = host.fittingSize
+            let screenRect = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+            let w = max(388, fitted.width)
+            let h = max(280, fitted.height)
+            let initialRect = NSRect(
+                x: screenRect.maxX - w - 16,
+                y: screenRect.maxY - h - 16,
+                width: w,
+                height: h
+            )
+
+            let overlayPanel = FloatingOverlayPanel(contentRect: initialRect)
+            overlayPanel.contentView = host
+            overlayPanel.orderFrontRegardless()
+            self.panel = overlayPanel
+
+            // Click-through Spatial AR Overlay Panel (aligned 1:1 with live TFT window)
+            let spHost = NSHostingView(rootView: SpatialOverlayRootView(store: stateStore))
+            self.spatialHostingView = spHost
+            let spPanel = SpatialOverlayPanel(contentRect: NSRect(x: 0, y: 0, width: 1020, height: 630))
+            spPanel.contentView = spHost
+            self.spatialPanel = spPanel
+
+            stateStore.onSpatialFrameChanged = { [weak self] targetRect in
+                guard let self, let spPanel = self.spatialPanel else { return }
+                if let rect = targetRect, rect.width >= 320, rect.height >= 240 {
+                    if spPanel.frame != rect {
+                        spPanel.setFrame(rect, display: true, animate: false)
+                    }
+                    if !spPanel.isVisible {
+                        spPanel.orderFrontRegardless()
+                    }
+                    self.panel?.orderFrontRegardless()
+                } else {
+                    if spPanel.isVisible {
+                        spPanel.orderOut(nil)
+                    }
+                }
+            }
+
+            let resizeToFit: @MainActor () -> Void = { [weak self] in
+                guard let self, let panel = self.panel, let host = self.hostingView else { return }
+                host.layoutSubtreeIfNeeded()
+                let target = host.fittingSize
+                if target.width > 50 && target.height > 30 {
+                    panel.updateSizePreservingTopRight(width: target.width, height: target.height, animated: false)
+                }
+            }
+
+            stateStore.onCollapseChanged = { _ in
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 30_000_000)
+                    resizeToFit()
+                }
+            }
+
+            stateStore.onLayoutHeightChanged = {
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 30_000_000)
+                    resizeToFit()
+                }
+            }
+
+            stateStore.onRequestOpenHub = { [weak hub] _ in
+                hub?.showWindow()
+            }
+
+            setupMenuBarItem()
+
+            GlobalHotKeyManager.shared.register(
+                onToggle: { [weak self] in
+                    guard let self, let panel = self.panel, let store = self.store else { return }
+                    if !panel.isVisible {
+                        panel.orderFrontRegardless()
+                    } else {
+                        store.toggleCollapsed()
+                    }
+                },
+                onScan: { [weak stateStore] in
+                    Task {
+                        await stateStore?.performSingleScan()
+                        resizeToFit()
+                    }
+                },
+                onOpenHub: { [weak stateStore] in
+                    stateStore?.openHub(section: 1)
+                }
+            )
+
+            let isVerifyRun = args.contains("--verify-demo")
+            stateStore.startBackgroundLoops(enableAutoMetaSync: !isVerifyRun)
+
+            if isVerifyRun {
+                runAutomatedVerification(args: args, stateStore: stateStore, overlayPanel: overlayPanel, resizeToFit: resizeToFit)
+            } else if args.contains("--open-hub") {
+                stateStore.openHub(section: 1)
+            }
+        } catch {
+            fputs("Failed to initialize TFTOverlay: \(error)\n", stderr)
+            NSApp.terminate(nil)
+        }
+    }
+
+    private func setupMenuBarItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.title = "♟ TFT"
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Ẩn / Thu gọn Overlay (⌥T)", action: #selector(menuToggleOverlay), keyEquivalent: "")
+        menu.addItem(withTitle: "Bật / Tắt Đè Khung Lên Shop & Lõi", action: #selector(menuToggleSpatial), keyEquivalent: "")
+        menu.addItem(withTitle: "Mở Kho Đội Hình Meta & Bài Tủ (⌥M)", action: #selector(menuOpenHub), keyEquivalent: "")
+        menu.addItem(withTitle: "Cập Nhật Dữ Liệu Meta Mới Nhất", action: #selector(menuSyncMeta), keyEquivalent: "")
+        menu.addItem(withTitle: "Mở Cửa Sổ Test Vision OCR", action: #selector(menuToggleDemo), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Thoát TFT Overlay", action: #selector(menuQuit), keyEquivalent: "q")
+        menu.items.forEach { $0.target = self }
+        item.menu = menu
+        self.statusItem = item
+    }
+
+    @objc private func menuToggleOverlay() {
+        guard let panel, let store else { return }
+        if !panel.isVisible { panel.orderFrontRegardless() }
+        else { store.toggleCollapsed() }
+    }
+
+    @objc private func menuToggleSpatial() {
+        guard let store else { return }
+        store.enableSpatialOverlay.toggle()
+        store.onSpatialFrameChanged?(store.enableSpatialOverlay ? store.targetGameCocoaFrame : nil)
+    }
+
+    @objc private func menuOpenHub() { store?.openHub(section: 1) }
+    @objc private func menuSyncMeta() { Task { await store?.syncLatestMetaNow(silent: false) } }
+    @objc private func menuToggleDemo() {
+        guard let store else { return }
+        if store.demoController.isVisible { store.demoController.closeWindow() }
+        else { store.demoController.showWindow() }
+    }
+    @objc private func menuQuit() { NSApp.terminate(nil) }
+
+    private func runAutomatedVerification(
+        args: [String],
+        stateStore: OverlayStateStore,
+        overlayPanel: FloatingOverlayPanel,
+        resizeToFit: @escaping @MainActor () -> Void
+    ) {
+        Task { @MainActor in
+            stateStore.demoController.showWindow()
+
+            // Open Hub early so remote champion & item portraits fetch & cache to disk!
+            stateStore.openHub(section: 1)
+            stateStore.activatePlaybook(id: stateStore.playbooks[0].id)
+
+            // Early game check (2-1: capture both In-Place Augment + Shop Spatial AR Composite AND right-side GPS panel)
+            stateStore.demoController.activeScenarioIndex = 0
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            await stateStore.performSingleScan()
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            if let saIdx = args.firstIndex(of: "--spatial-aug-screenshot"), saIdx + 1 < args.count {
+                Self.saveCompositePNG(
+                    baseView: stateStore.demoController.window?.contentView,
+                    stateStore: stateStore,
+                    to: args[saIdx + 1]
+                )
+            }
+            if let eIdx = args.firstIndex(of: "--early-screenshot"), eIdx + 1 < args.count {
+                stateStore.dismissedAugmentsForStage = "2-1"
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                resizeToFit()
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                Self.saveViewPNG(view: overlayPanel.contentView, to: args[eIdx + 1])
+            }
+
+            // Mid-late pivot check (4-5 Lv.9 Smeech 9-trait unlock + transition out/in diff)
+            if let mIdx = args.firstIndex(of: "--mid-screenshot"), mIdx + 1 < args.count {
+                stateStore.demoController.activeScenarioIndex = 2
+                try? await Task.sleep(nanoseconds: 900_000_000)
+                await stateStore.performSingleScan()
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                resizeToFit()
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                Self.saveViewPNG(view: overlayPanel.contentView, to: args[mIdx + 1])
+            }
+
+            // Final Exodia check (5-1 Lv.10 with Smeech/Sona/Rakan in shop!)
+            stateStore.demoController.activeScenarioIndex = 3
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            await stateStore.performSingleScan()
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            resizeToFit()
+            try? await Task.sleep(nanoseconds: 300_000_000)
+
+            if let ssIdx = args.firstIndex(of: "--spatial-shop-screenshot"), ssIdx + 1 < args.count {
+                Self.saveCompositePNG(
+                    baseView: stateStore.demoController.window?.contentView,
+                    stateStore: stateStore,
+                    to: args[ssIdx + 1]
+                )
+            }
+
+            if let sIdx = args.firstIndex(of: "--screenshot"), sIdx + 1 < args.count {
+                Self.saveViewPNG(view: overlayPanel.contentView, to: args[sIdx + 1])
+            }
+            if let hIdx = args.firstIndex(of: "--hub-screenshot"), hIdx + 1 < args.count {
+                if let hubWin = NSApp.windows.first(where: { $0.title.contains("Kho Đội Hình") }) {
+                    Self.saveViewPNG(view: hubWin.contentView, to: args[hIdx + 1])
+                }
+            }
+            if let bIdx = args.firstIndex(of: "--builder-screenshot"), bIdx + 1 < args.count {
+                stateStore.openHub(section: 0)
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                if let hubWin = NSApp.windows.first(where: { $0.title.contains("Kho Đội Hình") }) {
+                    Self.saveViewPNG(view: hubWin.contentView, to: args[bIdx + 1])
+                }
+            }
+
+            if args.contains("--auto-exit") {
+                NSApp.terminate(nil)
+            }
+        }
+    }
+
+    private static func saveViewPNG(view: NSView?, to path: String) {
+        guard let view else { return }
+        let bounds = view.bounds
+        guard bounds.width > 10, bounds.height > 10,
+              let rep = view.bitmapImageRepForCachingDisplay(in: bounds) else { return }
+        view.cacheDisplay(in: bounds, to: rep)
+        if let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: path))
+        }
+    }
+
+    @MainActor
+    private static func saveCompositePNG(baseView: NSView?, stateStore: OverlayStateStore, to path: String) {
+        guard let baseView else { return }
+        baseView.layoutSubtreeIfNeeded()
+        let bounds = baseView.bounds
+        guard bounds.width > 10, bounds.height > 10,
+              let baseRep = baseView.bitmapImageRepForCachingDisplay(in: bounds) else { return }
+        baseView.cacheDisplay(in: bounds, to: baseRep)
+
+        let renderer = ImageRenderer(
+            content: SpatialOverlayRootView(store: stateStore)
+                .frame(width: bounds.width, height: bounds.height)
+        )
+        renderer.scale = 2.0
+
+        let composite = NSImage(size: bounds.size)
+        composite.lockFocus()
+        let baseImg = NSImage(size: bounds.size)
+        baseImg.addRepresentation(baseRep)
+        baseImg.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1.0)
+        if let overImg = renderer.nsImage {
+            overImg.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1.0)
+        }
+        composite.unlockFocus()
+
+        if let tiff = composite.tiffRepresentation,
+           let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: path))
+        }
+    }
+}
+
+@main
+struct TFTOverlayMain {
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = OverlayAppDelegate()
+        app.delegate = delegate
+        app.run()
+    }
+}
