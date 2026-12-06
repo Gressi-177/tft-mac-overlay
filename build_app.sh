@@ -3,10 +3,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-echo "==> Compiling TFTOverlay v2 (Release ARM64)..."
+echo "==> Compiling TFTOverlay v3.2 (Release ARM64)..."
 swift build -c release
-
-pkill -f "TFTOverlay.app/Contents/MacOS/TFTOverlayApp" 2>/dev/null || true
 
 APP_DIR="dist/TFTOverlay.app"
 rm -rf "$APP_DIR"
@@ -15,6 +13,7 @@ mkdir -p "$APP_DIR/Contents/Resources"
 
 cp ".build/release/TFTOverlayApp" "$APP_DIR/Contents/MacOS/TFTOverlayApp"
 cp "Sources/TFTDomain/Resources/seed_snapshot.json" "$APP_DIR/Contents/Resources/seed_snapshot.json"
+cp "Sources/TFTDomain/Resources/set19_extras.json" "$APP_DIR/Contents/Resources/set19_extras.json"
 
 cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -36,9 +35,9 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>2.0.0</string>
+  <string>3.2.0</string>
   <key>CFBundleVersion</key>
-  <string>2</string>
+  <string>5</string>
   <key>LSMinimumSystemVersion</key>
   <string>14.0</string>
   <key>LSUIElement</key>
@@ -52,4 +51,4 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 PLIST
 
 codesign --force --deep --sign - "$APP_DIR"
-echo "==> Packaged v2 successfully at: $(pwd)/$APP_DIR"
+echo "==> Packaged v3.2 successfully at: $(pwd)/$APP_DIR"

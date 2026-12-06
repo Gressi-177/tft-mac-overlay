@@ -190,7 +190,14 @@ struct DemoSimulatorView: View {
                     .cornerRadius(7 * scale)
                     .position(x: winW * 0.5 - 596 * scale, y: winH - 182 * scale)
 
-                let xpBox = TFTSpatialLayout.xpButtonBox(winW: Double(winW), winH: Double(winH))
+                let slot0 = TFTSpatialLayout.shopCardBox(slotIndex: 0, winW: Double(winW), winH: Double(winH))
+                let btnW = 174.0 * slot0.uiScale
+                let btnH = 60.0 * slot0.uiScale
+                let btnCenterX = slot0.frameCenterX - slot0.frameWidth * 0.5 - btnW * 0.5 - 16.0 * slot0.uiScale
+                let shopBottomY = slot0.frameCenterY + slot0.frameHeight * 0.5
+                let xpCenterY = shopBottomY - 116.0 * slot0.uiScale
+                let rollCenterY = xpCenterY + 72.0 * slot0.uiScale
+
                 HStack {
                     Text("Mua ĐKN [F]")
                         .font(.system(size: 16 * scale, weight: .bold))
@@ -201,13 +208,12 @@ struct DemoSimulatorView: View {
                         .foregroundColor(.cyan)
                 }
                 .padding(.horizontal, 12 * scale)
-                .frame(width: xpBox.frameWidth, height: xpBox.frameHeight)
+                .frame(width: btnW, height: btnH)
                 .background(Color(red: 0.11, green: 0.19, blue: 0.34))
                 .overlay(RoundedRectangle(cornerRadius: 7 * scale).stroke(Color.blue.opacity(0.6), lineWidth: 1.5))
                 .cornerRadius(7 * scale)
-                .position(x: xpBox.frameCenterX, y: xpBox.frameCenterY)
+                .position(x: btnCenterX, y: xpCenterY)
 
-                let rollBox = TFTSpatialLayout.rerollButtonBox(winW: Double(winW), winH: Double(winH))
                 HStack {
                     Text("Đổi lại [D]")
                         .font(.system(size: 16 * scale, weight: .bold))
@@ -218,11 +224,11 @@ struct DemoSimulatorView: View {
                         .foregroundColor(.yellow)
                 }
                 .padding(.horizontal, 12 * scale)
-                .frame(width: rollBox.frameWidth, height: rollBox.frameHeight)
+                .frame(width: btnW, height: 62.0 * slot0.uiScale)
                 .background(Color(red: 0.25, green: 0.17, blue: 0.08))
                 .overlay(RoundedRectangle(cornerRadius: 7 * scale).stroke(Color.orange.opacity(0.65), lineWidth: 1.5))
                 .cornerRadius(7 * scale)
-                .position(x: rollBox.frameCenterX, y: rollBox.frameCenterY)
+                .position(x: btnCenterX, y: rollCenterY)
 
                 Text("\(current.gold)")
                     .font(.system(size: 26 * scale, weight: .heavy))

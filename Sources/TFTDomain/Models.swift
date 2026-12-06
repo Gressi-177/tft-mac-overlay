@@ -9,11 +9,11 @@ public struct StageCode: Equatable, Hashable, Sendable, Codable {
         self.minor = minor
     }
 
+    private static let stageRegex = try! NSRegularExpression(pattern: #"(?:^|\b)([1-7])\s*[-–]\s*([1-7])(?:\b|$)"#)
+
     public init?(parsing raw: String) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        let pattern = #"(?:^|\b)([1-7])\s*[-–]\s*([1-7])(?:\b|$)"#
-        guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
+        guard let match = Self.stageRegex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
               let r1 = Range(match.range(at: 1), in: trimmed),
               let r2 = Range(match.range(at: 2), in: trimmed),
               let maj = Int(trimmed[r1]),
@@ -418,15 +418,15 @@ public struct UserPlaybook: Codable, Identifiable, Equatable, Hashable, Sendable
 }
 
 public enum CompDifficulty: String, Codable, Equatable, Sendable {
-    case easy = "🟢 Dễ leo rank"
-    case medium = "🟡 Trung bình"
-    case hard = "🔴 Siêu khó (Cần lõi tiền)"
+    case easy = "Dễ leo rank"
+    case medium = "Trung bình"
+    case hard = "Khó (Cần lõi tiền)"
 
     public var shortBadge: String {
         switch self {
-        case .easy: return "🟢 Dễ"
-        case .medium: return "🟡 Vừa"
-        case .hard: return "🔴 Khó"
+        case .easy: return "Dễ"
+        case .medium: return "Vừa"
+        case .hard: return "Khó"
         }
     }
 }
@@ -552,17 +552,24 @@ public struct LocatedAugmentCard: Identifiable, Equatable, Sendable {
 }
 
 public enum SpatialShopBuyRole: String, Equatable, Sendable {
-    case boardNow = "🛒 VÀO SÂN"
-    case itemHolder = "🎒 CẦM ĐỒ"
-    case coreCarry = "⭐ CHỦ LỰC!"
-    case benchHold = "🪑 CẤT GHẾ"
+    case boardNow = "Vào sân"
+    case itemHolder = "Cầm hộ"
+    case coreCarry = "Chủ lực"
+    case benchHold = "Hàng chờ"
+
+    public var symbolName: String {
+        switch self {
+        case .boardNow: return "arrow.up.forward.square.fill"
+        case .itemHolder: return "shippingbox.fill"
+        case .coreCarry: return "star.fill"
+        case .benchHold: return "tray.and.arrow.down.fill"
+        }
+    }
 }
 
 public enum SpatialMarkerPayload: Equatable, Sendable {
     case shopCard(unit: UnitRecord, role: SpatialShopBuyRole, itemsVI: [String], copiesHint: String?)
-    case augmentCard(augment: AugmentRecord, rank: Int, totalCount: Int, synergyNote: String?, statLine: String?)
-    case xpButtonCallout(fLabel: String, highlight: Bool)
-    case rerollButtonCallout(dLabel: String, rollTone: String, mathHint: String?)
+    case augmentCard(augment: AugmentRecord, rank: Int, totalCount: Int, synergyNote: String?, statLine: String?, isTrap: Bool)
 }
 
 public struct SpatialHUDMarker: Identifiable, Equatable, Sendable {
@@ -595,7 +602,24 @@ public struct RecognizedTextObservation: Equatable, Sendable {
 public struct MatchedAugmentAdvice: Identifiable, Equatable, Sendable {
     public let record: AugmentRecord
     public let synergyNote: String?
+    public let estimatedDelta: Double
+    public let statLineVI: String
+    public let isTrap: Bool
     public var id: String { record.apiName }
+
+    public init(
+        record: AugmentRecord,
+        synergyNote: String?,
+        estimatedDelta: Double = 0.0,
+        statLineVI: String = "",
+        isTrap: Bool = false
+    ) {
+        self.record = record
+        self.synergyNote = synergyNote
+        self.estimatedDelta = estimatedDelta
+        self.statLineVI = statLineVI
+        self.isTrap = isTrap
+    }
 }
 
 public struct GameTelemetry: Equatable, Sendable {
@@ -609,8 +633,6 @@ public struct GameTelemetry: Equatable, Sendable {
     public var locatedShopSlots: [LocatedShopSlot]
     public var locatedAugments: [LocatedAugmentCard]
     public var levelAnchor: NormalizedPoint?
-    public var xpButtonAnchor: NormalizedRect?
-    public var rerollButtonAnchor: NormalizedRect?
     public var detectedShopBounds: DetectedShopGridBounds?
     public var rawLines: [String]
     public var updatedAt: Date
@@ -621,8 +643,6 @@ public struct GameTelemetry: Equatable, Sendable {
         matchedAugments: [AugmentRecord] = [], shopUnits: [UnitRecord] = [],
         locatedShopSlots: [LocatedShopSlot] = [], locatedAugments: [LocatedAugmentCard] = [],
         levelAnchor: NormalizedPoint? = nil,
-        xpButtonAnchor: NormalizedRect? = nil,
-        rerollButtonAnchor: NormalizedRect? = nil,
         detectedShopBounds: DetectedShopGridBounds? = nil,
         rawLines: [String] = [], updatedAt: Date = Date()
     ) {
@@ -632,10 +652,19 @@ public struct GameTelemetry: Equatable, Sendable {
         self.locatedShopSlots = locatedShopSlots
         self.locatedAugments = locatedAugments
         self.levelAnchor = levelAnchor
-        self.xpButtonAnchor = xpButtonAnchor
-        self.rerollButtonAnchor = rerollButtonAnchor
         self.detectedShopBounds = detectedShopBounds
         self.rawLines = rawLines; self.updatedAt = updatedAt
+    }
+
+    public func isSemanticallyEqual(to other: GameTelemetry) -> Bool {
+        stage == other.stage
+            && playerHP == other.playerHP
+            && level == other.level
+            && gold == other.gold
+            && shopUnits == other.shopUnits
+            && matchedAugments == other.matchedAugments
+            && locatedShopSlots.map(\.id) == other.locatedShopSlots.map(\.id)
+            && locatedAugments.map(\.id) == other.locatedAugments.map(\.id)
     }
 }
 
@@ -667,6 +696,8 @@ public struct CoachRecommendation: Equatable, Sendable {
     public let spatialMarkers: [SpatialHUDMarker]
     public let bailoutWarning: String?
     public let rolldownMathSummary: String?
+    public let rolldownEstimate: RolldownEstimate?
+    public let economyProjection: EconomyProjection?
 
     public init(
         phaseTitle: String,
@@ -679,7 +710,9 @@ public struct CoachRecommendation: Equatable, Sendable {
         unlockTasks: [UnlockQuestTask],
         spatialMarkers: [SpatialHUDMarker],
         bailoutWarning: String?,
-        rolldownMathSummary: String? = nil
+        rolldownMathSummary: String? = nil,
+        rolldownEstimate: RolldownEstimate? = nil,
+        economyProjection: EconomyProjection? = nil
     ) {
         self.phaseTitle = phaseTitle
         self.tempoSignal = tempoSignal
@@ -692,6 +725,8 @@ public struct CoachRecommendation: Equatable, Sendable {
         self.spatialMarkers = spatialMarkers
         self.bailoutWarning = bailoutWarning
         self.rolldownMathSummary = rolldownMathSummary
+        self.rolldownEstimate = rolldownEstimate
+        self.economyProjection = economyProjection
     }
 }
 

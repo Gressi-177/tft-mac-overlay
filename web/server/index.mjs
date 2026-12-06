@@ -20,9 +20,10 @@ import {
   issueLicenseForOrder,
   grantLicenseDirect,
   activateClientDevice,
+  verifyClientDevice,
   verifyWebhookSignature
 } from './licensing.mjs';
-import { getMetaSummary } from './metaService.mjs';
+import { getMetaSummary, getFullMetaDatabase } from './metaService.mjs';
 import { getLatestReleaseMetadata, resolveReleaseZipPath, RELEASE_VERSION } from './releaseService.mjs';
 
 const PUBLIC_DIR = path.join(WEB_ROOT, 'public');
@@ -158,6 +159,10 @@ export function createAppServer({ dbPath } = {}) {
 
       if (method === 'GET' && pathname === '/api/meta/summary') {
         return sendJSON(res, 200, getMetaSummary());
+      }
+
+      if (method === 'GET' && pathname === '/api/meta/database') {
+        return sendJSON(res, 200, getFullMetaDatabase());
       }
 
       if (method === 'GET' && pathname === '/api/releases/latest') {
@@ -382,11 +387,21 @@ export function createAppServer({ dbPath } = {}) {
         return sendJSON(res, 200, { ok: true });
       }
 
-      // 5. macOS Client Activation & OTA HUD Endpoints
+      // 5. macOS Client Activation, Verification & OTA HUD Endpoints
       if (method === 'POST' && pathname === '/api/v1/client/activate') {
         const body = safeParseJSON(await readBody(req));
         if (!body) return sendJSON(res, 400, { error: 'JSON không hợp lệ' });
         const result = activateClientDevice(db, body);
+        if (!result.ok) {
+          return sendJSON(res, result.statusCode, { valid: false, error: result.error });
+        }
+        return sendJSON(res, 200, result.data);
+      }
+
+      if (method === 'POST' && pathname === '/api/v1/client/verify') {
+        const body = safeParseJSON(await readBody(req));
+        if (!body) return sendJSON(res, 400, { error: 'JSON không hợp lệ' });
+        const result = verifyClientDevice(db, body);
         if (!result.ok) {
           return sendJSON(res, result.statusCode, { valid: false, error: result.error });
         }

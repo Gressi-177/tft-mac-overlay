@@ -12,15 +12,15 @@ export const PLANS = [
     maxDevices: 1,
     highlighted: false,
     features: [
-      'Spatial AR 5 ô Shop & viền nút Roll [D] / XP [F]',
-      'Ultra-Slim Top Dock 50px + Ghost Mode (⌥G)',
-      'Tự căn khung ⌥C + Tỉ lệ Roll Shop theo cấp',
-      'Kho đội hình Meta cập nhật tự động hàng ngày'
+      'Thanh ghim 2 dòng chuẩn CoachingTFT/Mobalytics + Sơ đồ Lục giác',
+      'Spatial AR 5 ô Shop & Badge chọn Lõi 2-1/3-2/4-2 (0% Lag SCStream)',
+      'Kho Web Mobalytics: 63 Đội hình, 94 Tướng, 33 Đồ Ornn, Smeech 9 Tộc',
+      'Tặng 3 lượt dùng thử Full Thuật toán Plus mỗi ngày'
     ]
   },
   {
     id: 'pro_monthly',
-    name: 'Pro Hàng Tháng',
+    name: 'Cao Thủ Plus',
     badge: 'Linh Hoạt',
     priceVND: 79000,
     priceUSD: 3.99,
@@ -29,16 +29,16 @@ export const PLANS = [
     maxDevices: 2,
     highlighted: false,
     features: [
-      'Mở khóa toàn bộ AI Gợi Bài Đầu Trận 2-1 (Flex)',
-      'Live Rolldown Math (% chạm 1★ & 2★ theo bể tướng)',
-      'Dự đoán 3 nhà sắp gặp (Lobby Matchup Tracker)',
-      'Chấm Điểm Sau Trận tự động từ TFTEoGStats.json',
-      'Kích hoạt đồng thời tối đa 2 máy Mac'
+      'Không giới hạn Gợi Ý Xoay Bài Pro #1 & Khay đồ 0/3 trong trận',
+      'Toán Siêu Bội Bể Tướng (E[Gold], Tỉ lệ 2★/3★ theo nhà tranh)',
+      'Dự Phóng Lãi Kép Stage 4-2 & Cảnh Báo Bẫy Lõi theo HP',
+      'Phân Tích 5 Trục GPI Sau Trận & Gợi ý Đi Chợ ưu tiên',
+      'Kích hoạt đồng thời tối đa 2 máy Mac (Hỗ trợ Offline 7 ngày)'
     ]
   },
   {
     id: 'pro_season',
-    name: 'Pro Trọn Mùa (Set 19)',
+    name: 'Đại Cao Thủ (Mùa 19)',
     badge: 'Phổ Biến • Tiết Kiệm 37%',
     priceVND: 199000,
     priceUSD: 8.99,
@@ -47,16 +47,16 @@ export const PLANS = [
     maxDevices: 2,
     highlighted: true,
     features: [
-      'Trọn bộ quyền lợi Pro suốt cả mùa Prismatic Tour',
-      'Tự động đồng bộ OTA cấu hình HUD khi Riot vá game',
-      'Đồng bộ Bài Tủ & lịch sử đấu trên đám mây',
-      'Ưu tiên hỗ trợ Discord & yêu cầu tối ưu độ phân giải',
+      'Trọn bộ quyền lợi Cao Thủ Plus suốt mùa giải Set 19',
+      'Chấm hạng Lõi theo đúng bài đang ghim & Mở khóa Smeech/Tộc ẩn',
+      'Tự động đồng bộ OTA cấu hình HUD khi Riot vá phiên bản mới',
+      'Lưu không giới hạn Bài Tủ & đội hình từ Team Builder',
       'Kích hoạt đồng thời tối đa 2 máy Mac'
     ]
   },
   {
     id: 'pro_lifetime',
-    name: 'Founder Trọn Đời',
+    name: 'Thách Đấu Trọn Đời',
     badge: 'Giới Hạn • Sở Hữu Vĩnh Viễn',
     priceVND: 499000,
     priceUSD: 22.99,
@@ -209,6 +209,59 @@ export function activateClientDevice(db, { licenseKey, hardwareId, deviceName, m
       maxDevices: lic.max_devices,
       activeDevices: activeCount,
       activatedAt: nowIso,
+      otaHudLayouts
+    }
+  };
+}
+
+export function verifyClientDevice(db, { licenseKey, hardwareId, deviceName, macosVersion, appVersion }) {
+  const cleanKey = String(licenseKey || '').trim().toUpperCase();
+  const cleanHw = String(hardwareId || '').trim();
+  if (!cleanKey || !cleanHw) {
+    return { ok: false, statusCode: 400, error: 'Thiếu mã bản quyền hoặc mã định danh máy Mac.' };
+  }
+
+  const lic = db.prepare('SELECT * FROM licenses WHERE license_key = ?').get(cleanKey);
+  if (!lic) {
+    return { ok: false, statusCode: 404, error: 'Mã bản quyền không tồn tại.' };
+  }
+  if (lic.status !== 'active') {
+    return { ok: false, statusCode: 403, error: 'Mã bản quyền đã bị thu hồi.' };
+  }
+  if (lic.expires_at && new Date(lic.expires_at).getTime() <= Date.now()) {
+    return { ok: false, statusCode: 403, error: 'Mã bản quyền đã hết hạn.' };
+  }
+
+  const existingDevice = db.prepare(
+    'SELECT * FROM device_activations WHERE license_id = ? AND hardware_id = ?'
+  ).get(lic.id, cleanHw);
+  if (!existingDevice) {
+    return { ok: false, statusCode: 403, error: 'Thiết bị đã bị gỡ khỏi Web Dashboard. Vui lòng kích hoạt lại.' };
+  }
+
+  const nowIso = new Date().toISOString();
+  const cleanDevice = String(deviceName || existingDevice.device_name || 'Mac').trim().slice(0, 80);
+  db.prepare(
+    'UPDATE device_activations SET device_name = ?, macos_version = ?, app_version = ?, last_seen_at = ? WHERE id = ?'
+  ).run(cleanDevice, String(macosVersion || existingDevice.macos_version || ''), String(appVersion || '3.0.0'), nowIso, existingDevice.id);
+
+  const activeCount = db.prepare('SELECT COUNT(*) AS cnt FROM device_activations WHERE license_id = ?').get(lic.id)?.cnt || 1;
+  const otaRow = db.prepare('SELECT payload_json FROM ota_configs WHERE key = ?').get('hud_layouts_v2');
+  const otaHudLayouts = otaRow ? JSON.parse(otaRow.payload_json) : {};
+  const plan = PLANS_BY_ID[lic.plan_id];
+
+  return {
+    ok: true,
+    statusCode: 200,
+    data: {
+      valid: true,
+      licenseKey: lic.license_key,
+      planId: lic.plan_id,
+      planName: plan?.name || 'TFTOverlay Pro',
+      expiresAt: lic.expires_at,
+      maxDevices: lic.max_devices,
+      activeDevices: activeCount,
+      verifiedAt: nowIso,
       otaHudLayouts
     }
   };

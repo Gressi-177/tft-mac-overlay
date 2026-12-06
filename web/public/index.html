@@ -3,262 +3,702 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>TFTOverlay macOS v2 — Trợ lý ĐTCL Xuyên Chuột &amp; AI Coach Set 19</title>
+  <title>TFTOverlay — Mobalytics Esports UI &amp; Trợ Lý ĐTCL Thuần macOS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header class="site-header">
-    <div class="container nav-inner">
-      <a href="#top" class="brand">
-        <span class="brand-icon">♟</span>
-        <span>TFTOverlay</span>
-        <span class="version-pill">macOS v2.0 • Set 19</span>
+  <div class="moba-shell">
+    <!-- FAR-LEFT 58px MOBALYTICS QUICK GAME & TOOL RAIL -->
+    <aside class="moba-rail" aria-label="Thanh truy cập nhanh">
+      <button class="rail-brand" id="rail-home-btn" title="TFTOverlay Home">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+          <polygon points="12 2 21 7 21 17 12 22 3 17 3 7"/>
+          <polygon points="12 6.8 17 9.6 17 14.4 12 17.2 7 14.4 7 9.6" fill="currentColor" opacity="0.32"/>
+        </svg>
+      </button>
+
+      <div class="rail-game-badge active" title="Đấu Trường Chân Lý · Mùa 19 Prismatic Tour">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 2l3.4 6.1L22 9.4l-4.7 4.7 1.1 6.7L12 17.7l-6.4 3.1 1.1-6.7L2 9.4l6.6-1.3z"/>
+        </svg>
+        <span class="rail-game-tag">TFT</span>
+      </div>
+
+      <div class="rail-divider"></div>
+
+      <button class="rail-btn active" data-view="comps" title="Đội Hình Meta (Tier List)">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="12 2 20 6.5 20 17.5 12 22 4 17.5 4 6.5"/></svg>
+      </button>
+      <button class="rail-btn" data-view="builder" title="Tạo Đội Hình 4×7">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/></svg>
+      </button>
+      <button class="rail-btn" data-view="smeech" title="Giải Bài Đa Tộc Hệ (Smeech)">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>
+      </button>
+      <button class="rail-btn" data-view="gpi" title="Phân Tích GPI 5 Trục">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="12 2 22 9 18 21 6 21 2 9"/></svg>
+      </button>
+      <button class="rail-btn" data-view="database" title="Thư Viện & Ma Trận Đồ 10×10">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+      </button>
+      <button class="rail-btn" data-view="mac-app" title="Tải App Overlay macOS">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+      </button>
+
+      <div class="rail-bottom">
+        <button class="rail-btn" id="rail-btn-search" title="Tìm kiếm nhanh (⌘K)">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </button>
+        <button class="rail-btn rail-btn-gold" data-view="pricing" title="TFTOverlay Plus">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12l4 6-10 13L2 9z"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- SECONDARY 238px FEATURE SIDEBAR -->
+    <aside class="moba-sidebar">
+      <a href="#comps" class="brand" id="brand-home-link">
+        <div>
+          <div class="brand-name">TFTOverlay <span class="brand-tag">PRO</span></div>
+          <div class="brand-sub" id="header-set-pill">Mùa 19 · Prismatic Tour</div>
+        </div>
+        <span class="patch-chip">LIVE 19.4</span>
       </a>
-      <nav class="nav-links">
-        <a href="#features">Tính năng</a>
-        <a href="#showcase">Giao diện</a>
-        <a href="#meta">Đội hình Meta</a>
-        <a href="#pricing">Bảng giá Pro</a>
-        <a href="#download">Tải về</a>
+
+      <nav class="sidebar-nav" id="app-nav-tabs">
+        <div class="nav-group-label">META &amp; CHIẾN THUẬT</div>
+        <button class="nav-tab active" data-view="comps">
+          <svg class="nav-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 20 6.5 20 17.5 12 22 4 17.5 4 6.5"/></svg>
+          <span>Đội Hình Meta</span>
+          <span class="nav-count" id="nav-count-comps">63</span>
+        </button>
+        <button class="nav-tab" data-view="openers">
+          <svg class="nav-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>Giàn Trận Đầu Game</span>
+        </button>
+        <button class="nav-tab" data-view="builder">
+          <svg class="nav-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/></svg>
+          <span>Tạo Đội Hình</span>
+        </button>
+
+        <div class="nav-group-label">CÔNG CỤ XOAY BÀI</div>
+        <button class="nav-tab" data-view="flex">
+          <svg class="nav-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+          <span>Gợi Ý Xoay Bài Pro</span>
+          <span class="badge-plus">PLUS</span>
+        </button>
+        <button class="nav-tab" data-view="smeech">
+          <svg class="nav-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>
+          <span>Giải Bài Đa Tộc (Smeech)</span>
+        </button>
+        <button class="nav-tab" data-view="ornn-aug">
+          <svg class="nav-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span>Đồ Ornn &amp; Lõi Meta</span>
+        </button>
+        <button class="nav-tab" data-view="gpi">
+          <svg class="nav-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 22 9 18 21 6 21 2 9"/></svg>
+          <span>Phân Tích GPI 5 Trục</span>
+        </button>
+
+        <div class="nav-group-label">THƯ VIỆN MÙA 19</div>
+        <button class="nav-tab" data-view="database">
+          <svg class="nav-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+          <span>Tướng · Đồ · Lõi · Nổ Hũ</span>
+        </button>
+
+        <div class="nav-group-label">ỨNG DỤNG &amp; HỘI VIÊN</div>
+        <button class="nav-tab" data-view="mac-app">
+          <svg class="nav-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          <span>Overlay macOS (1 FPS)</span>
+        </button>
+        <button class="nav-tab" data-view="pricing">
+          <svg class="nav-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12l4 6-10 13L2 9z"/></svg>
+          <span>Nâng Cấp Plus / VIP</span>
+        </button>
       </nav>
-      <div class="nav-actions" id="nav-actions">
-        <button class="btn btn-ghost" id="btn-open-login">Đăng nhập</button>
-        <button class="btn btn-primary" id="btn-open-register">Đăng ký Pro</button>
+
+      <div class="sidebar-foot">
+        <div class="plus-promo-card" id="sidebar-plus-card">
+          <div class="plus-promo-title">TFTOverlay PLUS</div>
+          <div class="plus-promo-sub">Xoay bài #1, Toán Bể Tướng &amp; Phân Tích GPI</div>
+        </div>
+        <div class="sidebar-stats-mini" id="meta-stats-summary">Đang đồng bộ 1.56M trận...</div>
+        <a href="/api/releases/download" class="btn btn-gold btn-full btn-sm">
+          Tải TFTOverlay macOS v3.2
+        </a>
       </div>
+    </aside>
+
+    <!-- MAIN WORKSPACE COLUMN -->
+    <div class="moba-workspace">
+      <header class="moba-topbar">
+        <div class="topbar-left">
+          <div class="topbar-crumb" id="topbar-crumb">
+            <span class="crumb-set">SET 19</span>
+            <span class="crumb-sep">/</span>
+            <strong id="topbar-view-label">Đội Hình Meta</strong>
+          </div>
+          <div class="global-search-wrap">
+            <svg class="gs-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="global-search" placeholder="Tìm đội hình, tướng, đồ Ornn, lõi Set 19... (⌘K)" autocomplete="off" />
+            <span class="gs-kbd"><kbd>⌘</kbd><kbd>K</kbd></span>
+            <div class="global-search-popover hidden" id="global-search-popover"></div>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <span class="live-status-pill">
+            <span class="eyebrow-dot"></span>
+            <span>Mac Silicon Native · 1 FPS SCStream</span>
+          </span>
+          <a href="/api/releases/download" class="btn btn-gold btn-sm" id="nav-download-btn">Tải App Mac</a>
+          <div class="nav-actions" id="nav-actions">
+            <button class="btn btn-ghost btn-sm" id="btn-open-login">Đăng nhập</button>
+            <button class="btn btn-indigo btn-sm" id="btn-open-register">Đăng ký Plus</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="moba-main">
+        <!-- VIEW 1: TEAM COMPS TIER LIST (MOBALYTICS CINEMATIC HERO + TOP-3 SPOTLIGHT + HONEYCOMB TIER LIST) -->
+        <section class="app-view" id="view-comps">
+          <div class="set19-hero">
+            <div class="hero-art-bg" aria-hidden="true"></div>
+            <div class="set19-hero-content">
+              <div class="hero-kicker">
+                <span class="eyebrow-dot"></span>
+                <span>MÙA 19 · PRISMATIC TOUR · RANK CAO THỦ – THÁCH ĐẤU</span>
+              </div>
+              <h1>Bảng Xếp Hạng Đội Hình Meta ĐTCL Mùa 19</h1>
+              <p>Phân tích trực tiếp <b>1,563,682 trận</b> với Sơ Đồ Lục Giác 4×7, Tộc/Hệ Kích Hoạt theo bậc Đồng–Kim Cương, Ưu Tiên Đi Chợ, Món Thay Thế và đồng bộ 1 chạm lên macOS Overlay.</p>
+              <div class="hero-quick-btns">
+                <button class="btn btn-gold btn-sm" id="hero-btn-builder">Mở Team Builder 4×7</button>
+                <button class="btn btn-indigo btn-sm" id="hero-btn-smeech">Giải 9 Tộc Mở Smeech</button>
+                <button class="btn btn-ghost btn-sm" id="hero-btn-openers">Giàn Trận Đầu Game Stage 2</button>
+              </div>
+            </div>
+            <div class="hero-kpi-cluster">
+              <div class="hero-kpi"><strong id="hero-kpi-matches">1.56M+</strong><span>Trận Rank Cao</span></div>
+              <div class="hero-kpi"><strong id="hero-kpi-comps">63</strong><span>Đội Hình Meta</span></div>
+              <div class="hero-kpi"><strong id="hero-kpi-units">94</strong><span>Tướng Mùa 19</span></div>
+            </div>
+          </div>
+
+          <div class="spotlight-head">
+            <span class="card-subhead" style="margin:0;">Top 3 Đội Hình Leo Rank Mạnh Nhất Hiện Tại</span>
+            <span class="muted" style="font-size:12px;">Bấm thẻ để bung chi tiết Game Plan &amp; Lục Giác 4×7</span>
+          </div>
+          <div class="comps-spotlight-grid" id="comps-spotlight-grid"></div>
+
+          <div class="page-head" style="margin-top:18px;">
+            <div class="toolbar-controls moba-filter-deck">
+              <input type="search" id="comps-search" class="search-input" placeholder="Lọc tên bài, tướng hoặc hệ..." />
+              <div class="filter-pills" id="comps-tier-filters">
+                <button class="pill active" data-tier="all">Tất cả Tier</button>
+                <button class="pill" data-tier="S">S</button>
+                <button class="pill" data-tier="A">A</button>
+                <button class="pill" data-tier="B">B</button>
+              </div>
+              <div class="filter-pills" id="comps-style-filters">
+                <button class="pill active" data-style="all">Mọi lối</button>
+                <button class="pill" data-style="Fast 8">Fast 8</button>
+                <button class="pill" data-style="Fast 9">Fast 9</button>
+                <button class="pill" data-style="Reroll">Reroll</button>
+              </div>
+              <div class="filter-pills" id="comps-dmg-filters">
+                <button class="pill active" data-dmg="all">AD/AP</button>
+                <button class="pill" data-dmg="AD">AD</button>
+                <button class="pill" data-dmg="AP">AP</button>
+              </div>
+              <select id="comps-trait-filter" class="sort-select" aria-label="Lọc theo Tộc/Hệ">
+                <option value="all">Mọi Tộc / Hệ</option>
+              </select>
+              <select id="comps-sort" class="sort-select" aria-label="Sắp xếp đội hình">
+                <option value="avg">Sắp: Hạng TB</option>
+                <option value="top4">Sắp: Tỉ lệ Top 4</option>
+                <option value="win">Sắp: Tỉ lệ Thắng</option>
+                <option value="pick">Sắp: Tỉ lệ Chọn</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="comps-list" id="comps-list"></div>
+        </section>
+
+        <!-- VIEW 2: EARLY GAME OPENERS (GIÀN TRẬN ĐẦU GAME STAGE 2) -->
+        <section class="app-view hidden" id="view-openers">
+          <div class="page-head">
+            <div>
+              <h1>Giàn Trận Đầu Game (Stage 2)</h1>
+              <p class="muted">Các khung tướng cấp 4–5 giữ máu và kẹp đồ tối ưu nhất đầu trận, kèm đường xoay thẳng lên đội hình Meta Cấp 8/9.</p>
+            </div>
+          </div>
+          <div class="openers-grid" id="openers-grid"></div>
+        </section>
+
+        <!-- VIEW 3: INTERACTIVE TEAM BUILDER (4x7 HONEYCOMB + LIVE TRAITS + RIOT CODE) -->
+        <section class="app-view hidden" id="view-builder">
+          <div class="page-head">
+            <div>
+              <h1>Tạo Đội Hình Lục Giác (Team Builder)</h1>
+              <p class="muted">Bấm ô Lục giác để đặt tướng từ 94 tướng Set 19, gắn tối đa 3 trang bị, theo dõi mốc Tộc/Hệ kích hoạt &amp; xuất mã Team Planner chuẩn Riot.</p>
+            </div>
+            <div class="toolbar-controls">
+              <input type="text" id="builder-import-input" class="search-input" placeholder="Dán mã 02...TFTSet19 để nhập bàn..." />
+              <button class="btn btn-indigo btn-sm" id="btn-builder-import">Nhập mã</button>
+              <button class="btn btn-gold btn-sm" id="btn-builder-copy">Chép mã Team Planner</button>
+              <button class="btn btn-ghost btn-sm" id="btn-builder-clear">Xóa bàn</button>
+            </div>
+          </div>
+
+          <div class="builder-layout">
+            <div class="builder-synergies moba-card">
+              <div class="card-subhead">Tộc / Hệ Kích Hoạt (<span id="builder-unit-count">0</span>/10)</div>
+              <div id="builder-synergies-list" class="synergy-list"></div>
+              <div class="card-subhead" style="margin-top:16px;">Tổng Mảnh Đồ Cần</div>
+              <div id="builder-components-strip" class="comp-shop-strip"></div>
+              <div class="card-subhead" style="margin-top:16px;">Mã Riot Team Planner</div>
+              <code id="builder-live-code" class="builder-code-pill">Đặt tướng để tạo mã...</code>
+            </div>
+
+            <div class="builder-board-panel">
+              <div class="moba-card">
+                <div class="card-subhead" style="justify-content:space-between;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <span>Bàn Cờ Lục Giác 4×7 <small class="muted" id="builder-active-slot-hint">(Chọn 1 ô rồi bấm tướng/trang bị bên dưới)</small></span>
+                  <div id="builder-selected-actions"></div>
+                </div>
+                <div id="builder-honeycomb" class="honeycomb-board"></div>
+              </div>
+
+              <div class="moba-card" style="margin-top:12px;">
+                <div class="palette-tabs">
+                  <div class="filter-pills" id="builder-palette-mode">
+                    <button class="pill active" data-mode="units">94 Tướng Mùa 19</button>
+                    <button class="pill" data-mode="items">Trang Bị &amp; Đồ Ornn</button>
+                  </div>
+                  <input type="search" id="builder-palette-search" class="search-input" style="width:240px;" placeholder="Tìm tướng, tộc hệ hoặc trang bị..." />
+                </div>
+                <div id="builder-palette-grid" class="palette-grid"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: 3-COLUMN PRO FLEX ADVISOR -->
+        <section class="app-view hidden" id="view-flex">
+          <div class="page-head">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+              <div>
+                <h1>Gợi Ý Xoay Bài Pro (3 Cột)</h1>
+                <p class="muted">Chọn mảnh đồ đang cầm + tướng đang giữ để thuật toán phân hoạch không trùng tìm ra phương án chốt bài mạnh nhất.</p>
+              </div>
+              <button class="btn btn-ghost btn-sm" id="btn-clear-flex">Làm lại</button>
+            </div>
+          </div>
+
+          <div class="flex-3col">
+            <div class="moba-card flex-col-1">
+              <div class="card-subhead">1. Mảnh / Trang bị đang có</div>
+              <div class="component-selector-grid" id="flex-component-picker"></div>
+              <div class="flex-selected-row" id="flex-selected-row">
+                <span class="muted">Bấm vào mảnh đồ để thêm (tối đa 6).</span>
+              </div>
+
+              <div class="card-subhead" style="margin-top:14px;">2. Tướng đang giữ (tuỳ chọn)</div>
+              <input type="search" id="flex-unit-search" class="search-input" style="width:100%;margin-bottom:8px;" placeholder="Tìm tướng đang có..." />
+              <div id="flex-held-units" class="flex-selected-row"></div>
+              <div id="flex-unit-picker" class="mini-unit-picker"></div>
+            </div>
+
+            <div class="moba-card flex-col-2">
+              <div class="card-subhead">Kết Quả Khớp Đội Hình</div>
+              <div id="flex-results-list" class="flex-results-list"></div>
+            </div>
+
+            <div class="moba-card flex-col-3" id="flex-preview-panel">
+              <div class="card-subhead">Chi Tiết Đội Hình Đang Chọn</div>
+              <div class="muted" style="font-size:12.5px;">Chọn mảnh đồ hoặc bấm một đội hình bên cạnh để xem sơ đồ Lục giác &amp; hướng dẫn Đi chợ.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: MULTI-TRAIT SOLVER (SMEECH 9 TRAITS / JAZZ) -->
+        <section class="app-view hidden" id="view-smeech">
+          <div class="page-head">
+            <div>
+              <h1>Giải Bài Đa Tộc Hệ · Mở Khóa Smeech &amp; Jazz</h1>
+              <p class="muted">Tìm khung tướng tối ưu bậc Tộc/Hệ không độc nhất ở Cấp 7–10, hỗ trợ kẹp Ấn Tộc Hệ để kích mốc 9 tộc mở khóa Smeech tức thì.</p>
+            </div>
+          </div>
+
+          <div class="smeech-layout">
+            <div class="moba-card smeech-controls">
+              <div class="card-subhead">Cấu Hình Tìm Kiếm</div>
+              <label class="ctrl-label">Cấp độ bàn cờ</label>
+              <div class="filter-pills" id="smeech-level-pills">
+                <button class="pill" data-lv="7">Lv.7</button>
+                <button class="pill" data-lv="8">Lv.8</button>
+                <button class="pill active" data-lv="9">Lv.9 (Smeech)</button>
+                <button class="pill" data-lv="10">Lv.10</button>
+              </div>
+
+              <label class="ctrl-label" style="margin-top:12px;">Chế độ ưu tiên</label>
+              <div class="filter-pills" id="smeech-mode-pills">
+                <button class="pill active" data-mode="smeech">≥ 9 Tộc (Smeech)</button>
+                <button class="pill" data-mode="jazz">Ưu tiên Jazz</button>
+              </div>
+
+              <label class="ctrl-label" style="margin-top:12px;">Số Ấn Tộc Hệ đang cầm (+1 Tộc mỗi Ấn)</label>
+              <div class="filter-pills" id="smeech-emblem-pills">
+                <button class="pill active" data-emb="0">0 Ấn</button>
+                <button class="pill" data-emb="1">1 Ấn</button>
+                <button class="pill" data-emb="2">2 Ấn</button>
+                <button class="pill" data-emb="3">3 Ấn</button>
+              </div>
+
+              <label class="ctrl-label" style="margin-top:12px;">Giới hạn tối đa vàng</label>
+              <div class="filter-pills" id="smeech-cost-pills">
+                <button class="pill" data-maxcost="4">Tối đa 4v</button>
+                <button class="pill active" data-maxcost="5">Cả 5v</button>
+                <button class="pill" data-maxcost="7">Cả 7v Exodia</button>
+              </div>
+
+              <button class="btn btn-gold btn-full" id="btn-solve-smeech" style="margin-top:16px;">Giải Đội Hình Tối Ưu</button>
+            </div>
+
+            <div id="smeech-results" class="smeech-results"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 6: ORNN ARTIFACTS & AUGMENT COMP FINDER -->
+        <section class="app-view hidden" id="view-ornn-aug">
+          <div class="page-head">
+            <div>
+              <h1>Đồ Tạo Tác Ornn &amp; Đội Hình Theo Lõi Nâng Cấp</h1>
+              <p class="muted">Chọn 1 Tạo Tác Ornn hoặc Lõi Nâng Cấp bất kỳ để tra ngay tướng cầm chuẩn nhất và các bài Meta khớp hiệu quả nhất.</p>
+            </div>
+            <div class="toolbar-controls">
+              <div class="filter-pills" id="ornn-mode-pills">
+                <button class="pill active" data-mode="artifacts">32 Đồ Tạo Tác Ornn</button>
+                <button class="pill" data-mode="augments">367 Lõi Nâng Cấp</button>
+              </div>
+              <input type="search" id="ornn-search" class="search-input" placeholder="Tìm tên Tạo Tác hoặc Lõi..." />
+            </div>
+          </div>
+
+          <div class="ornn-layout">
+            <div class="moba-card">
+              <div class="card-subhead">Bước 1 · Chọn Trang Bị / Lõi</div>
+              <div id="ornn-picker-list" class="ornn-picker-list"></div>
+            </div>
+            <div class="moba-card">
+              <div class="card-subhead">Bước 2 · Tướng Cầm &amp; Đội Hình Khớp Nhất</div>
+              <div id="ornn-match-result"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 7: MOBALYTICS 5-AXIS GPI RADAR ANALYZER -->
+        <section class="app-view hidden" id="view-gpi">
+          <div class="page-head">
+            <div>
+              <h1>Phân Tích Phong Độ 5 Trục (Mobalytics GPI)</h1>
+              <p class="muted">Chấm điểm Kinh tế, Nhịp lên cấp, Chuẩn đồ, Độ linh hoạt và Giữ máu từ file <code>TFTEoGStats.json</code> của Riot hoặc đối chiếu chuẩn Thách Đấu.</p>
+            </div>
+            <div class="toolbar-controls">
+              <div class="filter-pills" id="gpi-preset-pills">
+                <button class="pill active" data-preset="challenger">Thách Đấu Mẫu</button>
+                <button class="pill" data-preset="diamond">Kim Cương</button>
+                <button class="pill" data-preset="gold">Vàng / Bạch Kim</button>
+              </div>
+              <label class="btn btn-indigo btn-sm" style="cursor:pointer;">
+                Nạp file TFTEoGStats.json
+                <input type="file" id="gpi-file-input" accept=".json" hidden />
+              </label>
+            </div>
+          </div>
+
+          <div class="gpi-grid">
+            <div class="moba-card gpi-radar-card">
+              <div class="card-subhead">Biểu Đồ Radar 5 Trục · So Với Chuẩn Thách Đấu</div>
+              <div id="gpi-svg-wrap" class="gpi-svg-wrap"></div>
+              <div class="gpi-overall-box">
+                <div>
+                  <div style="font-weight:700;">Điểm GPI Tổng</div>
+                  <div class="muted" style="font-size:11.5px;">Đường vàng đứt = Chuẩn Thách Đấu</div>
+                </div>
+                <div id="gpi-score-ring"></div>
+              </div>
+            </div>
+
+            <div class="moba-card">
+              <div class="card-subhead">Chi Tiết Từng Trục &amp; Điểm Rò Rỉ Vàng</div>
+              <div id="gpi-axes-bars" class="gpi-axes-bars"></div>
+              <div class="card-subhead" style="margin-top:14px;">Nhận Xét Cải Thiện Rank</div>
+              <div id="gpi-insights-list" class="gpi-insights"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 8: SET 19 DATABASE (UNITS, ITEMS + 10x10 MATRIX, AUGMENTS, CASHOUTS & ENCOUNTERS) -->
+        <section class="app-view hidden" id="view-database">
+          <div class="page-head">
+            <div>
+              <h1>Thư Viện Mùa 19 &amp; Ma Trận Ghép Đồ</h1>
+              <p class="muted">Tra cứu 94 Tướng, Ma trận 10×10 mảnh đồ &amp; 100 Trang bị, 367 Lõi Nâng Cấp, 6 Bảng Nổ Hũ Cơ Chế và 25 Kỳ Ngộ Vòng 1.</p>
+            </div>
+            <div class="filter-pills" id="db-subtabs">
+              <button class="pill active" data-dbtab="units">Tướng (94)</button>
+              <button class="pill" data-dbtab="items">Ghép Đồ &amp; Ma Trận 10×10</button>
+              <button class="pill" data-dbtab="augments">Lõi (367)</button>
+              <button class="pill" data-dbtab="cashout">Bảng Nổ Hũ &amp; 25 Kỳ Ngộ</button>
+            </div>
+          </div>
+
+          <div id="db-pane-units" class="db-pane">
+            <div class="toolbar-controls" style="margin-bottom:12px;">
+              <input type="search" id="units-search" class="search-input" placeholder="Tìm tên tướng hoặc tộc/hệ..." />
+              <div class="filter-pills" id="units-cost-filters">
+                <button class="pill active" data-cost="all">Tất cả giá</button>
+                <button class="pill" data-cost="1">1v</button>
+                <button class="pill" data-cost="2">2v</button>
+                <button class="pill" data-cost="3">3v</button>
+                <button class="pill" data-cost="4">4v</button>
+                <button class="pill" data-cost="5">5v+</button>
+              </div>
+              <div class="filter-pills" id="units-tier-filters">
+                <button class="pill active" data-tier="all">Mọi Tier</button>
+                <button class="pill" data-tier="S">S</button>
+                <button class="pill" data-tier="A">A</button>
+                <button class="pill" data-tier="B">B</button>
+              </div>
+              <select id="units-sort" class="sort-select" aria-label="Sắp xếp tướng">
+                <option value="avg">Hạng TB</option>
+                <option value="top4">Top 4%</option>
+                <option value="win">Thắng%</option>
+                <option value="cost">Giá vàng</option>
+              </select>
+            </div>
+            <div class="table-wrap moba-card">
+              <table class="meta-table">
+                <thead><tr><th>#</th><th>Tướng</th><th>Tộc / Hệ</th><th>Tier</th><th>TB Hạng</th><th>Top 4%</th><th>Thắng%</th><th>Đồ chuẩn</th></tr></thead>
+                <tbody id="units-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="db-pane-items" class="db-pane hidden">
+            <div class="toolbar-controls" style="margin-bottom:12px;">
+              <div class="filter-pills" id="items-view-mode">
+                <button class="pill active" data-itemmode="list">Danh Sách Chi Tiết</button>
+                <button class="pill" data-itemmode="matrix">Ma Trận Ghép Đồ 10×10</button>
+              </div>
+              <input type="search" id="items-search" class="search-input" placeholder="Tìm tên trang bị..." />
+              <div class="filter-pills" id="items-cat-filters">
+                <button class="pill active" data-cat="all">Tất cả</button>
+                <button class="pill" data-cat="Trang Bị Ghép">Đồ Ghép</button>
+                <button class="pill" data-cat="Ấn Tộc Hệ">Ấn Tộc Hệ</button>
+                <button class="pill" data-cat="Tạo Tác Ornn">Tạo Tác Ornn</button>
+              </div>
+            </div>
+            <div id="items-list-wrap">
+              <div class="component-selector-bar" id="items-component-bar"></div>
+              <div class="table-wrap moba-card">
+                <table class="meta-table">
+                  <thead><tr><th>Trang bị</th><th>Công thức</th><th>Tier</th><th>TB Hạng</th><th>Top 4%</th><th>Hiệu ứng</th><th>Tướng hợp đồ</th></tr></thead>
+                  <tbody id="items-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div id="items-matrix-wrap" class="hidden moba-card"></div>
+          </div>
+
+          <div id="db-pane-augments" class="db-pane hidden">
+            <div class="toolbar-controls" style="margin-bottom:12px;">
+              <input type="search" id="augments-search" class="search-input" placeholder="Tìm tên lõi hoặc hiệu ứng..." />
+              <div class="filter-pills" id="augments-rarity-filters">
+                <button class="pill active" data-rarity="all">Mọi bậc</button>
+                <button class="pill" data-rarity="Silver">Bạc</button>
+                <button class="pill" data-rarity="Gold">Vàng</button>
+                <button class="pill" data-rarity="Prismatic">Kim Cương</button>
+              </div>
+              <div class="filter-pills" id="augments-round-filters">
+                <button class="pill active" data-round="all">Mọi vòng</button>
+                <button class="pill" data-round="2-1">2-1</button>
+                <button class="pill" data-round="3-2">3-2</button>
+                <button class="pill" data-round="4-2">4-2</button>
+              </div>
+            </div>
+            <div class="augments-grid" id="augments-grid"></div>
+          </div>
+
+          <div id="db-pane-cashout" class="db-pane hidden">
+            <div class="cashout-pills" id="cashout-table-pills"></div>
+            <div class="moba-card" id="cashout-table-detail" style="margin-bottom:18px;"></div>
+            <div class="card-subhead" style="margin-bottom:10px;">25 Kỳ Ngộ Đầu Trận Set 19 (Encounters)</div>
+            <div class="encounters-grid" id="encounters-grid"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 9: NATIVE MACOS OVERLAY APP SHOWCASE & DOWNLOAD -->
+        <section class="app-view hidden" id="view-mac-app">
+          <div class="hero-grid">
+            <div class="hero-copy">
+              <div class="eyebrow">
+                <span class="eyebrow-dot"></span>
+                <span>Thuần Swift 6 · Mobalytics Splash &amp; Tộc Hệ · 1 FPS SCStream</span>
+              </div>
+              <h1>
+                Overlay ĐTCL đầu tiên viết riêng cho <span class="gold-text">macOS Apple Silicon</span>.
+              </h1>
+              <p class="hero-sub">
+                Đối thủ lớn chỉ chạy trên Windows Overwolf. TFTOverlay v3.2 đem trọn thanh ghim ngang 2 dòng với huy hiệu Tộc/Hệ, bàn cờ Lục giác 4×7, Khay đồ thông minh <code>0/3</code>, Gợi ý Đi Chợ &amp; Chấm Lõi theo bài ngay lên Mac M1–M4 mà không gây sụt FPS game.
+              </p>
+
+              <div class="hero-cta-row">
+                <a href="/api/releases/download" class="btn btn-gold btn-lg btn-lg-col" id="btn-hero-download">
+                  <span>Tải TFTOverlay v3.2 cho macOS</span>
+                  <small id="release-size-label">Apple Silicon • Universal .zip</small>
+                </a>
+                <button class="btn btn-indigo btn-lg" id="btn-goto-pricing">Nâng cấp Plus</button>
+              </div>
+
+              <div class="release-meta-bar">
+                <span>macOS 14.0+</span>
+                <span>0% Overwolf Bloat</span>
+                <span id="release-sha-pill">SHA-256: Đang kiểm tra...</span>
+                <span id="release-dl-count">0 lượt tải</span>
+              </div>
+
+              <div class="install-steps">
+                <div class="step-chip"><b>1</b> Kéo <code>TFTOverlay.app</code> vào Applications</div>
+                <div class="step-chip"><b>2</b> Cấp quyền <i>Ghi màn hình</i> (Screen Recording)</div>
+                <div class="step-chip"><b>3</b> Dùng <kbd>⌥T</kbd> thu gọn, <kbd>⌥G</kbd> xuyên chuột, <kbd>⌥M</kbd> Kho bài</div>
+              </div>
+            </div>
+
+            <div class="macos-window" id="showcase">
+              <div class="macos-titlebar">
+                <div class="traffic-lights" aria-hidden="true">
+                  <span class="tl tl-red"></span><span class="tl tl-yellow"></span><span class="tl tl-green"></span>
+                </div>
+                <div class="showcase-tabs" id="showcase-tabs">
+                  <button class="sc-tab active" data-img="/media/screenshots/early_gps.png" data-cap="Thanh ghim ngang 2 dòng siêu gọn với huy hiệu Tộc/Hệ &amp; Splash Banner.">Thanh Ghim</button>
+                  <button class="sc-tab" data-img="/media/screenshots/gps_panel.png" data-cap="Bung sơ đồ Lục giác 4×7 &amp; nhịp lên cấp ngay khi bấm nút 4×7.">Bàn Lục Giác</button>
+                  <button class="sc-tab" data-img="/media/screenshots/mid_pivot.png" data-cap="Khay đồ 0/3 &amp; Đếm mảnh thiếu trực quan ngay góc màn hình.">Khay Đồ &amp; Chợ</button>
+                  <button class="sc-tab" data-img="/media/screenshots/spatial_augments.png" data-cap="Chấm hạng S/A/B &amp; cảnh báo Bẫy Lõi đúng lúc 2-1/3-2/4-2.">Chọn Lõi</button>
+                  <button class="sc-tab" data-img="/media/screenshots/spatial_shop.png" data-cap="Highlight sạch gọn ô Shop chứa tướng mục tiêu.">Shop Highlight</button>
+                  <button class="sc-tab" data-img="/media/screenshots/meta_hub.png" data-cap="Cửa sổ Meta Hub với Splash Banner &amp; Tộc Hệ chuẩn Mobalytics.">Meta Hub</button>
+                </div>
+              </div>
+              <div class="showcase-frame">
+                <img id="showcase-img" src="/media/screenshots/early_gps.png" alt="TFTOverlay macOS Preview" />
+                <div class="showcase-caption" id="showcase-caption">
+                  Thanh ghim ngang 2 dòng siêu gọn với huy hiệu Tộc/Hệ &amp; Splash Banner.
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 10: PRICING & PLUS SUBSCRIPTION -->
+        <section class="app-view hidden" id="view-pricing">
+          <div class="section-center">
+            <span class="section-tag">Thanh toán VietQR 24/7 · Tặng 3 lượt dùng thử Plus mỗi ngày trên App Mac</span>
+            <h2>Chọn Gói Hội Viên TFTOverlay Plus</h2>
+            <p class="muted">Tra cứu toàn bộ Web Đội hình, Đồ Ornn, Smeech 9 Tộc &amp; Ghim bài trong trận miễn phí. Nâng cấp Plus để mở khóa Gợi Ý Xoay Bài #1, Toán Bể Tướng &amp; Phân Tích GPI Sau Trận.</p>
+          </div>
+          <div class="pricing-grid" id="pricing-grid"></div>
+        </section>
+
+        <!-- VIEW 11: ACCOUNT DASHBOARD & ADMIN CONSOLE -->
+        <section class="app-view hidden" id="view-account">
+          <div id="dashboard-section">
+            <div class="section-head-row">
+              <div>
+                <span class="section-tag">Tài khoản &amp; Bản quyền</span>
+                <h2>Xin chào, <span id="dash-user-name">Tactician</span></h2>
+                <p id="dash-user-email" class="muted"></p>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <a href="/api/releases/download" class="btn btn-ghost btn-sm">Tải bản mới nhất</a>
+                <button class="btn btn-ghost btn-sm" id="btn-logout">Đăng xuất</button>
+              </div>
+            </div>
+
+            <div class="dash-grid">
+              <div class="moba-card">
+                <h3>Mã Bản Quyền Plus</h3>
+                <p class="muted" style="font-size:13px;">Dán mã <code>TFTP-...</code> vào mục <b>Bản quyền Pro</b> trong Meta Hub trên macOS.</p>
+                <div id="dash-licenses-list" class="stack-list"></div>
+              </div>
+              <div class="moba-card">
+                <h3>Thiết Bị Đã Kích Hoạt</h3>
+                <p class="muted" style="font-size:13px;">Quản lý danh sách máy Mac đang sử dụng bản quyền và gỡ máy cũ khi đổi thiết bị.</p>
+                <div id="dash-devices-list" class="stack-list"></div>
+              </div>
+            </div>
+
+            <div class="moba-card" style="margin-top: 14px;">
+              <h3>Lịch Sử Giao Dịch</h3>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Mã đơn</th><th>Gói dịch vụ</th><th>Số tiền</th><th>Phương thức</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+                  <tbody id="dash-orders-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="moba-card admin-card hidden" id="admin-section" style="margin-top: 14px;">
+              <div class="section-head-row">
+                <h3>Bảng Điều Khiển Quản Trị</h3>
+                <button class="btn btn-ghost btn-sm" id="btn-refresh-admin">Làm mới</button>
+              </div>
+              <div class="kpi-row" id="admin-kpi-row"></div>
+              <div class="admin-split">
+                <div class="admin-box">
+                  <h4>Cấp Nhanh License Key</h4>
+                  <form id="admin-grant-form" class="form-stack">
+                    <input type="email" id="grant-email" placeholder="Email người dùng..." required />
+                    <select id="grant-plan">
+                      <option value="pro_monthly">Cao Thủ Plus (30 ngày)</option>
+                      <option value="pro_season" selected>Đại Cao Thủ Mùa 19 (120 ngày)</option>
+                      <option value="pro_lifetime">Thách Đấu Trọn Đời (3 máy)</option>
+                    </select>
+                    <button type="submit" class="btn btn-gold">Tạo &amp; Cấp Mã TFTP</button>
+                  </form>
+                  <div id="admin-grant-result" class="muted" style="margin-top:8px;"></div>
+                </div>
+                <div class="admin-box">
+                  <h4>OTA HUD Layouts (hud_layouts_v2)</h4>
+                  <textarea id="admin-ota-json" rows="6"></textarea>
+                  <button class="btn btn-ghost btn-sm" id="btn-save-ota" style="margin-top:8px;">Lưu &amp; Phát Hành OTA</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
     </div>
-  </header>
-
-  <main id="top">
-    <!-- HERO & DOWNLOAD -->
-    <section class="hero-section">
-      <div class="container hero-grid">
-        <div class="hero-copy">
-          <div class="eyebrow">Apple Silicon Native • Swift 6 + ScreenCaptureKit • 0% Đọc RAM</div>
-          <h1>Overlay ĐTCL Xuyên Chuột <span class="gold-grad">Chuẩn Từng Pixel</span> cho macOS</h1>
-          <p class="hero-sub">
-            Không cần Overwolf nặng nề. Tự động bắt khung 5 ô Shop &amp; nút <b>Roll [D] / Mua KN [F]</b> trên client Unreal Engine Set 19,
-            hiển thị thanh <b>Top-Dock 50px không che HUD</b>, tính toán xác suất Rolldown và chấm điểm từng vòng sau trận.
-          </p>
-
-          <div class="hero-cta-row" id="download">
-            <a href="/api/releases/download" class="btn btn-gold btn-lg" id="btn-hero-download">
-              <span>⬇ Tải Cho macOS (.zip)</span>
-              <small id="release-size-label">Apple Silicon • v2.0.0</small>
-            </a>
-            <a href="#pricing" class="btn btn-cyan-outline btn-lg">🚀 Mở khóa Gói Pro</a>
-          </div>
-
-          <div class="release-meta-bar" id="release-meta-bar">
-            <span>📦 Yêu cầu: macOS 14.0+ (M1–M4)</span>
-            <span>⚡ RAM &lt; 120MB • CPU &lt; 2%</span>
-            <span id="release-sha-pill">🔒 SHA-256: Đang kiểm tra...</span>
-            <span id="release-dl-count">⬇ 0 lượt tải</span>
-          </div>
-
-          <div class="install-steps">
-            <div class="step-chip"><b>1</b> Giải nén &amp; kéo <code>TFTOverlay.app</code> vào Applications</div>
-            <div class="step-chip"><b>2</b> Cấp quyền <i>Ghi màn hình</i> (Screen Recording)</div>
-            <div class="step-chip"><b>3</b> Vào game bấm <code>⌥T</code> • <code>⌥G</code> (Xuyên chuột) • <code>⌥C</code> (Căn khung)</div>
-          </div>
-        </div>
-
-        <div class="hero-showcase" id="showcase">
-          <div class="showcase-tabs" id="showcase-tabs">
-            <button class="sc-tab active" data-img="/media/screenshots/spatial_shop.png" data-cap="Bọc khung Shop + tách riêng nút [F] Mua ĐKN &amp; [D] Đổi lại kèm xác suất Rolldown">🎯 Shop &amp; Nút Roll [D]</button>
-            <button class="sc-tab" data-img="/media/screenshots/spatial_augments.png" data-cap="Chấm hạng Lõi S/A/B/C kèm AVP &amp; Delta ngay trên 3 thẻ chọn Lõi 2-1 / 3-2 / 4-2">⚡ Chọn 3 Lõi</button>
-            <button class="sc-tab" data-img="/media/screenshots/gps_panel.png" data-cap="Thanh Top-Dock siêu gọn phía trên sàn đấu (0% che cột máu) + Ngăn kéo bàn 4×7">🖥️ Top-Dock 0% Che</button>
-            <button class="sc-tab" data-img="/media/screenshots/meta_hub.png" data-cap="Kho đội hình Meta cập nhật trực tiếp, AI Gợi Bài 2-1 &amp; Chấm điểm sau trận">📚 Kho Meta &amp; Hub</button>
-          </div>
-          <div class="showcase-frame">
-            <img id="showcase-img" src="/media/screenshots/spatial_shop.png" alt="TFTOverlay v2 Preview" />
-            <div class="showcase-caption" id="showcase-caption">
-              Bọc khung Shop + tách riêng nút [F] Mua ĐKN &amp; [D] Đổi lại kèm xác suất Rolldown
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- DASHBOARD (SHOWN WHEN LOGGED IN) -->
-    <section class="dashboard-section hidden" id="dashboard-section">
-      <div class="container">
-        <div class="section-head-row">
-          <div>
-            <span class="section-tag">Tài khoản &amp; Bản quyền Pro</span>
-            <h2>Xin chào, <span id="dash-user-name">Tactician</span></h2>
-            <p id="dash-user-email" class="muted"></p>
-          </div>
-          <div class="dash-head-actions">
-            <a href="/api/releases/download" class="btn btn-cyan-outline">⬇ Tải macOS v2.0.0</a>
-            <button class="btn btn-ghost" id="btn-logout">Đăng xuất</button>
-          </div>
-        </div>
-
-        <div class="dash-grid">
-          <div class="glass-card">
-            <h3>🔑 Mã Bản Quyền Pro Của Bạn</h3>
-            <p class="muted">Dán mã <code>TFTP-...</code> vào trong app macOS: <b>Kho Bài (⌥M) ➔ 🔑 Bản Quyền Pro</b> để mở khóa toàn bộ tính năng.</p>
-            <div id="dash-licenses-list" class="stack-list"></div>
-          </div>
-
-          <div class="glass-card">
-            <h3>💻 Máy Mac Đã Kích Hoạt</h3>
-            <p class="muted">Quản lý danh sách thiết bị đang sử dụng bản quyền của bạn. Có thể gỡ máy cũ bất cứ lúc nào.</p>
-            <div id="dash-devices-list" class="stack-list"></div>
-          </div>
-        </div>
-
-        <div class="glass-card" style="margin-top: 16px;">
-          <h3>🧾 Lịch Sử Thanh Toán</h3>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Mã đơn</th>
-                  <th>Gói dịch vụ</th>
-                  <th>Số tiền</th>
-                  <th>Phương thức</th>
-                  <th>Trạng thái</th>
-                  <th>Thao tác</th>
-                </tr>
-              </thead>
-              <tbody id="dash-orders-body"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- ADMIN CONSOLE (ONLY SHOWN WHEN ROLE === 'admin') -->
-        <div class="glass-card admin-card hidden" id="admin-section" style="margin-top: 18px;">
-          <div class="section-head-row">
-            <h3>🛡️ Bảng Điều Khiển Quản Trị (Admin Console)</h3>
-            <button class="btn btn-ghost btn-sm" id="btn-refresh-admin">🔄 Làm mới số liệu</button>
-          </div>
-          <div class="kpi-row" id="admin-kpi-row"></div>
-          <div class="admin-split">
-            <div class="admin-box">
-              <h4>⚡ Cấp Nhanh License Key</h4>
-              <form id="admin-grant-form" class="form-stack">
-                <input type="email" id="grant-email" placeholder="Email tài khoản nhận key..." required />
-                <select id="grant-plan">
-                  <option value="pro_monthly">Pro Hàng Tháng (30 ngày)</option>
-                  <option value="pro_season" selected>Pro Trọn Mùa Set 19 (120 ngày)</option>
-                  <option value="pro_lifetime">Founder Trọn Đời (3 máy)</option>
-                </select>
-                <button type="submit" class="btn btn-gold">Tạo &amp; Cấp Mã TFTP Ngay</button>
-              </form>
-              <div id="admin-grant-result" class="muted" style="margin-top:8px;"></div>
-            </div>
-            <div class="admin-box">
-              <h4>☁️ OTA HUD Layouts (hud_layouts_v2)</h4>
-              <textarea id="admin-ota-json" rows="6"></textarea>
-              <button class="btn btn-cyan-outline btn-sm" id="btn-save-ota" style="margin-top:8px;">Lưu &amp; Phát Hành OTA</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- CORE FEATURES -->
-    <section class="section-pad" id="features">
-      <div class="container">
-        <div class="section-center">
-          <span class="section-tag">Kiến Trúc Thương Mại Độc Quyền Apple Silicon</span>
-          <h2>Vì sao người chơi Mac chọn TFTOverlay v2?</h2>
-        </div>
-
-        <div class="features-grid">
-          <article class="glass-card">
-            <div class="feat-icon">🎯</div>
-            <h3>Tự Bắt Khung Shop &amp; Roll [D]</h3>
-            <p>Khóa biên 5 ô Shop bằng OCR đa điểm + phân tích vách ngăn <code>&lt; 1ms</code>, đọc <code>UIScale</code> từ <code>GameUserSettings.ini</code> và hỗ trợ lưới căn tay <code>⌥C</code>.</p>
-          </article>
-          <article class="glass-card">
-            <div class="feat-icon">👻</div>
-            <h3>Top-Dock 50px &amp; Ghost Mode</h3>
-            <p>Neo gọn phía trên sàn đấu, không che cột máu 8 người chơi hay cây Tộc/Hệ. Bấm <code>⌥G</code> để xuyên chuột 100% qua mọi bảng.</p>
-          </article>
-          <article class="glass-card">
-            <div class="feat-icon">🎲</div>
-            <h3>Live Rolldown Math</h3>
-            <p>Hiển thị bảng tỷ lệ ra tướng <code>1v..5v</code> theo cấp hiện tại và tính xác suất <code>% chạm 1★ / 2★</code> ngay cạnh nút Đổi lại <code>[D]</code> theo số vàng dư.</p>
-          </article>
-          <article class="glass-card">
-            <div class="feat-icon">🧭</div>
-            <h3>AI Gợi Bài Đầu Trận 2-1</h3>
-            <p>Chạm mảnh đồ đang cầm trên hàng chờ ➔ AI đối chiếu Lõi <code>2-1</code> và Shop để xếp hạng Top bài dễ vào Top 4 nhất (tránh ép bài mù quáng).</p>
-          </article>
-          <article class="glass-card">
-            <div class="feat-icon">🔍</div>
-            <h3>Dự Đoán 3 Nhà Sắp Gặp</h3>
-            <p>Theo dõi chu kỳ đối thủ ngay trong Ngăn kéo <code>Lobby</code>, khoanh đỏ 3 nhà sắp đối đầu để chủ động đảo cánh né Lốc / chủ lực địch.</p>
-          </article>
-          <article class="glass-card">
-            <div class="feat-icon">📊</div>
-            <h3>Chấm Điểm Sau Trận Tự Động</h3>
-            <p>Kết hợp <code>TFTEoGStats.json</code> do game xuất ra (100% chuẩn ToS Riot) với chuỗi HP/Vàng từng vòng để chấm hạng <code>S/A/B/C</code> và chỉ ra điểm rơi Top.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- LIVE META PREVIEW -->
-    <section class="section-pad alt-band" id="meta">
-      <div class="container">
-        <div class="section-head-row">
-          <div>
-            <span class="section-tag" id="meta-set-badge">Mùa 19 • Dữ liệu Meta Live</span>
-            <h2>Top Đội Hình Meta Đang Thống Trị</h2>
-            <p class="muted" id="meta-stats-summary">Đang tải dữ liệu đội hình mới nhất...</p>
-          </div>
-          <div class="filter-pills" id="meta-style-filters">
-            <button class="pill active" data-style="all">Tất cả</button>
-            <button class="pill" data-style="Fast 8">Fast 8</button>
-            <button class="pill" data-style="Fast 9">Fast 9</button>
-            <button class="pill" data-style="Reroll">Reroll</button>
-          </div>
-        </div>
-
-        <div class="meta-comps-list" id="meta-comps-list"></div>
-      </div>
-    </section>
-
-    <!-- COMMERCIAL PRICING -->
-    <section class="section-pad" id="pricing">
-      <div class="container">
-        <div class="section-center">
-          <span class="section-tag">Minh Bạch • Thanh Toán VietQR 24/7 hoặc Thẻ Quốc Tế</span>
-          <h2>Chọn Gói Phù Hợp Nhịp Leo Rank Của Bạn</h2>
-          <p class="muted">Dùng miễn phí vĩnh viễn các tính năng cốt lõi, hoặc nâng cấp Pro để mở khóa toàn bộ AI Coach &amp; Thống kê chuyên sâu.</p>
-        </div>
-
-        <div class="pricing-grid" id="pricing-grid"></div>
-      </div>
-    </section>
-  </main>
-
-  <footer class="site-footer">
-    <div class="container footer-inner">
-      <div>
-        <b>♟ TFTOverlay macOS v2.0</b> — Công cụ hỗ trợ Đấu Trường Chân Lý thuần Native macOS. Không can thiệp bộ nhớ game (0% Memory Read).
-      </div>
-      <div class="muted">Hỗ trợ VietQR • Apple Silicon M1/M2/M3/M4 • macOS 14.0+</div>
-    </div>
-  </footer>
+  </div>
 
   <!-- AUTH MODAL -->
   <div class="modal-backdrop hidden" id="auth-modal">
     <div class="modal-card">
       <div class="modal-head">
         <div class="auth-tabs">
-          <button class="auth-tab active" id="tab-register">Đăng ký mới</button>
+          <button class="auth-tab active" id="tab-register">Đăng ký</button>
           <button class="auth-tab" id="tab-login">Đăng nhập</button>
         </div>
         <button class="icon-close" data-close="auth-modal">✕</button>
       </div>
       <form id="auth-form" class="form-stack">
         <div id="field-display-name-wrap">
-          <label>Tên hiển thị (VD: Riot ID của bạn)</label>
-          <input type="text" id="auth-name" placeholder="Ví dụ: LilbearVN" />
+          <label>Tên hiển thị (VD: Riot ID)</label>
+          <input type="text" id="auth-name" placeholder="LilbearVN" />
         </div>
         <div>
           <label>Email</label>
@@ -278,18 +718,18 @@
   <div class="modal-backdrop hidden" id="checkout-modal">
     <div class="modal-card modal-wide">
       <div class="modal-head">
-        <h3>💳 Thanh Toán Nâng Cấp <span id="ck-plan-name" class="gold-text"></span></h3>
+        <h3>Thanh Toán Gói <span id="ck-plan-name" class="gold-text"></span></h3>
         <button class="icon-close" data-close="checkout-modal">✕</button>
       </div>
 
       <div id="ck-pending-view">
         <div class="ck-summary">
           <div>
-            <div class="muted">Mã đơn hàng</div>
+            <div class="muted" style="font-size:12px;">Mã đơn hàng</div>
             <div class="mono-lg" id="ck-order-code">TFT------</div>
           </div>
-          <div>
-            <div class="muted">Số tiền thanh toán</div>
+          <div style="text-align:right;">
+            <div class="muted" style="font-size:12px;">Số tiền thanh toán</div>
             <div class="price-lg" id="ck-amount">0đ</div>
           </div>
         </div>
@@ -305,32 +745,34 @@
             <div class="bank-row"><span>Chủ tài khoản:</span> <b id="ck-account-name">TFT OVERLAY PRO</b></div>
             <div class="bank-row">
               <span>Nội dung CK:</span>
-              <b class="cyan-text" id="ck-memo">TFT ...</b>
+              <b id="ck-memo" style="color:var(--gold);">TFT ...</b>
               <button class="btn btn-ghost btn-xs" id="btn-copy-memo">Chép</button>
             </div>
             <p class="muted" style="margin-top:8px;font-size:12px;">
-              Hệ thống tự động kích hoạt bản quyền <code>TFTP-...</code> trong vài giây ngay khi nhận được chuyển khoản qua SePay / Webhook.
+              Hệ thống tự động cấp mã bản quyền <code>TFTP-...</code> ngay khi nhận được chuyển khoản.
             </p>
             <div id="ck-sandbox-box" class="sandbox-box hidden">
-              <button class="btn btn-gold btn-full" id="btn-sandbox-confirm">⚡ Xác Nhận Thanh Toán Thử Nghiệm (Sandbox)</button>
+              <button class="btn btn-gold btn-full" id="btn-sandbox-confirm">Xác Nhận Thanh Toán Thử Nghiệm (Sandbox)</button>
             </div>
           </div>
         </div>
       </div>
 
       <div id="ck-success-view" class="hidden success-box">
-        <div class="success-badge">✅ ĐÃ KÍCH HOẠT BẢN QUYỀN PRO!</div>
-        <p>Mã kích hoạt dành cho ứng dụng TFTOverlay trên macOS của bạn:</p>
+        <div class="success-badge">Kích hoạt bản quyền Plus thành công</div>
+        <p class="muted">Mã kích hoạt dành cho ứng dụng TFTOverlay trên macOS của bạn:</p>
         <div class="license-key-hero">
           <code id="ck-issued-key">TFTP-XXXX-XXXX-XXXX-XXXX</code>
-          <button class="btn btn-gold btn-sm" id="btn-copy-issued-key">📋 Sao chép mã</button>
+          <button class="btn btn-gold btn-sm" id="btn-copy-issued-key">Sao chép mã</button>
         </div>
-        <p class="muted" style="font-size:12.5px;">Mở <b>TFTOverlay.app ➔ Kho Bài (⌥M) ➔ 🔑 Bản Quyền Pro</b> và dán mã trên để mở khóa toàn bộ tính năng.</p>
-        <button class="btn btn-cyan-outline btn-full" id="btn-goto-dashboard">Đi tới Dashboard Quản Lý Thiết Bị</button>
+        <p class="muted" style="font-size:12.5px;">Mở <b>TFTOverlay.app ➔ Bản quyền Pro</b> trong thanh bên và dán mã trên.</p>
+        <button class="btn btn-ghost btn-full" id="btn-goto-dashboard">Đi tới Dashboard Quản Lý Thiết Bị</button>
       </div>
     </div>
   </div>
 
+  <!-- FLOATING MOBALYTICS GAME TOOLTIP CARD -->
+  <div id="moba-tooltip" class="moba-tooltip hidden" role="tooltip"></div>
   <div class="toast hidden" id="web-toast"></div>
   <script src="/app.js"></script>
 </body>

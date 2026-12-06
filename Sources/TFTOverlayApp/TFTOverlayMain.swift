@@ -40,11 +40,10 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
 
             let fitted = host.fittingSize
             let screenRect = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-            let isTopDock = stateStore.layoutStyle == 0
-            let w = max(isTopDock ? 786 : 388, fitted.width)
-            let h = max(isTopDock ? 88 : 280, fitted.height)
-            let initialX = isTopDock ? (screenRect.midX - w * 0.5) : (screenRect.maxX - w - 16)
-            let initialY = isTopDock ? (screenRect.maxY - h - 42) : (screenRect.maxY - h - 16)
+            let w = max(416, fitted.width)
+            let h = max(130, fitted.height)
+            let initialX = screenRect.maxX - w - 14
+            let initialY = screenRect.maxY - h - 14
             let initialRect = NSRect(x: initialX, y: initialY, width: w, height: h)
 
             let overlayPanel = FloatingOverlayPanel(contentRect: initialRect)
@@ -93,14 +92,13 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
             }
 
             let resizeToFit: @MainActor () -> Void = { [weak self] in
-                guard let self, let panel = self.panel, let host = self.hostingView, let st = self.store else { return }
+                guard let self, let panel = self.panel, let host = self.hostingView else { return }
                 host.layoutSubtreeIfNeeded()
                 let target = host.fittingSize
                 if target.width > 50 && target.height > 30 {
-                    panel.updateSizePreservingTopEdge(
+                    panel.updateSizePreservingTopRight(
                         width: target.width,
                         height: target.height,
-                        anchorCenter: st.layoutStyle == 0,
                         animated: false
                     )
                 }
@@ -124,35 +122,37 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
                 hub?.showWindow()
             }
 
-            setupMenuBarItem()
-
-            GlobalHotKeyManager.shared.register(
-                onToggle: { [weak self] in
-                    guard let self, let panel = self.panel, let store = self.store else { return }
-                    if !panel.isVisible {
-                        panel.orderFrontRegardless()
-                    } else {
-                        store.toggleCollapsed()
-                    }
-                },
-                onScan: { [weak stateStore] in
-                    Task {
-                        await stateStore?.performSingleScan()
-                        resizeToFit()
-                    }
-                },
-                onOpenHub: { [weak stateStore] in
-                    stateStore?.openHub(section: 1)
-                },
-                onToggleGhost: { [weak stateStore] in
-                    stateStore?.toggleGhostMode()
-                },
-                onToggleCalib: { [weak stateStore] in
-                    stateStore?.toggleCalibrationMode()
-                }
-            )
-
             let isVerifyRun = args.contains("--verify-demo")
+            if !isVerifyRun {
+                setupMenuBarItem()
+
+                GlobalHotKeyManager.shared.register(
+                    onToggle: { [weak self] in
+                        guard let self, let panel = self.panel, let store = self.store else { return }
+                        if !panel.isVisible {
+                            panel.orderFrontRegardless()
+                        } else {
+                            store.toggleCollapsed()
+                        }
+                    },
+                    onScan: { [weak stateStore] in
+                        Task {
+                            await stateStore?.performSingleScan()
+                            resizeToFit()
+                        }
+                    },
+                    onOpenHub: { [weak stateStore] in
+                        stateStore?.openHub(section: 1)
+                    },
+                    onToggleGhost: { [weak stateStore] in
+                        stateStore?.toggleGhostMode()
+                    },
+                    onToggleCalib: { [weak stateStore] in
+                        stateStore?.toggleCalibrationMode()
+                    }
+                )
+            }
+
             stateStore.startBackgroundLoops(enableAutoMetaSync: !isVerifyRun)
 
             if isVerifyRun {
@@ -168,19 +168,23 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
 
     private func setupMenuBarItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.title = "♟ TFT"
+        let img = NSImage(systemSymbolName: "square.grid.2x2.fill", accessibilityDescription: "TFT Overlay")
+        img?.isTemplate = true
+        item.button?.image = img
+        item.button?.imagePosition = .imageLeading
+        item.button?.title = " TFT"
         let menu = NSMenu()
         menu.addItem(withTitle: "Ẩn / Thu gọn Overlay (⌥T)", action: #selector(menuToggleOverlay), keyEquivalent: "")
         menu.addItem(withTitle: "Bật / Tắt Xuyên chuột Panel (⌥G)", action: #selector(menuToggleGhost), keyEquivalent: "")
-        menu.addItem(withTitle: "Căn Khung Shop & Nút Roll (⌥C)", action: #selector(menuToggleCalib), keyEquivalent: "")
+        menu.addItem(withTitle: "Căn Khung Shop & Lõi (⌥C)", action: #selector(menuToggleCalib), keyEquivalent: "")
         menu.addItem(withTitle: "Bật / Tắt Đè Khung Lên Game", action: #selector(menuToggleSpatial), keyEquivalent: "")
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Mở Kho Đội Hình Meta & Bài Tủ (⌥M)", action: #selector(menuOpenHub), keyEquivalent: "")
+        menu.addItem(withTitle: "Kho Đội Hình Meta & Bài Tủ (⌥M)", action: #selector(menuOpenHub), keyEquivalent: "")
         menu.addItem(withTitle: "AI Gợi Bài Theo Đồ 2-1 (Flex)", action: #selector(menuOpenFlex), keyEquivalent: "")
-        menu.addItem(withTitle: "Chấm Điểm Ván Đấu Sau Trận", action: #selector(menuOpenPostGame), keyEquivalent: "")
-        menu.addItem(withTitle: "🔑 Bản Quyền Pro & Trang Web", action: #selector(menuOpenProLicense), keyEquivalent: "")
-        menu.addItem(withTitle: "Cập Nhật Dữ Liệu Meta Mới Nhất", action: #selector(menuSyncMeta), keyEquivalent: "")
-        menu.addItem(withTitle: "Mở Cửa Sổ Test Vision OCR", action: #selector(menuToggleDemo), keyEquivalent: "")
+        menu.addItem(withTitle: "Phân Tích Ván Đấu Sau Trận", action: #selector(menuOpenPostGame), keyEquivalent: "")
+        menu.addItem(withTitle: "Bản Quyền Pro & Tài Khoản", action: #selector(menuOpenProLicense), keyEquivalent: "")
+        menu.addItem(withTitle: "Cập Nhật Dữ Liệu Meta", action: #selector(menuSyncMeta), keyEquivalent: "")
+        menu.addItem(withTitle: "Cửa Sổ Test Vision OCR", action: #selector(menuToggleDemo), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Thoát TFT Overlay", action: #selector(menuQuit), keyEquivalent: "q")
         menu.items.forEach { $0.target = self }
@@ -200,7 +204,7 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
     @objc private func menuToggleSpatial() {
         guard let store else { return }
         store.enableSpatialOverlay.toggle()
-        store.onSpatialFrameChanged?(store.enableSpatialOverlay ? store.targetGameCocoaFrame : nil)
+        store.refreshSpatialOverlayVisibility()
     }
 
     @objc private func menuOpenHub() { store?.openHub(section: 1) }
@@ -243,28 +247,29 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
             }
             if let eIdx = args.firstIndex(of: "--early-screenshot"), eIdx + 1 < args.count {
                 stateStore.dismissedAugmentsForStage = "2-1"
-                stateStore.activeDrawer = 1 // Show Top-Dock + 4x7 Context Drawer cleanly
+                stateStore.selectOverlayTab(0) // Compact 2-row Pinned Bar
                 try? await Task.sleep(nanoseconds: 350_000_000)
                 resizeToFit()
                 try? await Task.sleep(nanoseconds: 250_000_000)
                 Self.saveViewPNG(view: overlayPanel.contentView, to: args[eIdx + 1])
             }
 
-            // Mid-late pivot check (4-5)
+            // Smart Item Tray Drawer check
             if let mIdx = args.firstIndex(of: "--mid-screenshot"), mIdx + 1 < args.count {
-                stateStore.demoController.activeScenarioIndex = 2
-                try? await Task.sleep(nanoseconds: 900_000_000)
-                await stateStore.performSingleScan()
-                try? await Task.sleep(nanoseconds: 400_000_000)
+                stateStore.selectOverlayTab(2) // Smart Item Tray drawer
+                try? await Task.sleep(nanoseconds: 350_000_000)
                 resizeToFit()
                 try? await Task.sleep(nanoseconds: 250_000_000)
                 Self.saveViewPNG(view: overlayPanel.contentView, to: args[mIdx + 1])
             }
 
-            // Final Exodia check (5-1 Lv.10)
+            // Final Pinned Comp + 4x7 Honeycomb check (5-1 Lv.10)
             stateStore.demoController.activeScenarioIndex = 3
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             await stateStore.performSingleScan()
+            if stateStore.activeOverlayTab != 1 {
+                stateStore.selectOverlayTab(1) // Honeycomb 4x7 Drawer
+            }
             try? await Task.sleep(nanoseconds: 500_000_000)
             resizeToFit()
             try? await Task.sleep(nanoseconds: 300_000_000)

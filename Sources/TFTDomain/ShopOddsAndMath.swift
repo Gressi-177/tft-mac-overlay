@@ -18,6 +18,12 @@ public struct RolldownEstimate: Equatable, Sendable {
     public let targetNameVI: String
     public let targetCost: Int
     public let poolSize: Int
+    public let remainingPoolCopies: Int
+    public let copiesNeeded: Int
+    public let targetStarLabel: String
+    public let expectedGoldToHit: Int?
+    public let shouldPushLevelFirst: Bool
+    public let levelVsRollAdviceVI: String?
     public let hitOneProbPercent: Int
     public let hitTwoStarProbPercent: Int
     public let summaryVI: String
@@ -55,50 +61,45 @@ public enum ShopOddsAndMath {
         }
     }
 
-    /// Estimates exact binomial hit probability for finding 1+ copy or 3+ copies (2★) of a target carry/unit
-    /// given the player's current Level, Gold, and reserve floor (e.g., 50g for slow-roll, 0g for all-in).
+    public static func defaultXPCostToNextLevel(from level: Int) -> Int {
+        switch level {
+        case ..<5: return 8
+        case 5: return 16
+        case 6: return 28
+        case 7: return 40
+        case 8: return 60
+        case 9: return 72
+        default: return 80
+        }
+    }
+
+    /// Computes exact without-replacement Hypergeometric Bag-Depletion probabilities,
+    /// Expected Gold (`E[Gold]`) to finish `2★`/`3★`, and compares `[F] Level First` vs `[D] Roll Now`.
     public static func estimateRolldown(
         level: Int,
         gold: Int,
         reserveFloor: Int,
         targetUnit: UnitRecord,
-        db: MetaDatabase
+        db: MetaDatabase,
+        ownedCopies: Int = 0,
+        contestedCopiesOut: Int = 0,
+        wantThreeStar: Bool = false,
+        xpGoldToNextLevel: Int? = nil
     ) -> RolldownEstimate? {
+        let clampedLevel = min(11, max(2, level))
         let tierIndex = min(4, max(0, targetUnit.cost - 1)) // 6/7-cost shares 5-cost shop bracket
-        let odds = Self.odds(forLevel: level)
+        let odds = Self.odds(forLevel: clampedLevel)
         let tierPct = Double(odds.probabilities[tierIndex])
-        guard tierPct > 0 else {
-            return RolldownEstimate(
-                rollsCount: 0,
-                goldBudget: max(0, gold - reserveFloor),
-                reserveFloor: reserveFloor,
-                targetNameVI: targetUnit.nameVI,
-                targetCost: targetUnit.cost,
-                poolSize: poolCopies(forCost: targetUnit.cost),
-                hitOneProbPercent: 0,
-                hitTwoStarProbPercent: 0,
-                summaryVI: "Cấp \(level): 0% ra tướng \(targetUnit.cost)v (\(targetUnit.nameVI)) — Chưa nên roll!",
-                compactBadgeVI: "0% ở Cấp \(level)"
-            )
-        }
+        let poolTotal = poolCopies(forCost: targetUnit.cost)
 
+        let clampedOwned = max(0, min(poolTotal, ownedCopies))
+        let clampedContested = max(0, min(poolTotal - clampedOwned, contestedCopiesOut))
+        let remainingCopies = max(0, poolTotal - clampedOwned - clampedContested)
+        let goalCopies = wantThreeStar ? 9 : 3
+        let targetStarLabel = wantThreeStar ? "3★" : "2★"
+        let copiesNeeded = max(1, goalCopies - clampedOwned)
         let budget = max(0, gold - reserveFloor)
         let rolls = budget / 2
-        let poolTotal = poolCopies(forCost: targetUnit.cost)
-        guard rolls >= 1 else {
-            return RolldownEstimate(
-                rollsCount: 0,
-                goldBudget: budget,
-                reserveFloor: reserveFloor,
-                targetNameVI: targetUnit.nameVI,
-                targetCost: targetUnit.cost,
-                poolSize: poolTotal,
-                hitOneProbPercent: 0,
-                hitTwoStarProbPercent: 0,
-                summaryVI: "Đang giữ \(gold)v (mốc \(reserveFloor)v) • Tướng \(targetUnit.cost)v: \(Int(tierPct))%/ô (Bể \(poolTotal) con)",
-                compactBadgeVI: "\(Int(tierPct))%/ô • Bể \(poolTotal)"
-            )
-        }
 
         let distinctPoolCount: Int = {
             let matching = db.snapshot.units.filter { u in
@@ -108,20 +109,131 @@ public enum ShopOddsAndMath {
             }.count
             return max(8, matching)
         }()
+        let totalCostPoolCopies = max(remainingCopies + 1, distinctPoolCount * poolTotal - clampedOwned - clampedContested)
 
-        let singleSlotProb = min(0.25, max(0.0005, (tierPct / 100.0) / Double(distinctPoolCount)))
-        let totalSlots = rolls * 5
+        // Pool completely depleted case
+        if remainingCopies == 0 {
+            return RolldownEstimate(
+                rollsCount: rolls,
+                goldBudget: budget,
+                reserveFloor: reserveFloor,
+                targetNameVI: targetUnit.nameVI,
+                targetCost: targetUnit.cost,
+                poolSize: poolTotal,
+                remainingPoolCopies: 0,
+                copiesNeeded: copiesNeeded,
+                targetStarLabel: targetStarLabel,
+                expectedGoldToHit: nil,
+                shouldPushLevelFirst: false,
+                levelVsRollAdviceVI: "⛔ Hết sạch bể \(targetUnit.nameVI) — Xoay sang chủ lực khác!",
+                hitOneProbPercent: 0,
+                hitTwoStarProbPercent: 0,
+                summaryVI: "⛔ HẾT BỂ \(targetUnit.nameVI) (0/\(poolTotal) con còn lại) — Ngừng roll, xoay bài ngay!",
+                compactBadgeVI: "⛔ Hết bể \(targetUnit.nameVI) (0/\(poolTotal))"
+            )
+        }
 
-        // Binomial P(X >= 1) and P(X >= 3)
-        let p0 = binomialPMF(n: totalSlots, k: 0, p: singleSlotProb)
-        let p1 = binomialPMF(n: totalSlots, k: 1, p: singleSlotProb)
-        let p2 = binomialPMF(n: totalSlots, k: 2, p: singleSlotProb)
+        // Next-level push comparison
+        let xpCost = xpGoldToNextLevel ?? defaultXPCostToNextLevel(from: clampedLevel)
 
-        let hitOne = max(1, min(99, Int(((1.0 - p0) * 100.0).rounded())))
-        let hitTwoStar = max(0, min(99, Int(((1.0 - (p0 + p1 + p2)) * 100.0).rounded())))
+        guard tierPct > 0 else {
+            let nextOdds = clampedLevel < 10 ? Self.odds(forLevel: clampedLevel + 1).probabilities[tierIndex] : 0
+            return RolldownEstimate(
+                rollsCount: 0,
+                goldBudget: budget,
+                reserveFloor: reserveFloor,
+                targetNameVI: targetUnit.nameVI,
+                targetCost: targetUnit.cost,
+                poolSize: poolTotal,
+                remainingPoolCopies: remainingCopies,
+                copiesNeeded: copiesNeeded,
+                targetStarLabel: targetStarLabel,
+                expectedGoldToHit: nil,
+                shouldPushLevelFirst: nextOdds > 0,
+                levelVsRollAdviceVI: nextOdds > 0 ? "⬆️ Lên Cấp \(clampedLevel + 1) mới mở tỉ lệ ra \(targetUnit.cost)v (\(nextOdds)%/ô)" : nil,
+                hitOneProbPercent: 0,
+                hitTwoStarProbPercent: 0,
+                summaryVI: "Cấp \(clampedLevel): 0% ra tướng \(targetUnit.cost)v (\(targetUnit.nameVI)) — Chưa nên roll!",
+                compactBadgeVI: "0% ở Cấp \(clampedLevel)"
+            )
+        }
 
-        let summary = "Còn \(budget)v dư (~\(rolls) roll): \(hitOne)% chạm \(targetUnit.nameVI) • \(hitTwoStar)% lên 2★ (Bể \(poolTotal))"
-        let compact = "\(rolls) roll: \(hitOne)% \(targetUnit.nameVI) • \(hitTwoStar)% 2★"
+        let expectedGold = computeExpectedGoldToHit(
+            tierPct: tierPct,
+            remainingCopies: remainingCopies,
+            totalCostPoolCopies: totalCostPoolCopies,
+            copiesNeeded: copiesNeeded
+        )
+
+        guard rolls >= 1 else {
+            return RolldownEstimate(
+                rollsCount: 0,
+                goldBudget: budget,
+                reserveFloor: reserveFloor,
+                targetNameVI: targetUnit.nameVI,
+                targetCost: targetUnit.cost,
+                poolSize: poolTotal,
+                remainingPoolCopies: remainingCopies,
+                copiesNeeded: copiesNeeded,
+                targetStarLabel: targetStarLabel,
+                expectedGoldToHit: expectedGold,
+                shouldPushLevelFirst: false,
+                levelVsRollAdviceVI: expectedGold.map { "E[Gold] \(targetStarLabel) ~ \($0)v" },
+                hitOneProbPercent: 0,
+                hitTwoStarProbPercent: 0,
+                summaryVI: "Giữ \(gold)v (mốc \(reserveFloor)v) • Bể \(targetUnit.nameVI) còn \(remainingCopies)/\(poolTotal) • Cần TB ~\(expectedGold ?? 0)v lên \(targetStarLabel)",
+                compactBadgeVI: "Còn \(remainingCopies)/\(poolTotal) • TB ~\(expectedGold ?? 0)v"
+            )
+        }
+
+        let (hitOne, hitUpgrade) = simulateBagDepletion(
+            rolls: rolls,
+            tierPct: tierPct,
+            remainingCopies: remainingCopies,
+            totalCostPoolCopies: totalCostPoolCopies,
+            copiesNeeded: copiesNeeded
+        )
+
+        var pushFirst = false
+        var lvVsRollText: String? = nil
+        if clampedLevel < 10 {
+            let nextLv = clampedLevel + 1
+            let nextTierPct = Double(Self.odds(forLevel: nextLv).probabilities[tierIndex])
+            let remBudgetAfterXP = budget - xpCost
+            if remBudgetAfterXP >= 6 && nextTierPct > 0 {
+                let (nextOne, nextUpgrade) = simulateBagDepletion(
+                    rolls: remBudgetAfterXP / 2,
+                    tierPct: nextTierPct,
+                    remainingCopies: remainingCopies,
+                    totalCostPoolCopies: totalCostPoolCopies,
+                    copiesNeeded: copiesNeeded
+                )
+                if nextUpgrade >= hitUpgrade + 4 || (hitUpgrade < 18 && nextOne >= hitOne + 6) {
+                    pushFirst = true
+                    lvVsRollText = "⬆️ Bấm F lên Cấp \(nextLv) rồi Roll (\(hitUpgrade)% ➔ \(nextUpgrade)% \(targetStarLabel))"
+                } else {
+                    lvVsRollText = "🎲 Roll tại Cấp \(clampedLevel) lợi hơn (\(hitUpgrade)% vs \(nextUpgrade)% nếu lên Lv.\(nextLv))"
+                }
+            }
+        }
+
+        let eGoldTag = expectedGold.map { " • TB ~\($0)v" } ?? ""
+        let poolWarningTag = remainingCopies < copiesNeeded ? " ⚠️ Thiếu bể!" : ""
+        let summary: String
+        if let lvAdv = lvVsRollText, pushFirst {
+            summary = "\(rolls) roll (\(remainingCopies)/\(poolTotal) con): \(hitOne)% chạm • \(hitUpgrade)% \(targetStarLabel)\(eGoldTag) • \(lvAdv)"
+        } else {
+            summary = "Dư \(budget)v (~\(rolls) roll): \(hitOne)% chạm \(targetUnit.nameVI) • \(hitUpgrade)% \(targetStarLabel) (Bể còn \(remainingCopies)/\(poolTotal)\(eGoldTag))\(poolWarningTag)"
+        }
+
+        let compact: String
+        if remainingCopies < copiesNeeded {
+            compact = "⚠️ Thiếu bể! (\(remainingCopies)/\(copiesNeeded) con)"
+        } else if let eGold = expectedGold {
+            compact = "\(rolls) roll: \(hitUpgrade)% \(targetStarLabel) • TB ~\(eGold)v"
+        } else {
+            compact = "\(rolls) roll: \(hitOne)% \(targetUnit.nameVI) • \(hitUpgrade)% \(targetStarLabel)"
+        }
 
         return RolldownEstimate(
             rollsCount: rolls,
@@ -130,21 +242,77 @@ public enum ShopOddsAndMath {
             targetNameVI: targetUnit.nameVI,
             targetCost: targetUnit.cost,
             poolSize: poolTotal,
+            remainingPoolCopies: remainingCopies,
+            copiesNeeded: copiesNeeded,
+            targetStarLabel: targetStarLabel,
+            expectedGoldToHit: expectedGold,
+            shouldPushLevelFirst: pushFirst,
+            levelVsRollAdviceVI: lvVsRollText,
             hitOneProbPercent: hitOne,
-            hitTwoStarProbPercent: hitTwoStar,
+            hitTwoStarProbPercent: hitUpgrade,
             summaryVI: summary,
             compactBadgeVI: compact
         )
     }
 
-    private static func binomialPMF(n: Int, k: Int, p: Double) -> Double {
-        guard k >= 0, k <= n else { return 0.0 }
-        let q = 1.0 - p
-        if k == 0 { return pow(q, Double(n)) }
-        var logComb = 0.0
-        for i in 0..<k {
-            logComb += log(Double(n - i)) - log(Double(i + 1))
+    /// Exact sequential without-replacement slot chain DP over Riot's finite champion pool.
+    private static func simulateBagDepletion(
+        rolls: Int,
+        tierPct: Double,
+        remainingCopies: Int,
+        totalCostPoolCopies: Int,
+        copiesNeeded: Int
+    ) -> (hitOnePct: Int, hitTargetPct: Int) {
+        guard rolls > 0, remainingCopies > 0, tierPct > 0 else {
+            return (0, 0)
         }
-        return exp(logComb + Double(k) * log(p) + Double(n - k) * log(q))
+        let maxTrack = min(remainingCopies, max(3, copiesNeeded))
+        var dp = [Double](repeating: 0.0, count: maxTrack + 1)
+        dp[0] = 1.0
+
+        let tierRatio = tierPct / 100.0
+        let totalSlots = rolls * 5
+        for _ in 0..<totalSlots {
+            for h in stride(from: maxTrack - 1, through: 0, by: -1) {
+                let pState = dp[h]
+                guard pState > 1e-12 else { continue }
+                let remUnit = max(0, remainingCopies - h)
+                let remPool = max(1, totalCostPoolCopies - h)
+                let pHit = min(0.45, tierRatio * Double(remUnit) / Double(remPool))
+                dp[h + 1] += pState * pHit
+                dp[h] = pState * (1.0 - pHit)
+            }
+        }
+
+        let probAtLeastOne = 1.0 - dp[0]
+        let hitOne = max(1, min(99, Int((probAtLeastOne * 100.0).rounded())))
+
+        guard remainingCopies >= copiesNeeded else {
+            return (hitOne, 0)
+        }
+        let hitTargetProb = dp[copiesNeeded...maxTrack].reduce(0.0, +)
+        let hitTarget = max(0, min(99, Int((hitTargetProb * 100.0).rounded())))
+        return (hitOne, hitTarget)
+    }
+
+    private static func computeExpectedGoldToHit(
+        tierPct: Double,
+        remainingCopies: Int,
+        totalCostPoolCopies: Int,
+        copiesNeeded: Int
+    ) -> Int? {
+        guard tierPct > 0, remainingCopies >= copiesNeeded else { return nil }
+        let tierRatio = tierPct / 100.0
+        var expectedSlots = 0.0
+        for h in 0..<copiesNeeded {
+            let remUnit = Double(max(1, remainingCopies - h))
+            let remPool = Double(max(1, totalCostPoolCopies - h))
+            let pSlot = min(0.45, max(0.0002, tierRatio * (remUnit / remPool)))
+            expectedSlots += 1.0 / pSlot
+        }
+        let rawGold = expectedSlots * (2.0 / 5.0)
+        // Round up to nearest 2g roll increment
+        let evenGold = max(2, Int(ceil(rawGold / 2.0)) * 2)
+        return min(300, evenGold)
     }
 }

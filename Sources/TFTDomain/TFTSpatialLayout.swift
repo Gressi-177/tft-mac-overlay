@@ -41,14 +41,10 @@ public struct HUDCalibrationProfile: Codable, Equatable, Sendable {
     public var shopOffsetX: Double
     public var shopOffsetY: Double
     public var shopWidthScale: Double
-    public var buttonOffsetX: Double
-    public var buttonOffsetY: Double
     public var augmentOffsetY: Double
 
     // Auto-locked live geometry from OCR multi-anchor + pixel edge detector
     public var lockedShopBounds: DetectedShopGridBounds?
-    public var lockedXPButton: NormalizedRect?
-    public var lockedRerollButton: NormalizedRect?
 
     public init(
         resolutionKey: String = "default_16_9",
@@ -57,12 +53,8 @@ public struct HUDCalibrationProfile: Codable, Equatable, Sendable {
         shopOffsetX: Double = 0.0,
         shopOffsetY: Double = 0.0,
         shopWidthScale: Double = 1.0,
-        buttonOffsetX: Double = 0.0,
-        buttonOffsetY: Double = 0.0,
         augmentOffsetY: Double = 0.0,
-        lockedShopBounds: DetectedShopGridBounds? = nil,
-        lockedXPButton: NormalizedRect? = nil,
-        lockedRerollButton: NormalizedRect? = nil
+        lockedShopBounds: DetectedShopGridBounds? = nil
     ) {
         self.resolutionKey = resolutionKey
         self.uiScale = uiScale
@@ -70,12 +62,8 @@ public struct HUDCalibrationProfile: Codable, Equatable, Sendable {
         self.shopOffsetX = shopOffsetX
         self.shopOffsetY = shopOffsetY
         self.shopWidthScale = shopWidthScale
-        self.buttonOffsetX = buttonOffsetX
-        self.buttonOffsetY = buttonOffsetY
         self.augmentOffsetY = augmentOffsetY
         self.lockedShopBounds = lockedShopBounds
-        self.lockedXPButton = lockedXPButton
-        self.lockedRerollButton = lockedRerollButton
     }
 
     public static let `default` = HUDCalibrationProfile()
@@ -276,59 +264,7 @@ public enum HUDGeometryResolver {
             }
         }
 
-        let scale = TFTSpatialLayout.hudScale(winW: winW, winH: winH)
-        let refBtnW = (176.0 * scale) / max(1.0, winW)
-        let refBtnH = (62.0 * scale) / max(1.0, winH)
-        let stackStepY = (74.0 * scale) / max(1.0, winH)
-
-        if let xp = telemetry.xpButtonAnchor {
-            let expanded = NormalizedRect(
-                x: xp.x,
-                yTop: xp.yTop,
-                width: max(refBtnW, xp.width),
-                height: max(refBtnH, xp.height)
-            )
-            next.lockedXPButton = blendRect(prev: next.lockedXPButton, incoming: expanded)
-        }
-        if let roll = telemetry.rerollButtonAnchor {
-            let expanded = NormalizedRect(
-                x: roll.x,
-                yTop: roll.yTop,
-                width: max(refBtnW, roll.width),
-                height: max(refBtnH, roll.height)
-            )
-            next.lockedRerollButton = blendRect(prev: next.lockedRerollButton, incoming: expanded)
-        }
-
-        // Cross-derive sibling button if only one of [F] / [D] was observed
-        if let xp = next.lockedXPButton, next.lockedRerollButton == nil {
-            next.lockedRerollButton = NormalizedRect(
-                x: xp.x,
-                yTop: min(0.98, xp.yTop + stackStepY),
-                width: xp.width,
-                height: xp.height
-            )
-        } else if let roll = next.lockedRerollButton, next.lockedXPButton == nil {
-            next.lockedXPButton = NormalizedRect(
-                x: roll.x,
-                yTop: max(0.75, roll.yTop - stackStepY),
-                width: roll.width,
-                height: roll.height
-            )
-        }
-
         return next
-    }
-
-    private static func blendRect(prev: NormalizedRect?, incoming: NormalizedRect) -> NormalizedRect {
-        guard let prev else { return incoming }
-        let alpha = 0.35
-        return NormalizedRect(
-            x: prev.x * (1 - alpha) + incoming.x * alpha,
-            yTop: prev.yTop * (1 - alpha) + incoming.yTop * alpha,
-            width: prev.width * (1 - alpha) + incoming.width * alpha,
-            height: prev.height * (1 - alpha) + incoming.height * alpha
-        )
     }
 }
 
@@ -473,91 +409,6 @@ public enum TFTSpatialLayout {
             frameHeight: cardH,
             badgeX: centerX,
             badgeY: badgeY,
-            uiScale: scale
-        )
-    }
-
-    /// Exact bounding box for the Buy XP [F] button ("Mua ĐKN") anchored to live OCR or the left edge of Shop Slot 0.
-    public static func xpButtonBox(
-        winW: Double,
-        winH: Double,
-        profile: HUDCalibrationProfile = .default
-    ) -> SpatialCardBox {
-        let baseScale = hudScale(winW: winW, winH: winH)
-        if let locked = profile.lockedXPButton {
-            let cx = locked.x * winW + profile.buttonOffsetX * baseScale
-            let cy = locked.yTop * winH + profile.buttonOffsetY * baseScale
-            let w = max(110.0 * baseScale, locked.width * winW)
-            let h = max(40.0 * baseScale, locked.height * winH)
-            return SpatialCardBox(
-                slotIndex: 0,
-                frameCenterX: cx,
-                frameCenterY: cy,
-                frameWidth: w,
-                frameHeight: h,
-                badgeX: max(12.0 * baseScale, cx - w * 0.5 - 8.0 * baseScale),
-                badgeY: cy,
-                uiScale: baseScale * profile.uiScale
-            )
-        }
-
-        // Derive directly relative to Slot 0 left edge and bottom so it follows Shop geometry cleanly
-        let slot0 = shopCardBox(slotIndex: 0, winW: winW, winH: winH, profile: profile)
-        let scale = slot0.uiScale
-        let btnW = 174.0 * scale
-        let btnH = 60.0 * scale
-        let cx = slot0.frameCenterX - slot0.frameWidth * 0.5 - btnW * 0.5 - 16.0 * scale + profile.buttonOffsetX * baseScale
-        let shopBottomY = slot0.frameCenterY + slot0.frameHeight * 0.5
-        let cy = shopBottomY - 116.0 * scale + profile.buttonOffsetY * baseScale
-
-        return SpatialCardBox(
-            slotIndex: 0,
-            frameCenterX: cx,
-            frameCenterY: cy,
-            frameWidth: btnW,
-            frameHeight: btnH,
-            badgeX: max(12.0 * baseScale, cx - btnW * 0.5 - 8.0 * scale),
-            badgeY: cy,
-            uiScale: scale
-        )
-    }
-
-    /// Exact bounding box for the Reroll [D] button ("Đổi lại") anchored to live OCR or directly below Buy XP [F].
-    public static func rerollButtonBox(
-        winW: Double,
-        winH: Double,
-        profile: HUDCalibrationProfile = .default
-    ) -> SpatialCardBox {
-        let baseScale = hudScale(winW: winW, winH: winH)
-        if let locked = profile.lockedRerollButton {
-            let cx = locked.x * winW + profile.buttonOffsetX * baseScale
-            let cy = locked.yTop * winH + profile.buttonOffsetY * baseScale
-            let w = max(110.0 * baseScale, locked.width * winW)
-            let h = max(40.0 * baseScale, locked.height * winH)
-            return SpatialCardBox(
-                slotIndex: 1,
-                frameCenterX: cx,
-                frameCenterY: cy,
-                frameWidth: w,
-                frameHeight: h,
-                badgeX: max(12.0 * baseScale, cx - w * 0.5 - 8.0 * baseScale),
-                badgeY: cy,
-                uiScale: baseScale * profile.uiScale
-            )
-        }
-
-        let xp = xpButtonBox(winW: winW, winH: winH, profile: profile)
-        let scale = xp.uiScale
-        let btnH = 62.0 * scale
-        let cy = xp.frameCenterY + 72.0 * scale
-        return SpatialCardBox(
-            slotIndex: 1,
-            frameCenterX: xp.frameCenterX,
-            frameCenterY: cy,
-            frameWidth: xp.frameWidth,
-            frameHeight: btnH,
-            badgeX: max(12.0 * baseScale, xp.frameCenterX - xp.frameWidth * 0.5 - 8.0 * scale),
-            badgeY: cy,
             uiScale: scale
         )
     }

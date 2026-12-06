@@ -18,17 +18,21 @@ public final class MetaHubWindowController {
             return
         }
 
-        let rect = NSRect(x: 90, y: 80, width: 1120, height: 740)
+        let rect = NSRect(x: 90, y: 70, width: 1180, height: 760)
         let win = NSWindow(
             contentRect: rect,
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         win.title = "Kho Đội Hình Meta & Bài Tủ ĐTCL"
-        win.minSize = NSSize(width: 940, height: 620)
+        win.titlebarAppearsTransparent = true
+        win.titleVisibility = .hidden
+        win.isMovableByWindowBackground = true
+        win.minSize = NSSize(width: 980, height: 640)
         win.isReleasedWhenClosed = false
         win.appearance = NSAppearance(named: .darkAqua)
+        win.backgroundColor = NSColor(calibratedRed: 0.043, green: 0.055, blue: 0.118, alpha: 1.0)
         win.contentView = NSHostingView(rootView: MetaHubRootView(store: store))
 
         NSApp.activate(ignoringOtherApps: true)
@@ -45,82 +49,173 @@ public struct MetaHubRootView: View {
     }
 
     public var body: some View {
-        VStack(spacing: 0) {
-            topNavigationHeader
+        HStack(spacing: 0) {
+            nativeSidebarRail
 
-            Divider().background(Color.white.opacity(0.12))
+            Rectangle()
+                .fill(UITheme.cardBorder)
+                .frame(width: 1)
 
-            Group {
-                switch store.hubSection {
-                case 1: VisualMetaCompsTab(store: store)
-                case 0: VisualMyPlaybooksTab(store: store)
-                case 2: VisualUnitsTab(store: store)
-                case 3: VisualItemsTab(store: store)
-                case 5: VisualFlexFinderTab(store: store)
-                case 6: VisualPostGameCoachTab(store: store)
-                case 7: VisualProLicenseTab(store: store)
-                default: VisualAugmentsTab(store: store)
+            VStack(spacing: 0) {
+                detailTitleHeader
+
+                Rectangle()
+                    .fill(UITheme.cardBorder)
+                    .frame(height: 1)
+
+                Group {
+                    switch store.hubSection {
+                    case 1: VisualMetaCompsTab(store: store)
+                    case 0: VisualMyPlaybooksTab(store: store)
+                    case 2: VisualUnitsTab(store: store)
+                    case 3: VisualItemsTab(store: store)
+                    case 5: VisualFlexFinderTab(store: store)
+                    case 6: VisualPostGameCoachTab(store: store)
+                    case 7: VisualProLicenseTab(store: store)
+                    default: VisualAugmentsTab(store: store)
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(UITheme.bgDark)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(UITheme.bgDark)
         }
+        .background(UITheme.bgDark)
         .preferredColorScheme(.dark)
         .overlay(alignment: .bottom) {
             if let toast = store.toastMessage {
                 Text(toast)
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.black)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
-                    .background(Color(red: 0.30, green: 0.95, blue: 0.65))
-                    .cornerRadius(10)
-                    .shadow(radius: 6)
+                    .background(UITheme.platinum)
+                    .clipShape(Capsule())
+                    .shadow(color: .black.opacity(0.45), radius: 10, y: 3)
                     .padding(.bottom, 16)
             }
         }
     }
 
-    // MARK: - Clean Top Horizontal Tab Bar (Familiar, Spacious, Zero Clutter!)
-    private var topNavigationHeader: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 6) {
-                topTabButton(1, title: "🔥 Đội Hình Mạnh")
-                topTabButton(0, title: "⭐ Bài Tủ (\(store.playbooks.count))")
-                topTabButton(5, title: "🧭 Gợi Bài 2-1")
-                topTabButton(6, title: "📊 Sau Trận")
-                topTabButton(7, title: store.licenseStatus?.isValid == true ? "👑 Pro" : "🔑 Pro")
-                topTabButton(2, title: "👑 Tướng")
-                topTabButton(3, title: "⚔️ Đồ")
-                topTabButton(4, title: "⚡ Lõi")
+    // MARK: - Native macOS Translucent Sidebar Rail
+
+    private var nativeSidebarRail: some View {
+        let setLabel = store.db.snapshot.tftSet.replacingOccurrences(of: "TFTSet", with: "Mùa ")
+        return VStack(alignment: .leading, spacing: 0) {
+            // Clearance for macOS Traffic Lights + Mobalytics Hexagon Brand Header
+            HStack(spacing: 10) {
+                ZStack {
+                    HexagonShape()
+                        .fill(LinearGradient(colors: [UITheme.appleBlue, UITheme.accentCyan], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .overlay(HexagonShape().strokeBorder(Color.white.opacity(0.42), lineWidth: 0.8))
+                        .shadow(color: UITheme.accentCyan.opacity(0.45), radius: 6)
+                    Image(systemName: "hexagon.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.white.opacity(0.95))
+                }
+                .frame(width: 28, height: 31)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 5) {
+                        Text("TFTOverlay")
+                            .font(.system(size: 13.5, weight: .bold))
+                            .foregroundColor(.white)
+                        Text("PRO")
+                            .font(.system(size: 8.5, weight: .black))
+                            .padding(.horizontal, 4.5)
+                            .padding(.vertical, 1)
+                            .background(UITheme.champagne)
+                            .foregroundColor(UITheme.bgDark)
+                            .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                    }
+                    Text("\(setLabel) · Mobalytics UI")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(UITheme.accentCyan.opacity(0.85))
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 36)
+            .padding(.bottom, 14)
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        sidebarSectionTitle("Chiến thuật")
+                        sidebarRow(section: 1, symbol: "flame", title: "Đội hình Meta")
+                        sidebarRow(section: 0, symbol: "bookmark", title: "Bài tủ của tôi", badge: "\(store.playbooks.count)")
+                        sidebarRow(section: 5, symbol: "wand.and.stars", title: "Gợi bài đầu trận")
+                        sidebarRow(section: 6, symbol: "chart.xyaxis.line", title: "Phân tích sau trận")
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        sidebarSectionTitle("Dữ liệu mùa")
+                        sidebarRow(section: 2, symbol: "person.crop.square", title: "Tướng & Mở khóa")
+                        sidebarRow(section: 3, symbol: "shield.lefthalf.filled", title: "Trang bị & Mảnh")
+                        sidebarRow(section: 4, symbol: "sparkles", title: "Lõi nâng cấp")
+                    }
+                }
+                .padding(.horizontal, 10)
             }
 
             Spacer()
 
-            Text(store.db.snapshot.tftSet.replacingOccurrences(of: "TFTSet", with: "Mùa "))
-                .font(.system(size: 11, weight: .bold))
-                .foregroundColor(.white.opacity(0.55))
+            VStack(spacing: 4) {
+                Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1).padding(.horizontal, 12)
 
-            Button(action: {
-                Task { await store.syncLatestMetaNow(silent: false) }
-            }) {
-                Text(store.isSyncingMeta ? "⏳ Đang tải..." : "🔄 Cập nhật Meta")
-                    .font(.system(size: 11.5, weight: .bold))
-                    .padding(.horizontal, 11)
+                sidebarRow(
+                    section: 7,
+                    symbol: store.hasProAccess ? "checkmark.seal.fill" : "key.fill",
+                    title: "Bản quyền Pro",
+                    badge: store.isProLicensed ? "Active" : "\(store.remainingFreeProSessionsToday)/3",
+                    badgeColor: store.hasProAccess ? UITheme.emerald : UITheme.champagne
+                )
+                .padding(.horizontal, 10)
+                .padding(.top, 4)
+
+                Button(action: {
+                    Task { await store.syncLatestMetaNow(silent: false) }
+                }) {
+                    HStack(spacing: 7) {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.white.opacity(0.55))
+                        Text(store.isSyncingMeta ? "Đang đồng bộ Meta..." : "Cập nhật MetaTFT")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundColor(.white.opacity(0.75))
+                        Spacer()
+                    }
+                    .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(Color.white.opacity(0.10))
-                    .foregroundColor(.white)
-                    .cornerRadius(7)
+                    .background(Color.white.opacity(0.04))
+                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(store.isSyncingMeta)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 12)
             }
-            .buttonStyle(.plain)
-            .disabled(store.isSyncingMeta)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(Color(red: 0.08, green: 0.10, blue: 0.16))
+        .frame(width: 224)
+        .frame(maxHeight: .infinity)
+        .background(UITheme.sidebarBg)
     }
 
-    private func topTabButton(_ section: Int, title: String) -> some View {
+    private func sidebarSectionTitle(_ title: String) -> some View {
+        Text(title.uppercased())
+            .font(.system(size: 10, weight: .semibold))
+            .tracking(0.6)
+            .foregroundColor(.white.opacity(0.38))
+            .padding(.horizontal, 8)
+            .padding(.bottom, 3)
+    }
+
+    private func sidebarRow(
+        section: Int,
+        symbol: String,
+        title: String,
+        badge: String? = nil,
+        badgeColor: Color? = nil
+    ) -> some View {
         let active = store.hubSection == section
         return Button(action: {
             store.hubSection = section
@@ -128,19 +223,103 @@ public struct MetaHubRootView: View {
                 store.editingPlaybook = store.activePlaybook
             }
         }) {
-            Text(title)
-                .font(.system(size: 12.5, weight: active ? .heavy : .semibold))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(active ? UITheme.accentCyan : Color.white.opacity(0.06))
-                .foregroundColor(active ? .black : .white.opacity(0.88))
-                .cornerRadius(8)
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.system(size: 12, weight: active ? .semibold : .medium))
+                    .foregroundColor(active ? .white : .white.opacity(0.62))
+                    .frame(width: 16, alignment: .center)
+                Text(title)
+                    .font(.system(size: 12, weight: active ? .semibold : .medium))
+                    .foregroundColor(active ? .white : .white.opacity(0.8))
+                    .lineLimit(1)
+                Spacer()
+                if let badge {
+                    Text(badge)
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundColor(badgeColor ?? .white.opacity(0.6))
+                        .padding(.horizontal, 5.5)
+                        .padding(.vertical, 1.5)
+                        .background((badgeColor ?? .white).opacity(badgeColor == nil ? 0.08 : 0.14))
+                        .clipShape(Capsule())
+                }
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6.5)
+            .background(
+                Group {
+                    if active {
+                        LinearGradient(colors: [UITheme.appleBlue.opacity(0.32), UITheme.accentCyan.opacity(0.08)], startPoint: .leading, endPoint: .trailing)
+                    } else {
+                        Color.clear
+                    }
+                }
+            )
+            .overlay(alignment: .leading) {
+                if active {
+                    Capsule()
+                        .fill(UITheme.accentCyan)
+                        .frame(width: 3, height: 18)
+                        .shadow(color: UITheme.accentCyan.opacity(0.85), radius: 4)
+                }
+            }
+            .overlay(
+                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                    .strokeBorder(active ? UITheme.appleBlue.opacity(0.55) : Color.clear, lineWidth: 0.7)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 7.5, style: .continuous))
         }
         .buttonStyle(.plain)
     }
+
+    private var detailTitleHeader: some View {
+        let meta: (title: String, subtitle: String) = {
+            switch store.hubSection {
+            case 1: return ("Đội hình Meta", "Thống kê trực tiếp từ \(store.db.snapshot.comps.count) đội hình xếp hạng")
+            case 0: return ("Bài tủ của tôi", "Tùy chỉnh giai đoạn, vị trí tướng và mã Team Planner")
+            case 2: return ("Tra cứu Tướng & Mở khóa", "Chỉ số trung bình, tỉ lệ Top 4 và điều kiện mở khóa")
+            case 3: return ("Trang bị & Công thức ghép", "Lọc nhanh theo mảnh thành phần và tướng cầm chuẩn")
+            case 4: return ("Bảng xếp hạng Lõi nâng cấp", "Phân bậc S/A/B/C/D theo vòng 2-1, 3-2 và 4-2")
+            case 5: return ("Gợi bài đầu trận (Flex)", "Phân hoạch mảnh đồ không trùng và gợi ý Đi Chợ ưu tiên")
+            case 6: return ("Phân tích sau trận (GPI)", "Chẩn đoán 5 trục phong độ và rò rỉ vàng từ TFTEoGStats.json")
+            default: return ("Bản quyền Pro & Kích hoạt", "Quản lý giấy phép TFTP trên macOS và lượt dùng thử mỗi ngày")
+            }
+        }()
+
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text(meta.title)
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(.white)
+                Text(meta.subtitle)
+                    .font(.system(size: 11.5))
+                    .foregroundColor(.white.opacity(0.54))
+            }
+            Spacer()
+            HStack(spacing: 6) {
+                headerKpiChip("\(store.db.snapshot.comps.count) Bài Meta", tint: UITheme.crimson)
+                headerKpiChip("\(store.db.snapshot.units.count) Tướng", tint: UITheme.accentCyan)
+                headerKpiChip("\(store.db.snapshot.augments.count) Lõi", tint: UITheme.indigo)
+                headerKpiChip("1.56M Trận", tint: UITheme.champagne)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 11)
+        .background(UITheme.sidebarBg.opacity(0.65))
+    }
+
+    private func headerKpiChip(_ label: String, tint: Color) -> some View {
+        Text(label)
+            .font(.system(size: 10, weight: .bold, design: .monospaced))
+            .foregroundColor(tint)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3.5)
+            .background(tint.opacity(0.11))
+            .overlay(Capsule().strokeBorder(tint.opacity(0.32), lineWidth: 0.6))
+            .clipShape(Capsule())
+    }
 }
 
-// MARK: - TAB 1 (HOME): Visual Meta Comps (Pictures + 1-Click Play & Copy!)
+// MARK: - TAB 1: Visual Meta Comps
 
 struct VisualMetaCompsTab: View {
     @ObservedObject var store: OverlayStateStore
@@ -162,25 +341,23 @@ struct VisualMetaCompsTab: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 6) {
                 ForEach(["Tất cả", "S", "A", "B"], id: \.self) { t in
-                    hubFilterPill(t == "Tất cả" ? "Mọi Hạng" : "Hạng \(t)", active: tierFilter == t) { tierFilter = t }
+                    hubFilterPill(t == "Tất cả" ? "Mọi hạng" : "Hạng \(t)", active: tierFilter == t) { tierFilter = t }
                 }
-                Divider().frame(height: 18)
+                Divider().frame(height: 16).overlay(Color.white.opacity(0.1))
                 ForEach(["Tất cả", "Fast 8", "Fast 9", "Reroll Cấp 6", "Reroll Cấp 7"], id: \.self) { s in
                     hubFilterPill(s == "Tất cả" ? "Mọi lối chơi" : s, active: styleFilter == s) { styleFilter = s }
                 }
                 Spacer()
-                TextField("🔍 Tìm tên tướng hoặc đội hình...", text: $search)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 240)
+                MacSearchField("Tìm tướng hoặc đội hình...", text: $search, width: 220)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
             .padding(.top, 12)
 
             ScrollView {
-                LazyVStack(spacing: 10) {
+                LazyVStack(spacing: 8) {
                     ForEach(filtered) { comp in
                         let carryMap = Dictionary(
                             comp.carries.map { ($0.unitApi, $0.itemsVI) },
@@ -188,48 +365,59 @@ struct VisualMetaCompsTab: View {
                         )
                         let isActive = store.activePlaybook.title == comp.title
 
+                        let primaryCarryApi = comp.carries.first?.unitApi ?? comp.unitApis.last ?? "DA_19_Ahri"
+                        let activeTraits = store.db.activeTraits(for: comp.unitApis)
+                        let compIsReroll = comp.style.lowercased().contains("reroll")
+
                         HStack(spacing: 14) {
-                            // Left: Tier + Title + Stats
-                            HStack(spacing: 10) {
-                                TierBadgeView(tier: comp.tier, size: 34)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(cleanTitle(comp.title))
-                                        .font(.system(size: 14, weight: .bold))
-                                        .foregroundColor(.white)
-                                        .lineLimit(1)
-                                    HStack(spacing: 6) {
-                                        Text(comp.difficulty(db: store.db).shortBadge)
-                                            .font(.system(size: 10, weight: .heavy))
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(Color.white.opacity(0.10))
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 10) {
+                                    TierBadgeView(tier: comp.tier, size: 34)
+                                    VStack(alignment: .leading, spacing: 3.5) {
+                                        Text(cleanTitle(comp.title))
+                                            .font(.system(size: 14, weight: .bold))
                                             .foregroundColor(.white)
-                                            .cornerRadius(4)
-                                        Text(comp.style)
-                                            .font(.system(size: 10, weight: .bold))
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(Color.purple.opacity(0.32))
-                                            .foregroundColor(.white)
-                                            .cornerRadius(4)
-                                        Text("TB \(String(format: "%.2f", comp.avgPlacement)) • Top4 \(String(format: "%.0f%%", comp.top4Rate))")
-                                            .font(.system(size: 11, weight: .medium))
-                                            .foregroundColor(.white.opacity(0.68))
+                                            .shadow(color: .black.opacity(0.8), radius: 2)
+                                            .lineLimit(1)
+                                        HStack(spacing: 5) {
+                                            DifficultyDotBadge(comp.difficulty(db: store.db))
+                                            Text(comp.style)
+                                                .font(.system(size: 10, weight: .semibold))
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(UITheme.bgDark.opacity(0.85))
+                                                .foregroundColor(.white.opacity(0.88))
+                                                .overlay(RoundedRectangle(cornerRadius: 4.5, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
+                                                .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+                                            Text("TB \(String(format: "%.2f", comp.avgPlacement)) · Top4 \(String(format: "%.0f%%", comp.top4Rate))")
+                                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                                .foregroundColor(comp.avgPlacement <= 4.05 ? UITheme.emerald : .white.opacity(0.75))
+                                        }
+                                    }
+                                }
+
+                                if !activeTraits.isEmpty {
+                                    ScrollView(.horizontal, showsIndicators: false) {
+                                        HStack(spacing: 4) {
+                                            ForEach(activeTraits.prefix(4)) { badge in
+                                                TraitHexBadgeView(badge: badge, showName: true)
+                                            }
+                                        }
                                     }
                                 }
                             }
-                            .frame(width: 265, alignment: .leading)
+                            .frame(width: 262, alignment: .leading)
 
-                            // Center: Visual Champion Portraits + 3 Real Item Icons under Carries!
                             ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 7) {
+                                HStack(spacing: 5) {
                                     ForEach(comp.unitApis.compactMap { store.db.unitsByApi[$0] }) { u in
                                         VisualUnitTile(
                                             unit: u,
                                             itemNamesVI: carryMap[u.apiName] ?? [],
                                             db: store.db,
-                                            avatarSize: 44,
-                                            showName: true
+                                            avatarSize: 38,
+                                            showName: true,
+                                            isThreeStar: compIsReroll && carryMap[u.apiName] != nil
                                         )
                                     }
                                 }
@@ -238,16 +426,24 @@ struct VisualMetaCompsTab: View {
 
                             Spacer(minLength: 4)
 
-                            // Right: Single obvious CTA button!
                             VStack(spacing: 5) {
                                 Button(action: { store.useMetaCompImmediately(comp) }) {
-                                    Text(isActive ? "✓ Đang Đánh" : "▶ Chơi & Chép Mã")
-                                        .font(.system(size: 11.5, weight: .bold))
-                                        .frame(width: 132)
-                                        .padding(.vertical, 7)
-                                        .background(isActive ? UITheme.accentCyan : Color(red: 0.22, green: 0.88, blue: 0.52))
-                                        .foregroundColor(.black)
-                                        .cornerRadius(8)
+                                    HStack(spacing: 5) {
+                                        Image(systemName: isActive ? "checkmark" : "play.fill")
+                                            .font(.system(size: 9.5, weight: .bold))
+                                        Text(isActive ? "Đang đánh" : "Chơi & Chép mã")
+                                            .font(.system(size: 11, weight: .bold))
+                                    }
+                                    .frame(width: 126)
+                                    .padding(.vertical, 6.5)
+                                    .background(
+                                        isActive
+                                            ? LinearGradient(colors: [UITheme.emerald.opacity(0.24), UITheme.emerald.opacity(0.14)], startPoint: .top, endPoint: .bottom)
+                                            : LinearGradient(colors: [Color(red: 1.0, green: 0.83, blue: 0.42), UITheme.champagne], startPoint: .top, endPoint: .bottom)
+                                    )
+                                    .foregroundColor(isActive ? UITheme.emerald : UITheme.bgDark)
+                                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(isActive ? UITheme.emerald.opacity(0.55) : Color.white.opacity(0.35), lineWidth: 0.75))
+                                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
 
@@ -257,31 +453,42 @@ struct VisualMetaCompsTab: View {
                                     store.editingPlaybook = pb
                                     store.hubSection = 0
                                 }) {
-                                    Text("Tuỳ biến riêng")
-                                        .font(.system(size: 10.5, weight: .semibold))
-                                        .foregroundColor(.white.opacity(0.65))
+                                    Text("Tùy chỉnh bài tủ")
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .foregroundColor(.white.opacity(0.60))
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
-                        .background(UITheme.cardBg)
+                        .background(alignment: .leading) {
+                            ZStack(alignment: .leading) {
+                                UITheme.cardBg
+                                CachedSplashBannerView(
+                                    apiName: primaryCarryApi,
+                                    bannerWidth: 320,
+                                    bannerHeight: 96,
+                                    bannerOpacity: 0.34,
+                                    cornerRadius: 10
+                                )
+                            }
+                        }
                         .overlay(
-                            RoundedRectangle(cornerRadius: 11)
-                                .stroke(isActive ? UITheme.accentCyan : UITheme.cardBorder, lineWidth: isActive ? 1.5 : 1)
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(isActive ? UITheme.emerald.opacity(0.52) : UITheme.cardBorder, lineWidth: isActive ? 1.2 : 0.8)
                         )
-                        .cornerRadius(11)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 18)
             }
         }
     }
 }
 
-// MARK: - TAB 0: Visual "Bài Tủ Của Tôi" (1-Step Code Import + Click-Avatar Team Builder!)
+// MARK: - TAB 0: Visual "Bài tủ của tôi"
 
 struct VisualMyPlaybooksTab: View {
     @ObservedObject var store: OverlayStateStore
@@ -292,56 +499,70 @@ struct VisualMyPlaybooksTab: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            // Left: Saved Playbooks List + 1-Step Paste Code Box
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("⚡ Thêm bài bằng Mã Đội Hình (1 bước)")
-                        .font(.system(size: 11.5, weight: .bold))
-                        .foregroundColor(UITheme.accentCyan)
+                    Text("Nhập bằng mã đội hình")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.82))
                     HStack(spacing: 6) {
-                        TextField("Dán mã 02... từ web/bạn bè", text: $pasteCodeText)
-                            .textFieldStyle(.roundedBorder)
+                        TextField("Dán mã 02...TFTSet19", text: $pasteCodeText)
+                            .textFieldStyle(.plain)
                             .font(.system(size: 11, design: .monospaced))
-                        Button("Thêm") {
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5.5)
+                            .background(Color.black.opacity(0.32))
+                            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.7))
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+
+                        Button(action: {
                             if store.importPlaybookFromCode(title: "", code: pasteCodeText, playstyle: .fast8, note: "") {
                                 pasteCodeText = ""
                                 selectedStageIdx = 0
                             }
+                        }) {
+                            Text("Thêm")
+                                .font(.system(size: 11, weight: .semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5.5)
+                                .background(UITheme.platinum)
+                                .foregroundColor(.black)
+                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(UITheme.accentCyan)
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(10)
                 .background(UITheme.cardBg)
-                .cornerRadius(9)
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.7))
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
 
                 HStack {
-                    Text("DANH SÁCH BÀI TỦ")
-                        .font(.system(size: 10.5, weight: .heavy))
-                        .foregroundColor(.white.opacity(0.55))
+                    Text("BÀI TỦ ĐÃ LƯU")
+                        .font(.system(size: 10, weight: .semibold))
+                        .tracking(0.5)
+                        .foregroundColor(.white.opacity(0.45))
                     Spacer()
                     Button(action: {
                         let fresh = UserPlaybook(
-                            title: "Đội hình tự tạo #\(store.playbooks.count + 1)",
+                            title: "Bài tự tạo #\(store.playbooks.count + 1)",
                             playstyle: .fast8,
                             stages: [
-                                CompStepPlan(targetLevel: 4, title: "Cấp 4", stageHint: "2-1 → 2-4", levelAction: "2-1 lên Cấp 4", rollAction: "🚫 CẤM ROLL", unitApis: []),
-                                CompStepPlan(targetLevel: 8, title: "Cấp 8+", stageHint: "4-2+", levelAction: "4-2 lên Cấp 8", rollAction: "🔥 XẢ VÀNG ROLL 2★", rollTone: "allin", unitApis: [])
+                                CompStepPlan(targetLevel: 4, title: "Cấp 4", stageHint: "2-1 → 2-4", levelAction: "2-1 lên Cấp 4", rollAction: "Tích lợi tức", unitApis: []),
+                                CompStepPlan(targetLevel: 8, title: "Cấp 8+", stageHint: "4-2+", levelAction: "4-2 lên Cấp 8", rollAction: "Roll nâng 2★", rollTone: "allin", unitApis: [])
                             ]
                         )
                         store.savePlaybook(fresh, activate: true)
                         selectedStageIdx = 0
                     }) {
-                        Text("+ Tự Chọn Tướng")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(.green)
+                        Label("Tạo mới", systemImage: "plus")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundColor(UITheme.emerald)
                     }
                     .buttonStyle(.plain)
                 }
 
                 ScrollView {
-                    VStack(spacing: 8) {
+                    VStack(spacing: 7) {
                         ForEach(store.playbooks) { pb in
                             let isActive = pb.id == store.activePlaybookId
                             let isEditing = store.editingPlaybook?.id == pb.id
@@ -350,18 +571,18 @@ struct VisualMyPlaybooksTab: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
                                     Text(pb.title)
-                                        .font(.system(size: 12, weight: .bold))
+                                        .font(.system(size: 12, weight: .semibold))
                                         .foregroundColor(.white)
                                         .lineLimit(1)
                                     Spacer()
                                     Button(action: { store.activatePlaybook(id: pb.id, alsoCopyCode: true) }) {
-                                        Text(isActive ? "✓ Đang bật" : "▶ Chơi")
-                                            .font(.system(size: 10, weight: .bold))
-                                            .padding(.horizontal, 8)
+                                        Text(isActive ? "Đang đánh" : "Chọn")
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .padding(.horizontal, 7.5)
                                             .padding(.vertical, 3)
-                                            .background(isActive ? Color.green : Color.white.opacity(0.14))
-                                            .foregroundColor(isActive ? .black : .white)
-                                            .cornerRadius(5)
+                                            .background(isActive ? UITheme.emerald.opacity(0.18) : Color.white.opacity(0.08))
+                                            .foregroundColor(isActive ? UITheme.emerald : .white)
+                                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -372,24 +593,24 @@ struct VisualMyPlaybooksTab: View {
                                             url: MetaDatabase.cdnUnitURL(apiName: u.apiName),
                                             fallbackText: u.nameVI,
                                             fallbackColor: UITheme.costColor(u.cost),
-                                            size: 28,
+                                            size: 27,
                                             cornerRadius: 5
                                         )
-                                        .overlay(RoundedRectangle(cornerRadius: 5).stroke(UITheme.costColor(u.cost), lineWidth: 1.5))
+                                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(UITheme.costColor(u.cost).opacity(0.8), lineWidth: 1.2))
                                     }
                                     Spacer()
                                     Text(pb.playstyle.rawValue)
-                                        .font(.system(size: 9.5, weight: .semibold))
-                                        .foregroundColor(.white.opacity(0.55))
+                                        .font(.system(size: 9.5, weight: .medium))
+                                        .foregroundColor(.white.opacity(0.48))
                                 }
                             }
                             .padding(9)
-                            .background(isEditing ? UITheme.accentCyan.opacity(0.16) : UITheme.cardBg)
+                            .background(isEditing ? Color.white.opacity(0.09) : UITheme.cardBg)
                             .overlay(
-                                RoundedRectangle(cornerRadius: 9)
-                                    .stroke(isEditing ? UITheme.accentCyan : UITheme.cardBorder, lineWidth: 1)
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .strokeBorder(isEditing ? Color.white.opacity(0.28) : UITheme.cardBorder, lineWidth: isEditing ? 1 : 0.7)
                             )
-                            .cornerRadius(9)
+                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                             .contentShape(Rectangle())
                             .onTapGesture {
                                 store.editingPlaybook = pb
@@ -399,12 +620,11 @@ struct VisualMyPlaybooksTab: View {
                     }
                 }
             }
-            .padding(12)
-            .frame(width: 295)
+            .padding(14)
+            .frame(width: 288)
 
-            Divider().background(Color.white.opacity(0.12))
+            Rectangle().fill(Color.white.opacity(0.075)).frame(width: 1)
 
-            // Right: Clean Visual Team Planner Editor
             if let draft = store.editingPlaybook ?? store.playbooks.first {
                 visualBuilderPane(draft: draft)
             }
@@ -424,14 +644,18 @@ struct VisualMyPlaybooksTab: View {
         let unlocks = TeamCodeCodec.extractUnlockTasks(for: draft, snapshot: store.db.snapshot)
 
         return VStack(alignment: .leading, spacing: 10) {
-            // Simple 1-row Header: Name + Playstyle + Save & Play + Delete
-            HStack(spacing: 10) {
-                TextField("Đặt tên bài tủ...", text: Binding(
+            HStack(spacing: 8) {
+                TextField("Tên bài tủ...", text: Binding(
                     get: { draft.title },
                     set: { v in var c = draft; c.title = v; store.editingPlaybook = c }
                 ))
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 13.5, weight: .bold))
+                .textFieldStyle(.plain)
+                .font(.system(size: 13, weight: .semibold))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(Color.black.opacity(0.3))
+                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.7))
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
 
                 Picker("", selection: Binding(
                     get: { draft.playstyle },
@@ -440,49 +664,41 @@ struct VisualMyPlaybooksTab: View {
                     ForEach(PlaystyleKind.allCases) { k in Text(k.rawValue).tag(k) }
                 }
                 .labelsHidden()
-                .frame(width: 150)
+                .frame(width: 146)
 
                 Button(action: {
                     store.savePlaybook(draft, activate: true)
                     let code = TeamCodeCodec.encode(unitApis: stage.unitApis, snapshot: store.db.snapshot)
                     store.copyRawCode(code, label: draft.title)
                 }) {
-                    Text("💾 Lưu & Chép Mã Vào Game")
-                        .font(.system(size: 12, weight: .bold))
+                    Label("Lưu & Chép mã", systemImage: "doc.on.doc")
+                        .font(.system(size: 11.5, weight: .semibold))
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(Color(red: 0.22, green: 0.88, blue: 0.52))
+                        .padding(.vertical, 6.5)
+                        .background(UITheme.platinum)
                         .foregroundColor(.black)
-                        .cornerRadius(8)
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
                 .buttonStyle(.plain)
 
                 Button(action: { store.deletePlaybook(id: draft.id) }) {
-                    Text("Xoá")
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 7)
-                        .background(Color.red.opacity(0.2))
-                        .foregroundColor(.red)
-                        .cornerRadius(8)
+                    Image(systemName: "trash")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundColor(UITheme.crimson)
+                        .frame(width: 28, height: 28)
+                        .background(UITheme.crimson.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
                 .buttonStyle(.plain)
+                .help("Xóa bài tủ")
             }
 
-            // Stage Board Box (Visual 10-slot portraits!)
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     ForEach(Array(draft.stages.enumerated()), id: \.element.id) { idx, stg in
-                        Button(action: { selectedStageIdx = idx }) {
-                            Text(stg.stageHint.isEmpty ? "Bộ \(idx + 1)" : stg.stageHint)
-                                .font(.system(size: 11, weight: .bold))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(safeIdx == idx ? UITheme.accentCyan : Color.white.opacity(0.08))
-                                .foregroundColor(safeIdx == idx ? .black : .white)
-                                .cornerRadius(6)
+                        hubFilterPill(stg.stageHint.isEmpty ? "Bộ \(idx + 1)" : stg.stageHint, active: safeIdx == idx) {
+                            selectedStageIdx = idx
                         }
-                        .buttonStyle(.plain)
                     }
 
                     Button(action: {
@@ -491,38 +707,38 @@ struct VisualMyPlaybooksTab: View {
                         store.editingPlaybook = c
                         selectedStageIdx = c.stages.count - 1
                     }) {
-                        Text("+ Thêm giai đoạn")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundColor(UITheme.accentCyan)
+                        Label("Thêm bước", systemImage: "plus")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundColor(.white.opacity(0.75))
                     }
                     .buttonStyle(.plain)
 
                     if draft.stages.count > 1 {
-                        Button("Xoá giai đoạn") {
+                        Button("Xóa bước") {
                             var c = draft
                             c.stages.remove(at: safeIdx)
                             store.editingPlaybook = c
                             selectedStageIdx = 0
                         }
-                        .font(.system(size: 10))
-                        .foregroundColor(.red.opacity(0.8))
+                        .font(.system(size: 10.5))
+                        .foregroundColor(UITheme.crimson.opacity(0.85))
                         .buttonStyle(.plain)
                     }
 
                     Spacer()
 
-                    Text("\(stageUnits.count)/10 tướng (bấm vào ảnh tướng để gỡ)")
-                        .font(.system(size: 10.5))
-                        .foregroundColor(.white.opacity(0.55))
+                    Text("\(stageUnits.count)/10 tướng (chạm để gỡ)")
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundColor(.white.opacity(0.45))
                 }
 
                 if stageUnits.isEmpty {
                     HStack {
                         Spacer()
-                        Text("👇 Bấm chọn ảnh các vị tướng ở lưới bên dưới để xếp vào đội hình")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundColor(.white.opacity(0.5))
-                            .padding(.vertical, 22)
+                        Text("Chọn tướng ở lưới bên dưới để xếp vào đội hình")
+                            .font(.system(size: 12))
+                            .foregroundColor(.white.opacity(0.45))
+                            .padding(.vertical, 20)
                         Spacer()
                     }
                 } else {
@@ -534,7 +750,7 @@ struct VisualMyPlaybooksTab: View {
                                 c.stages[safeIdx].unitApis.removeAll { $0 == u.apiName }
                                 store.editingPlaybook = c
                             }) {
-                                VisualUnitTile(unit: u, itemNamesVI: items, db: store.db, avatarSize: 50, showName: true)
+                                VisualUnitTile(unit: u, itemNamesVI: items, db: store.db, avatarSize: 48, showName: true)
                             }
                             .buttonStyle(.plain)
                         }
@@ -543,7 +759,7 @@ struct VisualMyPlaybooksTab: View {
                 }
 
                 HStack(spacing: 8) {
-                    TextField("Mốc vòng (VD: Đầu game / Cấp 9)", text: Binding(
+                    TextField("Mốc vòng (VD: Cấp 8)", text: Binding(
                         get: { stage.stageHint },
                         set: { v in var c = draft; c.stages[safeIdx].stageHint = v; store.editingPlaybook = c }
                     ))
@@ -551,7 +767,7 @@ struct VisualMyPlaybooksTab: View {
                     .font(.system(size: 11))
                     .frame(width: 175)
 
-                    TextField("Ghi chú ngắn hiện trên Overlay (tuỳ chọn)...", text: Binding(
+                    TextField("Ghi chú ngắn hiện trên Overlay...", text: Binding(
                         get: { stage.checklist.first ?? "" },
                         set: { v in
                             var c = draft
@@ -566,32 +782,30 @@ struct VisualMyPlaybooksTab: View {
                 if !activeTraits.isEmpty || !unlocks.isEmpty {
                     HStack(spacing: 12) {
                         if !activeTraits.isEmpty {
-                            Text("Hệ kích hoạt (\(activeTraits.count)): " + activeTraits.prefix(7).map { "\($0.name) \($0.count)" }.joined(separator: " • "))
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundColor(.green)
+                            Text("Hệ kích hoạt (\(activeTraits.count)): " + activeTraits.prefix(7).map { "\($0.name) \($0.count)" }.joined(separator: " · "))
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundColor(UITheme.emerald)
                         }
                         Spacer()
                         if !unlocks.isEmpty {
-                            Text("🔓 Mở khóa: " + unlocks.map(\.unitNameVI).joined(separator: ", "))
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundColor(.yellow)
+                            Label("Mở khóa: " + unlocks.map(\.unitNameVI).joined(separator: ", "), systemImage: "lock.open.fill")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundColor(UITheme.champagne)
                         }
                     }
                 }
             }
             .padding(12)
             .background(UITheme.cardBg)
-            .cornerRadius(10)
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.7))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-            // Visual Champion Portrait Picker Grid
             HStack(spacing: 6) {
                 ForEach([0, 1, 2, 3, 4, 5, 7], id: \.self) { cst in
                     hubFilterPill(cst == 0 ? "Tất cả" : "\(cst) vàng", active: costFilter == cst) { costFilter = cst }
                 }
                 Spacer()
-                TextField("🔍 Tìm tướng hoặc tộc hệ...", text: $unitSearch)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 210)
+                MacSearchField("Tìm tướng hoặc tộc hệ...", text: $unitSearch, width: 205)
             }
 
             ScrollView {
@@ -655,26 +869,26 @@ struct VisualUnitsTab: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 6) {
                 ForEach([0, 1, 2, 3, 4, 5, 7], id: \.self) { cst in
                     hubFilterPill(cst == 0 ? "Mọi giá" : "\(cst) vàng", active: costFilter == cst) { costFilter = cst }
                 }
-                Toggle("🔓 Chỉ Tướng Mở Khóa", isOn: $onlyUnlockable)
-                    .toggleStyle(.checkbox)
-                    .font(.system(size: 11.5, weight: .bold))
-                    .foregroundColor(.yellow)
-                    .padding(.leading, 8)
+                Toggle(isOn: $onlyUnlockable) {
+                    Label("Tướng mở khóa", systemImage: "lock.open")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(UITheme.champagne)
+                }
+                .toggleStyle(.checkbox)
+                .padding(.leading, 6)
                 Spacer()
-                TextField("🔍 Tìm tên tướng, hệ, nhiệm vụ mở khóa...", text: $search)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 260)
+                MacSearchField("Tìm tên tướng, hệ, điều kiện...", text: $search, width: 230)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
             .padding(.top, 12)
 
             ScrollView {
-                LazyVStack(spacing: 8) {
+                LazyVStack(spacing: 7) {
                     ForEach(filtered) { u in
                         HStack(spacing: 12) {
                             TierBadgeView(tier: u.tier, size: 28)
@@ -683,68 +897,68 @@ struct VisualUnitsTab: View {
                                 url: MetaDatabase.cdnUnitURL(apiName: u.apiName),
                                 fallbackText: u.nameVI,
                                 fallbackColor: UITheme.costColor(u.cost),
-                                size: 48,
+                                size: 46,
                                 cornerRadius: 8
                             )
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.costColor(u.cost), lineWidth: 2))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UITheme.costColor(u.cost).opacity(0.85), lineWidth: 1.5))
 
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(spacing: 8) {
                                     Text("\(u.nameVI) (\(u.cost)v)")
-                                        .font(.system(size: 13.5, weight: .bold))
+                                        .font(.system(size: 13.5, weight: .semibold))
                                         .foregroundColor(.white)
-                                    Text(u.traitsVI.joined(separator: " • "))
-                                        .font(.system(size: 11.5))
-                                        .foregroundColor(.white.opacity(0.68))
+                                    Text(u.traitsVI.joined(separator: " · "))
+                                        .font(.system(size: 11))
+                                        .foregroundColor(.white.opacity(0.55))
                                 }
                                 if let cond = u.unlockVI, !cond.isEmpty {
-                                    Text("🔓 Mở khóa\(u.unlockLevel != nil ? " (Cấp \(u.unlockLevel!)+)" : ""): \(cond)")
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundColor(.green)
+                                    Label("Mở khóa\(u.unlockLevel != nil ? " (Cấp \(u.unlockLevel!)+)" : ""): \(cond)", systemImage: "lock.open.fill")
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .foregroundColor(UITheme.emerald)
                                 }
                             }
 
                             Spacer()
 
-                            // Visual 5 Best Item Icons!
                             HStack(spacing: 5) {
                                 ForEach(u.bestItemsVI.prefix(5), id: \.self) { itName in
                                     CachedRemoteImage(
                                         url: store.db.itemIconURL(forNameVI: itName),
                                         fallbackText: itName,
-                                        fallbackColor: .yellow,
-                                        size: 28,
+                                        fallbackColor: UITheme.champagne,
+                                        size: 27,
                                         cornerRadius: 5
                                     )
-                                    .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.white.opacity(0.2), lineWidth: 1))
+                                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.7))
                                     .help(itName)
                                 }
                             }
 
                             VStack(alignment: .trailing, spacing: 2) {
                                 Text("TB \(String(format: "%.2f", u.avgPlacement))")
-                                    .font(.system(size: 12.5, weight: .heavy, design: .monospaced))
+                                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
                                     .foregroundColor(.white)
-                                Text("Top4 \(String(format: "%.0f%%", u.top4Rate)) • Win \(String(format: "%.1f%%", u.winRate))")
-                                    .font(.system(size: 10.5))
-                                    .foregroundColor(.white.opacity(0.62))
+                                Text("Top4 \(String(format: "%.0f%%", u.top4Rate)) · Win \(String(format: "%.1f%%", u.winRate))")
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundColor(.white.opacity(0.52))
                             }
-                            .frame(width: 135, alignment: .trailing)
+                            .frame(width: 138, alignment: .trailing)
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 9)
                         .background(UITheme.cardBg)
-                        .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 18)
             }
         }
     }
 }
 
-// MARK: - TAB 3: Visual Items & Real Component Icon Filter Bar!
+// MARK: - TAB 3: Visual Items & Recipe Lookup
 
 struct VisualItemsTab: View {
     @ObservedObject var store: OverlayStateStore
@@ -762,8 +976,7 @@ struct VisualItemsTab: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // Row 1: Click Real Component Icons!
-            HStack(spacing: 7) {
+            HStack(spacing: 6) {
                 hubFilterPill("Mọi mảnh", active: selectedCompVI == "Tất cả") { selectedCompVI = "Tất cả" }
 
                 ForEach(MetaDatabase.componentNameMap, id: \.api) { comp in
@@ -771,45 +984,43 @@ struct VisualItemsTab: View {
                     Button(action: {
                         selectedCompVI = active ? "Tất cả" : comp.nameVI
                     }) {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 4) {
                             CachedRemoteImage(
                                 url: MetaDatabase.cdnItemURL(apiName: comp.api),
                                 fallbackText: comp.shortLabel,
-                                fallbackColor: .orange,
-                                size: 22,
+                                fallbackColor: UITheme.amber,
+                                size: 20,
                                 cornerRadius: 4
                             )
                             Text(comp.shortLabel)
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(active ? .black : .white)
+                                .font(.system(size: 10.5, weight: active ? .semibold : .medium))
+                                .foregroundColor(.white)
                         }
-                        .padding(.horizontal, 7)
+                        .padding(.horizontal, 6.5)
                         .padding(.vertical, 4)
-                        .background(active ? UITheme.accentCyan : Color.white.opacity(0.08))
-                        .cornerRadius(7)
+                        .background(active ? UITheme.surfaceSelected : UITheme.surfaceSubtle)
+                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(active ? Color.white.opacity(0.28) : UITheme.cardBorder, lineWidth: 0.6))
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .help("Lọc các món ghép từ \(comp.nameVI)")
+                    .help("Lọc trang bị từ \(comp.nameVI)")
                 }
 
                 Spacer()
-                TextField("🔍 Tìm đồ hoặc tướng cầm...", text: $search)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 205)
+                MacSearchField("Tìm trang bị...", text: $search, width: 175)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
             .padding(.top, 12)
 
-            // Row 2: Category filter
             HStack(spacing: 6) {
                 ForEach(["Tất cả", "Trang Bị Ghép", "Ấn Tộc Hệ", "Tạo Tác / Đặc Biệt", "Ánh Sáng"], id: \.self) { cat in
                     hubFilterPill(cat, active: categoryFilter == cat) { categoryFilter = cat }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
 
             ScrollView {
-                LazyVStack(spacing: 8) {
+                LazyVStack(spacing: 7) {
                     ForEach(filtered) { it in
                         HStack(spacing: 12) {
                             TierBadgeView(tier: it.tier, size: 28)
@@ -817,72 +1028,69 @@ struct VisualItemsTab: View {
                             CachedRemoteImage(
                                 url: MetaDatabase.cdnItemURL(apiName: it.apiName),
                                 fallbackText: it.nameVI,
-                                fallbackColor: .yellow,
-                                size: 42,
+                                fallbackColor: UITheme.champagne,
+                                size: 40,
                                 cornerRadius: 7
                             )
-                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.22), lineWidth: 1))
+                            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.8))
 
-                            // Visual Recipe Icons (Component A + Component B)
                             if it.compositionVI.count == 2 {
                                 HStack(spacing: 4) {
-                                    Text("=").foregroundColor(.white.opacity(0.4))
-                                    CachedRemoteImage(url: store.db.itemIconURL(forNameVI: it.compositionVI[0]), fallbackText: it.compositionVI[0], size: 24, cornerRadius: 4)
-                                        .help(it.compositionVI[0])
-                                    Text("+").font(.system(size: 11, weight: .bold)).foregroundColor(.white.opacity(0.5))
-                                    CachedRemoteImage(url: store.db.itemIconURL(forNameVI: it.compositionVI[1]), fallbackText: it.compositionVI[1], size: 24, cornerRadius: 4)
-                                        .help(it.compositionVI[1])
+                                    Text("=").foregroundColor(.white.opacity(0.35))
+                                    CachedRemoteImage(url: store.db.itemIconURL(forNameVI: it.compositionVI[0]), fallbackText: it.compositionVI[0], size: 22, cornerRadius: 4)
+                                    Text("+").font(.system(size: 10, weight: .semibold)).foregroundColor(.white.opacity(0.45))
+                                    CachedRemoteImage(url: store.db.itemIconURL(forNameVI: it.compositionVI[1]), fallbackText: it.compositionVI[1], size: 22, cornerRadius: 4)
                                 }
-                                .frame(width: 82)
+                                .frame(width: 80)
                             }
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(it.nameVI)
-                                    .font(.system(size: 13, weight: .bold))
+                                    .font(.system(size: 13, weight: .semibold))
                                     .foregroundColor(.white)
                                 if !it.descVI.isEmpty {
                                     Text(it.descVI)
                                         .font(.system(size: 11))
-                                        .foregroundColor(.white.opacity(0.65))
+                                        .foregroundColor(.white.opacity(0.55))
                                         .lineLimit(1)
                                 }
                             }
 
                             Spacer()
 
-                            // Top Champion Portrait Holders!
                             HStack(spacing: 5) {
                                 ForEach(it.topHoldersVI.compactMap { store.db.unitsByNameVI[$0] }) { holder in
                                     CachedRemoteImage(
                                         url: MetaDatabase.cdnUnitURL(apiName: holder.apiName),
                                         fallbackText: holder.nameVI,
                                         fallbackColor: UITheme.costColor(holder.cost),
-                                        size: 32,
+                                        size: 30,
                                         cornerRadius: 6
                                     )
-                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(UITheme.costColor(holder.cost), lineWidth: 1.5))
-                                    .help("Hợp với: \(holder.nameVI)")
+                                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(UITheme.costColor(holder.cost).opacity(0.85), lineWidth: 1.2))
+                                    .help("Hợp: \(holder.nameVI)")
                                 }
                             }
 
                             VStack(alignment: .trailing, spacing: 2) {
                                 Text("TB \(String(format: "%.2f", it.avgPlacement))")
-                                    .font(.system(size: 12.5, weight: .heavy, design: .monospaced))
+                                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
                                     .foregroundColor(.white)
                                 Text("Top4 \(String(format: "%.0f%%", it.top4Rate))")
-                                    .font(.system(size: 10.5))
-                                    .foregroundColor(.white.opacity(0.62))
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundColor(.white.opacity(0.52))
                             }
-                            .frame(width: 85, alignment: .trailing)
+                            .frame(width: 84, alignment: .trailing)
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 9)
                         .background(UITheme.cardBg)
-                        .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 18)
             }
         }
     }
@@ -910,22 +1118,20 @@ struct VisualAugmentsTab: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 ForEach(["Tất cả", "S", "A", "B", "C", "D"], id: \.self) { t in
-                    hubFilterPill(t == "Tất cả" ? "Mọi Hạng" : "Hạng \(t)", active: tierFilter == t) { tierFilter = t }
+                    hubFilterPill(t == "Tất cả" ? "Mọi hạng" : "Hạng \(t)", active: tierFilter == t) { tierFilter = t }
                 }
-                Divider().frame(height: 18)
-                ForEach([("Tất cả", "Mọi bậc"), ("Silver", "Bạc"), ("Gold", "Vàng"), ("Prismatic", "Kim Cương")], id: \.0) { (raw, lbl) in
+                Divider().frame(height: 16).overlay(Color.white.opacity(0.1))
+                ForEach([("Tất cả", "Mọi bậc"), ("Silver", "Bạc"), ("Gold", "Vàng"), ("Prismatic", "Kim cương")], id: \.0) { (raw, lbl) in
                     hubFilterPill(lbl, active: rarityFilter == raw) { rarityFilter = raw }
                 }
-                Divider().frame(height: 18)
+                Divider().frame(height: 16).overlay(Color.white.opacity(0.1))
                 ForEach(["Tất cả", "2-1", "3-2", "4-2"], id: \.self) { r in
                     hubFilterPill(r == "Tất cả" ? "Mọi vòng" : "Vòng \(r)", active: roundFilter == r) { roundFilter = r }
                 }
                 Spacer()
-                TextField("🔍 Tìm tên lõi (Việt / Anh)...", text: $search)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 220)
+                MacSearchField("Tìm tên lõi...", text: $search, width: 200)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
             .padding(.top, 12)
 
             ScrollView {
@@ -937,40 +1143,41 @@ struct VisualAugmentsTab: View {
                             CachedRemoteImage(
                                 url: MetaDatabase.cdnAugmentURL(apiName: aug.apiName),
                                 fallbackText: aug.nameVI,
-                                fallbackColor: .purple,
-                                size: 38,
+                                fallbackColor: UITheme.indigo,
+                                size: 36,
                                 cornerRadius: 7
                             )
 
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 7) {
                                     Text(aug.nameVI)
-                                        .font(.system(size: 13, weight: .bold))
+                                        .font(.system(size: 13, weight: .semibold))
                                         .foregroundColor(.white)
                                     let rb = UITheme.rarityBadge(aug.rarity)
                                     Text(rb.0)
-                                        .font(.system(size: 10, weight: .bold))
+                                        .font(.system(size: 10, weight: .medium))
                                         .foregroundColor(rb.1)
                                     if !aug.rounds.isEmpty {
                                         Text("Vòng \(aug.rounds.joined(separator: ", "))")
-                                            .font(.system(size: 10))
-                                            .foregroundColor(.white.opacity(0.5))
+                                            .font(.system(size: 10, design: .monospaced))
+                                            .foregroundColor(.white.opacity(0.45))
                                     }
                                 }
                                 Text(aug.descVI)
                                     .font(.system(size: 11.5))
-                                    .foregroundColor(.white.opacity(0.74))
+                                    .foregroundColor(.white.opacity(0.62))
                             }
                             Spacer()
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 9)
                         .background(UITheme.cardBg)
-                        .cornerRadius(9)
+                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 18)
             }
         }
     }
@@ -980,17 +1187,20 @@ struct VisualAugmentsTab: View {
 private func hubFilterPill(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
     Button(action: action) {
         Text(title)
-            .font(.system(size: 11, weight: active ? .bold : .medium))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(active ? UITheme.accentCyan : Color.white.opacity(0.08))
-            .foregroundColor(active ? .black : .white.opacity(0.88))
-            .cornerRadius(7)
+            .font(.system(size: 11, weight: active ? .semibold : .medium))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 9.5)
+            .padding(.vertical, 4.5)
+            .background(active ? UITheme.surfaceSelected : UITheme.surfaceSubtle)
+            .foregroundColor(active ? .white : .white.opacity(0.68))
+            .overlay(RoundedRectangle(cornerRadius: 6.5, style: .continuous).strokeBorder(active ? Color.white.opacity(0.24) : UITheme.cardBorder, lineWidth: 0.6))
+            .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
     }
     .buttonStyle(.plain)
 }
 
-// MARK: - TAB 5: AI Flex Line Finder (2-1 / 3-2)
+// MARK: - TAB 5: AI Flex Line Finder
 
 struct VisualFlexFinderTab: View {
     @ObservedObject var store: OverlayStateStore
@@ -1007,12 +1217,12 @@ struct VisualFlexFinderTab: View {
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("🧭 AI GỢI BÀI THEO MẢNH ĐỒ & LÕI ĐẦU TRẬN (2-1 / 3-2)")
-                        .font(.system(size: 14, weight: .black))
+                    Text("Chọn mảnh đồ đang cầm trên hàng chờ")
+                        .font(.system(size: 13.5, weight: .semibold))
                         .foregroundColor(.white)
-                    Text("Bấm vào các mảnh đồ bạn đang cầm ở đầu trận — AI kết hợp với Lõi & Shop đang quét OCR để xếp hạng bài dễ vào Top 4 nhất.")
+                    Text("Thuật toán phân hoạch mảnh rời không trùng, kết hợp Lõi và Shop OCR để xếp hạng bài có EV cao nhất.")
                         .font(.system(size: 11.5))
-                        .foregroundColor(.white.opacity(0.68))
+                        .foregroundColor(.white.opacity(0.55))
                 }
                 Spacer()
                 if !store.flexSelectedComponents.isEmpty {
@@ -1030,18 +1240,19 @@ struct VisualFlexFinderTab: View {
                             CachedRemoteImage(
                                 url: MetaDatabase.cdnItemURL(apiName: comp.api),
                                 fallbackText: comp.shortLabel,
-                                fallbackColor: .orange,
-                                size: 30,
+                                fallbackColor: UITheme.amber,
+                                size: 28,
                                 cornerRadius: 6
                             )
                             Text(comp.shortLabel)
-                                .font(.system(size: 10.5, weight: .bold))
-                                .foregroundColor(.white)
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundColor(.white.opacity(0.88))
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                         .background(UITheme.cardBg)
-                        .cornerRadius(8)
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
@@ -1050,19 +1261,20 @@ struct VisualFlexFinderTab: View {
 
             if !store.flexSelectedComponents.isEmpty {
                 HStack(spacing: 8) {
-                    Text("Mảnh đồ đang có:")
-                        .font(.system(size: 11.5, weight: .bold))
-                        .foregroundColor(.yellow)
+                    Text("Đang giữ:")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.white.opacity(0.62))
                     ForEach(Array(store.flexSelectedComponents.enumerated()), id: \.offset) { idx, name in
                         Button(action: { store.removeFlexComponent(at: idx) }) {
                             HStack(spacing: 4) {
-                                CachedRemoteImage(url: store.db.itemIconURL(forNameVI: name), fallbackText: name, fallbackColor: .orange, size: 18, cornerRadius: 4)
-                                Text(name).font(.system(size: 10.5, weight: .bold)).foregroundColor(.white)
-                                Text("✕").font(.system(size: 9, weight: .black)).foregroundColor(.white.opacity(0.6))
+                                CachedRemoteImage(url: store.db.itemIconURL(forNameVI: name), fallbackText: name, fallbackColor: UITheme.amber, size: 17, cornerRadius: 4)
+                                Text(name).font(.system(size: 10.5, weight: .medium)).foregroundColor(.white)
+                                Image(systemName: "xmark").font(.system(size: 8.5, weight: .semibold)).foregroundColor(.white.opacity(0.5))
                             }
-                            .padding(.horizontal, 8).padding(.vertical, 4)
-                            .background(Color.orange.opacity(0.20))
-                            .cornerRadius(6)
+                            .padding(.horizontal, 7).padding(.vertical, 4)
+                            .background(UITheme.surfaceSubtle)
+                            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                         }
                         .buttonStyle(.plain)
                     }
@@ -1071,72 +1283,134 @@ struct VisualFlexFinderTab: View {
                 .padding(.horizontal, 18)
             }
 
+            if let topMatch = matches.first, let carousel = topMatch.carouselPriorityVI, store.hasProAccess {
+                HStack(spacing: 8) {
+                    Image(systemName: "target")
+                        .font(.system(size: 12))
+                        .foregroundColor(UITheme.champagne)
+                    Text("Đi chợ ưu tiên cho \(topMatch.comp.title): \(carousel)")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(.white)
+                    Spacer()
+                }
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(UITheme.champagne.opacity(0.10))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UITheme.champagne.opacity(0.32), lineWidth: 0.7))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .padding(.horizontal, 18)
+            }
+
             ScrollView {
                 LazyVStack(spacing: 9) {
-                    ForEach(matches) { m in
-                        HStack(spacing: 12) {
-                            VStack(spacing: 2) {
-                                Text("\(m.matchScore)%")
-                                    .font(.system(size: 16, weight: .black, design: .monospaced))
-                                    .foregroundColor(.black)
-                                Text("KHỚP")
-                                    .font(.system(size: 8.5, weight: .black))
-                                    .foregroundColor(.black.opacity(0.75))
-                            }
-                            .frame(width: 56, height: 52)
-                            .background(m.matchScore >= 75 ? Color.green : UITheme.accentCyan)
-                            .cornerRadius(9)
+                    ForEach(Array(matches.enumerated()), id: \.element.id) { idx, m in
+                        if idx == 0 && !store.hasProAccess {
+                            HStack(spacing: 12) {
+                                VStack(spacing: 2) {
+                                    Text("\(m.matchScore)%")
+                                        .font(.system(size: 15, weight: .bold, design: .monospaced))
+                                        .foregroundColor(UITheme.champagne)
+                                    Text("TOP #1")
+                                        .font(.system(size: 8.5, weight: .semibold))
+                                        .foregroundColor(UITheme.champagne.opacity(0.85))
+                                }
+                                .frame(width: 56, height: 50)
+                                .background(UITheme.champagne.opacity(0.14))
+                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UITheme.champagne.opacity(0.35), lineWidth: 0.7))
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 6) {
-                                    Text("[\(m.comp.tier) • \(m.comp.difficulty(db: store.db).shortBadge)] \(m.comp.title)")
-                                        .font(.system(size: 13.5, weight: .bold))
-                                        .foregroundColor(.white)
-                                    Text("TB \(String(format: "%.2f", m.comp.avgPlacement)) • Top4 \(Int(m.comp.top4Rate.rounded()))%")
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Label("Phương án #1 EV cao nhất (Pro Solver)", systemImage: "lock.fill")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundColor(UITheme.champagne)
+                                    Text("Hiển thị tổ hợp ghép đồ không trùng mảnh và ưu tiên nhặt mảnh Đi Chợ cho trận này.")
                                         .font(.system(size: 11))
                                         .foregroundColor(.white.opacity(0.65))
                                 }
-                                Text(m.reasonVI)
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundColor(.green)
+                                Spacer()
+                                Button(action: { store.unlockFreeProMatchSession() }) {
+                                    Text(store.remainingFreeProSessionsToday > 0
+                                         ? "Mở trận này (\(store.remainingFreeProSessionsToday)/3 Free)"
+                                         : "Nâng cấp Pro")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .padding(.horizontal, 13)
+                                        .padding(.vertical, 8)
+                                        .background(UITheme.platinum)
+                                        .foregroundColor(.black)
+                                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(14)
+                            .background(UITheme.champagne.opacity(0.07))
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UITheme.champagne.opacity(0.38), lineWidth: 0.9))
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        } else {
+                            HStack(spacing: 12) {
+                                VStack(spacing: 1.5) {
+                                    Text("\(m.matchScore)%")
+                                        .font(.system(size: 15, weight: .bold, design: .monospaced))
+                                        .foregroundColor(m.matchScore >= 75 ? UITheme.emerald : .white)
+                                    Text("Khớp")
+                                        .font(.system(size: 8.5, weight: .medium))
+                                        .foregroundColor(.white.opacity(0.55))
+                                }
+                                .frame(width: 54, height: 50)
+                                .background(m.matchScore >= 75 ? UITheme.emerald.opacity(0.14) : UITheme.surfaceSubtle)
+                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(m.matchScore >= 75 ? UITheme.emerald.opacity(0.35) : UITheme.cardBorder, lineWidth: 0.7))
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
-                                HStack(spacing: 5) {
-                                    ForEach(m.comp.unitApis.prefix(8), id: \.self) { api in
-                                        if let u = store.db.unitsByApi[api] {
-                                            CachedRemoteImage(
-                                                url: MetaDatabase.cdnUnitURL(apiName: api),
-                                                fallbackText: u.nameVI,
-                                                fallbackColor: UITheme.costColor(u.cost),
-                                                size: 26,
-                                                cornerRadius: 5
-                                            )
-                                        }
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 6) {
+                                        Text("[\(m.comp.tier) · \(m.comp.difficulty(db: store.db).shortBadge)] \(m.comp.title)")
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundColor(.white)
+                                        Text("TB \(String(format: "%.2f", m.comp.avgPlacement)) · Top4 \(Int(m.comp.top4Rate.rounded()))%")
+                                            .font(.system(size: 10.5, design: .monospaced))
+                                            .foregroundColor(.white.opacity(0.55))
                                     }
-                                    if !m.craftableBiSItemsVI.isEmpty {
-                                        Divider().frame(height: 18)
-                                        ForEach(m.craftableBiSItemsVI.prefix(4), id: \.self) { it in
-                                            RecipeMiniPill(db: store.db, itemNameVI: it)
+                                    Text(UITheme.cleanText(m.reasonVI) + (m.carouselPriorityVI.map { " · Đi chợ: \($0)" } ?? ""))
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundColor(UITheme.emerald)
+
+                                    HStack(spacing: 5) {
+                                        ForEach(m.comp.unitApis.prefix(8), id: \.self) { api in
+                                            if let u = store.db.unitsByApi[api] {
+                                                CachedRemoteImage(
+                                                    url: MetaDatabase.cdnUnitURL(apiName: api),
+                                                    fallbackText: u.nameVI,
+                                                    fallbackColor: UITheme.costColor(u.cost),
+                                                    size: 25,
+                                                    cornerRadius: 5
+                                                )
+                                            }
+                                        }
+                                        if !m.craftableBiSItemsVI.isEmpty {
+                                            Divider().frame(height: 16)
+                                            ForEach(m.craftableBiSItemsVI.prefix(4), id: \.self) { it in
+                                                RecipeMiniPill(db: store.db, itemNameVI: it)
+                                            }
                                         }
                                     }
                                 }
-                            }
 
-                            Spacer()
+                                Spacer()
 
-                            Button(action: { store.useMetaCompImmediately(m.comp) }) {
-                                Text("▶ Chốt & Chép Mã")
-                                    .font(.system(size: 12, weight: .bold))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
-                                    .background(Color.green)
-                                    .foregroundColor(.black)
-                                    .cornerRadius(8)
+                                Button(action: { store.useMetaCompImmediately(m.comp) }) {
+                                    Label("Chốt & Chép mã", systemImage: "play.fill")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 7.5)
+                                        .background(UITheme.platinum)
+                                        .foregroundColor(.black)
+                                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
+                            .padding(12)
+                            .background(UITheme.cardBg)
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
-                        .padding(12)
-                        .background(UITheme.cardBg)
-                        .cornerRadius(10)
                     }
                 }
                 .padding(.horizontal, 18)
@@ -1146,7 +1420,7 @@ struct VisualFlexFinderTab: View {
     }
 }
 
-// MARK: - TAB 6: Post-Game Coach & Match History (from TFTEoGStats.json)
+// MARK: - TAB 6: Post-Game 5-Axis GPI Forensics
 
 struct VisualPostGameCoachTab: View {
     @ObservedObject var store: OverlayStateStore
@@ -1155,65 +1429,72 @@ struct VisualPostGameCoachTab: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("📊 CHẤM ĐIỂM SAU TRẬN & NHẬT KÝ NHỊP ĐỘ (100% CHUẨN RIOT)")
-                        .font(.system(size: 14, weight: .black))
+                    Text("Nhật ký ván đấu từ TFTEoGStats.json")
+                        .font(.system(size: 13.5, weight: .semibold))
                         .foregroundColor(.white)
-                    Text("Tự động đọc file TFTEoGStats.json do game xuất ra sau trận, kết hợp chuỗi HP/Vàng từng vòng.")
+                    Text("Tự động đọc file thống kê sau trận của Riot kết hợp dữ liệu HP / Vàng từng vòng.")
                         .font(.system(size: 11.5))
-                        .foregroundColor(.white.opacity(0.68))
+                        .foregroundColor(.white.opacity(0.55))
                 }
                 Spacer()
-                TextField("Tên Riot (lọc chính xác)...", text: $store.preferredRiotName)
+                TextField("Tên Riot (tùy chọn)...", text: $store.preferredRiotName)
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 190)
+                    .frame(width: 185)
 
-                Button("🔄 Đọc TFTEoGStats.json") {
-                    store.reloadPostGameStatsFromDisk(silent: false)
+                Button(action: { store.reloadPostGameStatsFromDisk(silent: false) }) {
+                    Label("Đọc TFTEoGStats.json", systemImage: "arrow.clockwise")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .padding(.horizontal, 11).padding(.vertical, 6)
+                        .background(UITheme.platinum)
+                        .foregroundColor(.black)
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.cyan)
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, 18)
             .padding(.top, 14)
 
             if store.postGameHistory.isEmpty {
-                VStack(spacing: 10) {
+                VStack(spacing: 8) {
+                    Image(systemName: "chart.xyaxis.line")
+                        .font(.system(size: 28, weight: .light))
+                        .foregroundColor(.white.opacity(0.28))
                     Text("Chưa có báo cáo sau trận nào được lưu.")
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(size: 13.5, weight: .semibold))
                         .foregroundColor(.white)
-                    Text("Khi bạn đánh xong một trận ĐTCL hoặc bấm nút '🔄 Đọc TFTEoGStats.json' phía trên, hệ thống sẽ tự chấm điểm và phân tích các điểm rơi Top.")
-                        .font(.system(size: 12))
-                        .foregroundColor(.white.opacity(0.65))
+                    Text("Sau khi hoàn thành trận ĐTCL, bấm 'Đọc TFTEoGStats.json' để xem điểm GPI 5 trục và lỗi mất LP.")
+                        .font(.system(size: 11.5))
+                        .foregroundColor(.white.opacity(0.55))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 12) {
+                    LazyVStack(spacing: 10) {
                         ForEach(store.postGameHistory) { report in
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack(spacing: 12) {
-                                    Text(report.grade)
-                                        .font(.system(size: 20, weight: .black, design: .rounded))
-                                        .frame(width: 44, height: 44)
-                                        .background(UITheme.tierColor(report.grade))
-                                        .foregroundColor(.black)
-                                        .cornerRadius(9)
+                                    TierBadgeView(tier: report.grade, size: 40)
 
                                     VStack(alignment: .leading, spacing: 2) {
                                         HStack(spacing: 8) {
                                             Text("TOP #\(report.placement)")
-                                                .font(.system(size: 15, weight: .black))
-                                                .foregroundColor(report.placement <= 4 ? .green : .orange)
-                                            Text("• \(report.playbookTitle)")
-                                                .font(.system(size: 13, weight: .bold))
+                                                .font(.system(size: 14.5, weight: .bold, design: .monospaced))
+                                                .foregroundColor(report.placement <= 4 ? UITheme.emerald : UITheme.amber)
+                                            Text("· \(report.playbookTitle)")
+                                                .font(.system(size: 13, weight: .semibold))
                                                 .foregroundColor(.white)
                                             if report.isRanked {
-                                                Text("Xếp Hạng").font(.system(size: 10, weight: .bold)).padding(.horizontal, 6).padding(.vertical, 2).background(Color.purple.opacity(0.35)).cornerRadius(4)
+                                                Text("Xếp hạng")
+                                                    .font(.system(size: 9.5, weight: .medium))
+                                                    .padding(.horizontal, 6).padding(.vertical, 2)
+                                                    .background(UITheme.indigo.opacity(0.22))
+                                                    .foregroundColor(.white.opacity(0.9))
+                                                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                                             }
                                         }
-                                        Text("\(report.playerName) • Thời lượng \(report.durationMinutes) phút • Trận #\(report.id)")
-                                            .font(.system(size: 11))
-                                            .foregroundColor(.white.opacity(0.6))
+                                        Text("\(report.playerName) · \(report.durationMinutes) phút · Trận #\(report.id)")
+                                            .font(.system(size: 11, design: .monospaced))
+                                            .foregroundColor(.white.opacity(0.52))
                                     }
                                     Spacer()
                                 }
@@ -1222,36 +1503,83 @@ struct VisualPostGameCoachTab: View {
                                     ScrollView(.horizontal, showsIndicators: false) {
                                         HStack(spacing: 8) {
                                             ForEach(report.boardUnits) { u in
-                                                VStack(spacing: 2) {
+                                                VStack(spacing: 2.5) {
                                                     CachedRemoteImage(
                                                         url: MetaDatabase.cdnUnitURL(apiName: u.apiName),
                                                         fallbackText: u.nameVI,
                                                         fallbackColor: UITheme.costColor(u.cost),
-                                                        size: 36,
+                                                        size: 35,
                                                         cornerRadius: 6
                                                     )
-                                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(UITheme.costColor(u.cost), lineWidth: 1.5))
+                                                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(UITheme.costColor(u.cost).opacity(0.85), lineWidth: 1.2))
                                                     Text("\(String(repeating: "★", count: u.starLevel)) \(u.nameVI)")
-                                                        .font(.system(size: 9.5, weight: .bold))
-                                                        .foregroundColor(u.starLevel >= 2 ? .yellow : .white.opacity(0.85))
+                                                        .font(.system(size: 9.5, weight: .semibold))
+                                                        .foregroundColor(u.starLevel >= 2 ? UITheme.champagne : .white.opacity(0.8))
                                                         .lineLimit(1)
+                                                    if !u.itemsVI.isEmpty {
+                                                        HStack(spacing: 2) {
+                                                            ForEach(Array(u.itemsVI.prefix(3).enumerated()), id: \.offset) { _, itVI in
+                                                                CachedRemoteImage(
+                                                                    url: store.db.itemIconURL(forNameVI: itVI),
+                                                                    fallbackText: itVI,
+                                                                    fallbackColor: UITheme.amber,
+                                                                    size: 13.5,
+                                                                    cornerRadius: 3
+                                                                )
+                                                                .help(itVI)
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
                                     }
                                 }
 
-                                VStack(alignment: .leading, spacing: 4) {
-                                    ForEach(report.coachInsightsVI, id: \.self) { insight in
-                                        Text("• \(insight)")
-                                            .font(.system(size: 11.5))
-                                            .foregroundColor(.white.opacity(0.9))
+                                if store.hasProAccess {
+                                    if let gpi = report.gpi {
+                                        PostGameGPIStripView(gpi: gpi)
                                     }
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        ForEach(report.coachInsightsVI, id: \.self) { insight in
+                                            Text("· \(UITheme.cleanText(insight))")
+                                                .font(.system(size: 11.5))
+                                                .foregroundColor(.white.opacity(0.86))
+                                        }
+                                    }
+                                } else {
+                                    HStack(spacing: 10) {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Label("Chẩn đoán 5 trục GPI & Lỗi rò rỉ vàng (Pro)", systemImage: "lock.fill")
+                                                .font(.system(size: 11.5, weight: .semibold))
+                                                .foregroundColor(UITheme.champagne)
+                                            Text("Mở khóa để xem điểm Kinh tế, Nhịp cấp, Độ chuẩn đồ và lượng vàng lãi bị thất thoát.")
+                                                .font(.system(size: 10.5))
+                                                .foregroundColor(.white.opacity(0.65))
+                                        }
+                                        Spacer()
+                                        Button(action: { store.unlockFreeProMatchSession() }) {
+                                            Text(store.remainingFreeProSessionsToday > 0
+                                                 ? "Xem miễn phí (\(store.remainingFreeProSessionsToday)/3)"
+                                                 : "Mở khóa Pro")
+                                                .font(.system(size: 11, weight: .semibold))
+                                                .padding(.horizontal, 11).padding(.vertical, 6)
+                                                .background(UITheme.platinum)
+                                                .foregroundColor(.black)
+                                                .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                    .padding(10)
+                                    .background(UITheme.champagne.opacity(0.08))
+                                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UITheme.champagne.opacity(0.35), lineWidth: 0.7))
+                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 }
                             }
                             .padding(14)
                             .background(UITheme.cardBg)
-                            .cornerRadius(11)
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.7))
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                     }
                     .padding(.horizontal, 18)
@@ -1262,7 +1590,7 @@ struct VisualPostGameCoachTab: View {
     }
 }
 
-// MARK: - TAB 7: Cloud Pro License Activation & Web Portal Sync
+// MARK: - TAB 7: Cloud Pro License Activation
 
 struct VisualProLicenseTab: View {
     @ObservedObject var store: OverlayStateStore
@@ -1270,82 +1598,107 @@ struct VisualProLicenseTab: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(store.licenseStatus?.isValid == true ? "👑 BẢN QUYỀN PRO ĐANG HOẠT ĐỘNG" : "🔑 KÍCH HOẠT GÓI THƯƠNG MẠI (PRO)")
-                            .font(.system(size: 16, weight: .black))
-                            .foregroundColor(store.licenseStatus?.isValid == true ? Color.yellow : .white)
-                        Text("Mua gói Pro hàng tháng, Trọn Mùa Set 19 hoặc Founder trên Website để lấy mã TFTP-... và quản lý thiết bị Mac.")
-                            .font(.system(size: 12))
-                            .foregroundColor(.white.opacity(0.72))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label(
+                            store.licenseStatus?.isValid == true ? "Bản quyền Pro đang hoạt động" : "Kích hoạt bản quyền Pro",
+                            systemImage: store.licenseStatus?.isValid == true ? "checkmark.seal.fill" : "key.fill"
+                        )
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(store.licenseStatus?.isValid == true ? UITheme.emerald : .white)
+
+                        Text("Mua gói Pro trên Web Portal để nhận mã TFTP-... và quản lý giới hạn máy Mac kích hoạt.")
+                            .font(.system(size: 11.5))
+                            .foregroundColor(.white.opacity(0.62))
                     }
                     Spacer()
                     Button(action: { store.openWebPortal() }) {
-                        Text("🌐 Mở Website & Mua Gói")
-                            .font(.system(size: 12, weight: .bold))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(UITheme.accentCyan)
+                        Label("Mở Web Portal", systemImage: "globe")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 7.5)
+                            .background(UITheme.platinum)
                             .foregroundColor(.black)
-                            .cornerRadius(8)
+                            .clipShape(RoundedRectangle(cornerRadius: 7.5, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
                 .padding(16)
                 .background(UITheme.cardBg)
-                .cornerRadius(12)
+                .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.7))
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+                if !store.isProLicensed {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Label("Dùng thử hàng ngày: Còn \(store.remainingFreeProSessionsToday)/3 lượt hôm nay", systemImage: "sparkles")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundColor(UITheme.champagne)
+                            Text("Mỗi ngày bạn có 3 phiên dùng thử Full 5 thuật toán Pro miễn phí (40 phút/phiên).")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(.white.opacity(0.65))
+                        }
+                        Spacer()
+                        Button(action: { store.unlockFreeProMatchSession() }) {
+                            Text(store.isProTrialActiveNow ? "Đang bật Pro (40p)" : (store.remainingFreeProSessionsToday > 0 ? "Bật Pro trận này" : "Hết lượt hôm nay"))
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .padding(.horizontal, 12).padding(.vertical, 7)
+                                .background(store.isProTrialActiveNow ? UITheme.emerald.opacity(0.18) : (store.remainingFreeProSessionsToday > 0 ? UITheme.platinum : Color.white.opacity(0.08)))
+                                .foregroundColor(store.isProTrialActiveNow ? UITheme.emerald : (store.remainingFreeProSessionsToday > 0 ? .black : .white.opacity(0.45)))
+                                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(store.remainingFreeProSessionsToday == 0 && !store.isProTrialActiveNow)
+                    }
+                    .padding(14)
+                    .background(UITheme.champagne.opacity(0.07))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UITheme.champagne.opacity(0.32), lineWidth: 0.7))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
 
                 if let lic = store.licenseStatus, lic.isValid {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("Gói hiện tại: \(lic.planName)")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundColor(.green)
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundColor(UITheme.emerald)
                             Spacer()
-                            Text("Thiết bị: \(lic.activeDevices)/\(lic.maxDevices) máy Mac")
-                                .font(.system(size: 12, weight: .bold, design: .monospaced))
-                                .foregroundColor(.white.opacity(0.85))
+                            Text("\(lic.activeDevices)/\(lic.maxDevices) máy Mac")
+                                .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                                .foregroundColor(.white.opacity(0.75))
                         }
-                        Text("Mã kích hoạt: \(lic.licenseKey)")
-                            .font(.system(size: 13, weight: .bold, design: .monospaced))
-                            .foregroundColor(.yellow)
-                        if let exp = lic.expiresAt {
-                            Text("Hết hạn: \(exp)")
-                                .font(.system(size: 11.5))
-                                .foregroundColor(.white.opacity(0.65))
-                        } else {
-                            Text("Thời hạn: Vĩnh viễn (Lifetime)")
-                                .font(.system(size: 11.5))
-                                .foregroundColor(.green)
+                        Text(lic.licenseKey)
+                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                            .foregroundColor(UITheme.champagne)
+                        Text(lic.expiresAt != nil ? "Hết hạn: \(lic.expiresAt!)" : "Thời hạn: Vĩnh viễn (Lifetime)")
+                            .font(.system(size: 11))
+                            .foregroundColor(.white.opacity(0.58))
+                        Button("Gỡ khỏi máy Mac này") {
+                            store.deactivateLocalLicense()
                         }
-                        HStack {
-                            Button("Gỡ khỏi máy Mac này") {
-                                store.deactivateLocalLicense()
-                            }
-                            .buttonStyle(.bordered)
-                            .tint(.red)
-                        }
+                        .buttonStyle(.bordered)
+                        .tint(.red)
                     }
                     .padding(16)
-                    .background(Color.green.opacity(0.10))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.green.opacity(0.5), lineWidth: 1))
-                    .cornerRadius(12)
+                    .background(UITheme.emerald.opacity(0.08))
+                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(UITheme.emerald.opacity(0.35), lineWidth: 0.8))
+                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Nhập Mã Bản Quyền (TFTP-XXXX-XXXX-XXXX-XXXX)")
-                        .font(.system(size: 13, weight: .bold))
+                    Text("Nhập mã kích hoạt (TFTP-XXXX-XXXX-XXXX-XXXX)")
+                        .font(.system(size: 12.5, weight: .semibold))
                         .foregroundColor(.white)
 
                     TextField("TFTP-XXXX-XXXX-XXXX-XXXX", text: $inputKey)
                         .textFieldStyle(.roundedBorder)
-                        .font(.system(size: 14, weight: .bold, design: .monospaced))
+                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
 
                     HStack(spacing: 10) {
                         Text("Máy chủ Web:")
                             .font(.system(size: 11.5))
-                            .foregroundColor(.white.opacity(0.65))
+                            .foregroundColor(.white.opacity(0.55))
                         TextField("http://127.0.0.1:4310", text: $store.cloudServerURL)
                             .textFieldStyle(.roundedBorder)
                             .frame(maxWidth: 280)
@@ -1354,22 +1707,68 @@ struct VisualProLicenseTab: View {
                     Button(action: {
                         Task { await store.activateLicenseKey(inputKey) }
                     }) {
-                        Text(store.isActivatingLicense ? "⏳ Đang xác thực..." : "⚡ Kích Hoạt Bản Quyền Ngay")
-                            .font(.system(size: 13, weight: .black))
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 9)
-                            .background(Color.yellow)
+                        Text(store.isActivatingLicense ? "Đang xác thực..." : "Kích hoạt bản quyền")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .background(UITheme.platinum)
                             .foregroundColor(.black)
-                            .cornerRadius(9)
+                            .clipShape(RoundedRectangle(cornerRadius: 7.5, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .disabled(store.isActivatingLicense || inputKey.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 .padding(16)
                 .background(UITheme.cardBg)
-                .cornerRadius(12)
+                .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.7))
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
             }
             .padding(18)
         }
+    }
+}
+
+private struct PostGameGPIStripView: View {
+    let gpi: PostGameGPIScores
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text("Chỉ số GPI 5 trục · \(gpi.overall)/100")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.9))
+                Spacer()
+            }
+            HStack(spacing: 8) {
+                gpiAxisChip("Kinh tế", score: gpi.economy)
+                gpiAxisChip("Nhịp cấp", score: gpi.tempo)
+                gpiAxisChip("Chuẩn đồ", score: gpi.itemization)
+                gpiAxisChip("Nâng sao", score: gpi.upgrade)
+                gpiAxisChip("Giữ máu", score: gpi.survivability)
+            }
+        }
+        .padding(9)
+        .background(Color.black.opacity(0.24))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    private func gpiAxisChip(_ label: String, score: Int) -> some View {
+        let barColor: Color = score >= 80 ? UITheme.emerald : (score >= 60 ? UITheme.amber : UITheme.crimson)
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text(label).font(.system(size: 9.5, weight: .medium)).foregroundColor(.white.opacity(0.68))
+                Spacer()
+                Text("\(score)").font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundColor(barColor)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(0.08))
+                    RoundedRectangle(cornerRadius: 2).fill(barColor).frame(width: geo.size.width * CGFloat(score) / 100.0)
+                }
+            }
+            .frame(height: 4.5)
+        }
+        .frame(maxWidth: .infinity)
     }
 }

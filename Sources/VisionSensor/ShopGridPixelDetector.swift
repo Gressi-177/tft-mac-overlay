@@ -2,9 +2,85 @@ import Foundation
 import CoreGraphics
 import TFTDomain
 
+public struct HUDFrameFingerprint: Equatable, Sendable {
+    public let shopBuckets: [UInt8]
+    public let centerBuckets: [UInt8]
+
+    public init(shopBuckets: [UInt8], centerBuckets: [UInt8]) {
+        self.shopBuckets = shopBuckets
+        self.centerBuckets = centerBuckets
+    }
+
+    public static func meanAbsDiff(_ a: [UInt8], _ b: [UInt8]) -> Double {
+        let n = min(a.count, b.count)
+        guard n > 0 else { return 255.0 }
+        var sum = 0
+        for i in 0..<n {
+            sum += abs(Int(a[i]) - Int(b[i]))
+        }
+        return Double(sum) / Double(n)
+    }
+}
+
 public enum ShopGridPixelDetector {
+    /// Computes an ultra-compact (< 0.25ms) top-down grayscale fingerprint across the Shop strip & Center Augment zone
+    /// so unchanged frames skip Vision OCR completely while Shop-only rolls trigger 160ms Turbo ROI OCR.
+    public static func computeFingerprint(in cgImage: CGImage) -> HUDFrameFingerprint? {
+        let sampleW = 64
+        let sampleH = 32
+        var buf = [UInt8](repeating: 0, count: sampleW * sampleH)
+        guard let ctx = CGContext(
+            data: &buf,
+            width: sampleW,
+            height: sampleH,
+            bitsPerComponent: 8,
+            bytesPerRow: sampleW,
+            space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGImageAlphaInfo.none.rawValue
+        ) else {
+            return nil
+        }
+
+        ctx.interpolationQuality = .low
+        ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: sampleW, height: sampleH))
+
+        // Shop card + Lv/Gold band: rows 26..<32 (~yTop 0.81..1.00), cols 10..<55 (~x 0.16..0.86)
+        var shop: [UInt8] = []
+        shop.reserveCapacity(45)
+        for x in 10..<55 {
+            var s = 0
+            for y in 26..<32 {
+                s += Int(buf[y * sampleW + x])
+            }
+            shop.append(UInt8(s / 6))
+        }
+
+        // Center augment zone: 4x4 pooled grid across rows 11..<21 (~yTop 0.34..0.66), cols 12..<52
+        var center: [UInt8] = []
+        center.reserveCapacity(16)
+        for ry in 0..<4 {
+            let y0 = 11 + ry * 2
+            let y1 = min(21, y0 + 2)
+            for rx in 0..<4 {
+                let x0 = 12 + rx * 10
+                let x1 = min(52, x0 + 10)
+                var s = 0
+                var cnt = 0
+                for y in y0..<y1 {
+                    for x in x0..<x1 {
+                        s += Int(buf[y * sampleW + x])
+                        cnt += 1
+                    }
+                }
+                center.append(UInt8(s / max(1, cnt)))
+            }
+        }
+
+        return HUDFrameFingerprint(shopBuckets: shop, centerBuckets: center)
+    }
+
     /// Detects the 5-slot TFT Shop card strip in the bottom 19% of any captured game CGImage
-    /// by downsampling to a compact grayscale buffer and locating the 4 periodic vertical gutters
+    /// by downsampling to a single compact grayscale buffer and locating the 4 periodic vertical gutters
     /// separating the 5 equal-width cards (< 1ms CPU on Apple Silicon).
     public static func detectShopGrid(in cgImage: CGImage) -> DetectedShopGridBounds? {
         let fullW = cgImage.width
@@ -23,24 +99,6 @@ public enum ShopGridPixelDetector {
 
         let sampleW = 360
         let sampleH = 48
-        var buffer = [UInt8](repeating: 0, count: sampleW * sampleH)
-        guard let ctx = CGContext(
-            data: &buffer,
-            width: sampleW,
-            height: sampleH,
-            bitsPerComponent: 8,
-            bytesPerRow: sampleW,
-            space: CGColorSpaceCreateDeviceGray(),
-            bitmapInfo: CGImageAlphaInfo.none.rawValue
-        ) else {
-            return nil
-        }
-
-        ctx.interpolationQuality = .low
-        ctx.draw(stripImage, in: CGRect(x: 0, y: 0, width: sampleW, height: sampleH))
-
-        // CGContext puts row 0 at bottom in memory? No: top-left in CGImage draws inverted in bottom-up CGContext
-        // unless we flip Y, so let's index yTop-down cleanly via flipped CTM:
         var topDownBuf = [UInt8](repeating: 0, count: sampleW * sampleH)
         guard let topCtx = CGContext(
             data: &topDownBuf,
@@ -53,8 +111,6 @@ public enum ShopGridPixelDetector {
         ) else {
             return nil
         }
-        topCtx.translateBy(x: 0, y: CGFloat(sampleH))
-        topCtx.scaleBy(x: 1, y: -1)
         topCtx.interpolationQuality = .low
         topCtx.draw(stripImage, in: CGRect(x: 0, y: 0, width: sampleW, height: sampleH))
 

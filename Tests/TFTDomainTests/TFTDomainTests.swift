@@ -139,23 +139,20 @@ struct TFTDomainTests {
         #expect(shopMarkers.count == 2)
 
         let bestAugMarker = rec.spatialMarkers.first {
-            if case let .augmentCard(_, rank, _, _, _) = $0.payload { return rank == 1 }
+            if case let .augmentCard(_, rank, _, _, _, _) = $0.payload { return rank == 1 }
             return false
         }
         #expect(bestAugMarker != nil)
         #expect(abs((bestAugMarker?.normX ?? 0) - 0.70) < 0.01)
 
-        // Separate [F] XP & [D] Reroll button callouts must be emitted instead of floating mid-screen pill
-        let xpMarker = rec.spatialMarkers.first {
-            if case .xpButtonCallout = $0.payload { return true }
-            return false
+        // [F] and [D] button overlays are completely removed: only shop & augment markers exist
+        #expect(rec.spatialMarkers.count == 4)
+        for marker in rec.spatialMarkers {
+            switch marker.payload {
+            case .shopCard, .augmentCard:
+                break
+            }
         }
-        let rollMarker = rec.spatialMarkers.first {
-            if case .rerollButtonCallout = $0.payload { return true }
-            return false
-        }
-        #expect(xpMarker != nil)
-        #expect(rollMarker != nil)
     }
 
     @Test("2560x1440 Real 16:9 TFT Shop & Augment boxes align with Riot UMG slot coordinates")
@@ -180,25 +177,20 @@ struct TFTDomainTests {
         #expect(aug0.badgeY <= 375.0)
     }
 
-    @Test("v2 HUDGeometryResolver locks onto shifted Unreal SafeZone shop & button OCR anchors")
-    func testHUDGeometryResolverAndOCRButtonAnchors() throws {
+    @Test("v3 HUDGeometryResolver locks onto shifted shop grid and GameTelemetry semantic equality ignores updatedAt")
+    func testHUDGeometryResolverAndSemanticTelemetry() throws {
         let db = try MetaDatabase.loadBestAvailable()
         let engine = CoachEngine(db: db)
 
         // Simulate a shifted UE5 shop grid (+36px right in 2K, tighter stride 0.098 instead of 0.1041)
-        // Left edges of Slot 1 and Slot 3: 0.275 + 1*0.098 = 0.373, 0.275 + 3*0.098 = 0.569
         let obs: [TFTDomain.RecognizedTextObservation] = [
             .init(text: "4-2", normX: 0.50, normYTop: 0.03),
             .init(text: "Lv. 8", normX: 0.17, normYTop: 0.82),
-            .init(text: "Mua ĐKN [F]", normX: 0.20, normYTop: 0.88, width: 0.06, height: 0.018),
-            .init(text: "Đổi lại [D]", normX: 0.20, normYTop: 0.945, width: 0.06, height: 0.018),
             .init(text: "Ahri", normX: 0.390, normYTop: 0.960, width: 0.034, height: 0.016),
             .init(text: "Leona", normX: 0.592, normYTop: 0.960, width: 0.046, height: 0.016)
         ]
 
         let tel = engine.parseObservations(obs, sourceName: "UE5SafeZoneTest")
-        #expect(tel.xpButtonAnchor != nil)
-        #expect(tel.rerollButtonAnchor != nil)
         #expect(tel.locatedShopSlots.count == 2)
 
         let profile = HUDGeometryResolver.refine(
@@ -209,15 +201,13 @@ struct TFTDomainTests {
         )
         #expect(profile.lockedShopBounds != nil)
         #expect(abs((profile.lockedShopBounds?.slotStrideNormX ?? 0) - 0.098) < 0.005)
-        #expect(profile.lockedXPButton != nil)
-        #expect(profile.lockedRerollButton != nil)
 
-        let xpBox = TFTSpatialLayout.xpButtonBox(winW: 2560, winH: 1440, profile: profile)
-        let rollBox = TFTSpatialLayout.rerollButtonBox(winW: 2560, winH: 1440, profile: profile)
-        // Left-aligned text "Mua ĐKN [F]" at x=0.20 (w=0.06) spans full button centered around ~0.208
-        #expect(abs(xpBox.frameCenterX - 0.208 * 2560) <= 10.0)
-        #expect(rollBox.frameCenterY > xpBox.frameCenterY + 60.0)
-        #expect(rollBox.badgeX < rollBox.frameCenterX)
+        var telCopy = tel
+        telCopy.updatedAt = Date().addingTimeInterval(60)
+        #expect(tel.isSemanticallyEqual(to: telCopy) == true)
+
+        telCopy.gold = 48
+        #expect(tel.isSemanticallyEqual(to: telCopy) == false)
     }
 
     @Test("v2 ShopOddsAndMath & FlexLineFinder compute exact level odds, rolldown % and item-matched comps")
@@ -363,5 +353,217 @@ struct TFTDomainTests {
         #expect(loaded?.licenseKey == status.licenseKey)
         #expect(loaded?.planId == "pro_season")
         #expect(!CloudLicenseClient.anonymizedHardwareId().isEmpty)
+    }
+
+    // MARK: - v3 Performance & 5 Pro Tactical Algorithms Tests
+
+    @Test("v3 O(1) & trigram MetaDatabase matching preserves accuracy on exact and typo OCR strings")
+    func testMetaDatabaseFastLookupAndTypoTolerance() throws {
+        let db = try MetaDatabase.loadBestAvailable()
+        #expect(db.matchShopUnit(from: "Ahri")?.nameVI == "Ahri")
+        #expect(db.matchShopUnit(from: "Leonna")?.nameVI == "Leona") // 1-char OCR insertion typo
+        #expect(db.matchAugment(from: "Cây Tộc/Hệ")?.apiName == "DA_TheTraitTree")
+        #expect(db.matchAugment(from: "Cay Toc He")?.apiName == "DA_TheTraitTree")
+    }
+
+    @Test("v3 Adaptive Vision skips unchanged frames and switches to Shop ROI on shop changes")
+    func testAdaptiveVisionFingerprintSkipAndShopROI() throws {
+        let db = try MetaDatabase.loadBestAvailable()
+        let service = ScreenVisionService(engine: CoachEngine(db: db))
+
+        func renderTestFrame(shopBrightness: CGFloat) -> CGImage? {
+            let w = 640
+            let h = 360
+            let cs = CGColorSpaceCreateDeviceRGB()
+            guard let ctx = CGContext(
+                data: nil,
+                width: w,
+                height: h,
+                bitsPerComponent: 8,
+                bytesPerRow: w * 4,
+                space: cs,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return nil }
+            ctx.setFillColor(CGColor(red: 0.08, green: 0.10, blue: 0.16, alpha: 1.0))
+            ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            // Shop strip at bottom (CoreGraphics y=0..60)
+            ctx.setFillColor(CGColor(red: shopBrightness, green: shopBrightness, blue: shopBrightness, alpha: 1.0))
+            ctx.fill(CGRect(x: 160, y: 6, width: 340, height: 52))
+            return ctx.makeImage()
+        }
+
+        let img1 = renderTestFrame(shopBrightness: 0.22)!
+        let img2 = renderTestFrame(shopBrightness: 0.22)!
+        let img3 = renderTestFrame(shopBrightness: 0.78)!
+
+        let r1 = try service.recognizeHUDAdaptive(from: img1, sourceName: "S1", state: VisionScanState())
+        #expect(r1.skippedOCR == false)
+
+        let r2 = try service.recognizeHUDAdaptive(from: img2, sourceName: "S2", state: r1.updatedState)
+        #expect(r2.skippedOCR == true)
+        #expect(r2.didShopChange == false)
+
+        let r3 = try service.recognizeHUDAdaptive(from: img3, sourceName: "S3", state: r2.updatedState)
+        #expect(r3.skippedOCR == false)
+        #expect(r3.didShopChange == true)
+    }
+
+    @Test("v3 FlexLineFinder Key #1 enforces disjoint component pairing and recommends Carousel component")
+    func testDisjointItemSlamAndCarouselPriority() throws {
+        let db = try MetaDatabase.loadBestAvailable()
+        let ahri = db.unitsByNameVI["Ahri"]!
+        // 3 distinct components can build at most 1 completed item without double counting!
+        let matches = FlexLineFinder.rankComps(
+            componentsVI: ["Kiếm B.F.", "Gậy Quá Khổ", "Nước Mắt Nữ Thần"],
+            augments: [],
+            shopUnits: [ahri],
+            db: db,
+            limit: 4
+        )
+        #expect(!matches.isEmpty)
+        let top = matches[0]
+        #expect(top.craftableBiSItemsVI.count <= 1)
+        #expect(top.recommendedSlamNowVI.count <= 1)
+        #expect(top.leftoverComponentsVI.count >= 1)
+        #expect(top.carouselPriorityVI != nil)
+    }
+
+    @Test("v3 ShopOddsAndMath Key #2 models exact Hypergeometric bag depletion & [F] vs [D]")
+    func testHypergeometricBagDepletionAndFvsD() throws {
+        let db = try MetaDatabase.loadBestAvailable()
+        let ahri = db.unitsByNameVI["Ahri"]! // 4-cost (pool = 10)
+
+        // When 2 held + 8 contested out => 0 left in bag!
+        let exhausted = ShopOddsAndMath.estimateRolldown(
+            level: 8,
+            gold: 50,
+            reserveFloor: 0,
+            targetUnit: ahri,
+            db: db,
+            ownedCopies: 2,
+            contestedCopiesOut: 8
+        )!
+        #expect(exhausted.remainingPoolCopies == 0)
+        #expect(exhausted.hitOneProbPercent == 0)
+        #expect(exhausted.hitTwoStarProbPercent == 0)
+
+        // Healthy bag compares level-up EV & computes expectedGoldToHit
+        let healthy = ShopOddsAndMath.estimateRolldown(
+            level: 7,
+            gold: 64,
+            reserveFloor: 0,
+            targetUnit: ahri,
+            db: db,
+            ownedCopies: 1,
+            contestedCopiesOut: 0,
+            xpGoldToNextLevel: 24
+        )!
+        #expect(healthy.remainingPoolCopies == 9)
+        #expect(healthy.expectedGoldToHit != nil)
+        #expect(healthy.levelVsRollAdviceVI != nil)
+    }
+
+    @Test("v3 EconomyProjector Key #3 detects interest bracket loss and Stage 4-2 broke warning")
+    func testEconomyProjectorInterestLeakAndBrokeWarning() {
+        let breakInterest = EconomyProjector.projectToNextSpike(
+            stage: StageCode(major: 3, minor: 3),
+            level: 6,
+            gold: 30,
+            playstyle: .fast8
+        )
+        #expect(breakInterest != nil)
+        #expect((breakInterest?.interestLostIfPressFNow ?? 0) >= 1)
+
+        let broke = EconomyProjector.projectToNextSpike(
+            stage: StageCode(major: 3, minor: 5),
+            level: 6,
+            gold: 20,
+            playstyle: .fast8
+        )
+        #expect(broke?.isBrokeWarning == true)
+    }
+
+    @Test("v3 CoachEngine Key #4 flags late/low-HP pure Econ augments as Lethal Traps")
+    func testContextualAugmentTrapDetector() throws {
+        let db = try MetaDatabase.loadBestAvailable()
+        let engine = CoachEngine(db: db)
+        let pureEcon = db.snapshot.augments.first(where: {
+            $0.tags.contains("econ") && !$0.tags.contains("combat") && !$0.tags.contains("items") && $0.nameVI.count >= 6
+        })!
+        let combatAug = db.snapshot.augments.first(where: {
+            !$0.tags.contains("econ") && ($0.tier == "S" || $0.tier == "A") && $0.nameVI.count >= 6
+        })!
+
+        let obs: [TFTDomain.RecognizedTextObservation] = [
+            .init(text: "4-2", normX: 0.50, normYTop: 0.04),
+            .init(text: "28", normX: 0.92, normYTop: 0.30),
+            .init(text: "Lv. 8", normX: 0.16, normYTop: 0.80),
+            .init(text: pureEcon.nameVI, normX: 0.30, normYTop: 0.45),
+            .init(text: combatAug.nameVI, normX: 0.70, normYTop: 0.45)
+        ]
+        let tel = engine.parseObservations(obs, sourceName: "TrapTest")
+        let fast8PB = PlaybookStore.defaultSeedPlaybooks(snapshot: db.snapshot)[0]
+        let rec = engine.evaluate(telemetry: tel, playbook: fast8PB)
+
+        let trapAdvice = rec.augmentAdvices.first { $0.record.apiName == pureEcon.apiName }
+        let combatAdvice = rec.augmentAdvices.first { $0.record.apiName == combatAug.apiName }
+        #expect(trapAdvice?.isTrap == true)
+        #expect(combatAdvice?.isTrap == false)
+        #expect((trapAdvice?.estimatedDelta ?? 0) > (combatAdvice?.estimatedDelta ?? 0))
+    }
+
+    @Test("v3 PostGameAnalyzer Key #5 preserves itemsVI, computes 5-axis GPI, and enforces 3/day Pro trial quota")
+    func testPostGameGPIAndDailyProTrialQuota() throws {
+        let db = try MetaDatabase.loadBestAvailable()
+        let pb = PlaybookStore.defaultSeedPlaybooks(snapshot: db.snapshot)[0]
+        let itemApi = db.snapshot.items.first(where: { !$0.apiName.lowercased().contains("radiant") })?.apiName ?? "DA_JeweledGauntlet"
+
+        let json = """
+        {
+          "gameId": 77112233,
+          "isRanked": true,
+          "statsBlock": {
+            "gameLengthSeconds": 1860.0,
+            "players": [
+              {
+                "ffaStanding": 5,
+                "riotIdGameName": "GPITester",
+                "riotIdTagLine": "VN2",
+                "boardPieces": [
+                  { "championName": "DA_Ahri19", "itemNames": ["\(itemApi)", "\(itemApi)"], "price": 4, "starLevel": 1 }
+                ]
+              }
+            ]
+          }
+        }
+        """.data(using: .utf8)!
+
+        let timeline = [
+            MatchRoundSample(stageLabel: "3-2", hp: 50, level: 6, gold: 29),
+            MatchRoundSample(stageLabel: "4-2", hp: 40, level: 8, gold: 18)
+        ]
+        let report = PostGameAnalyzer.parseEoGFile(data: json, preferredRiotName: "GPITester", activePlaybook: pb, timeline: timeline, db: db)!
+        #expect(report.boardUnits[0].itemsVI.count == 2)
+        #expect(report.gpi != nil)
+        #expect((report.gpi?.overall ?? 0) > 0 && (report.gpi?.overall ?? 0) <= 100)
+        #expect(report.coachInsightsVI.contains(where: { $0.contains("Rò rỉ lãi kép") }))
+
+        // Daily Free Pro Trial Quota (3 sessions/day)
+        let quotaURL = FileManager.default.temporaryDirectory.appendingPathComponent("test_quota_\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: quotaURL) }
+
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let s1 = ProTrialQuotaStore.startFreeMatchSession(at: quotaURL, now: t0)
+        #expect(s1?.sessionsUsed == 1)
+        // Within 40-min window does not burn extra session
+        let s1Again = ProTrialQuotaStore.startFreeMatchSession(at: quotaURL, now: t0.addingTimeInterval(600))
+        #expect(s1Again?.sessionsUsed == 1)
+
+        let s2 = ProTrialQuotaStore.startFreeMatchSession(at: quotaURL, now: t0.addingTimeInterval(3000))
+        #expect(s2?.sessionsUsed == 2)
+        let s3 = ProTrialQuotaStore.startFreeMatchSession(at: quotaURL, now: t0.addingTimeInterval(6000))
+        #expect(s3?.sessionsUsed == 3)
+        let s4Blocked = ProTrialQuotaStore.startFreeMatchSession(at: quotaURL, now: t0.addingTimeInterval(9000))
+        #expect(s4Blocked == nil)
     }
 }

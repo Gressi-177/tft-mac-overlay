@@ -41,6 +41,26 @@ test('TFTOverlay Web Portal API: auth, VietQR checkout, signed webhook, device l
   const meta = await metaRes.json();
   assert.ok(meta.comps.length >= 5, 'Should return real Set 19 meta comps');
 
+  const fullDbRes = await fetch(`${baseUrl}/api/meta/database`);
+  assert.equal(fullDbRes.status, 200);
+  const fullDb = await fullDbRes.json();
+  assert.ok(fullDb.comps.length >= 40, 'Should return full 63 Set 19 comps');
+  assert.ok(fullDb.comps[0].steps.length >= 4, 'Comps should include level steps');
+  assert.ok(fullDb.units.length >= 80, 'Should return full Set 19 units');
+  assert.ok(fullDb.items.length >= 100, 'Should return full Set 19 items');
+  assert.ok(fullDb.augments.length >= 300, 'Should return full Set 19 augments');
+  assert.equal(fullDb.components.length, 10, 'Should return 10 base components');
+  assert.ok(fullDb.artifacts.length >= 20, 'Should return Set 19 Ornn artifacts');
+  assert.ok(fullDb.encounters.length >= 15, 'Should return Set 19 encounters');
+  assert.ok(fullDb.cashoutTables.length >= 5, 'Should return Set 19 mechanic cashout tables');
+  assert.ok(fullDb.earlyOpeners.length >= 5, 'Should return Set 19 Stage 2 early openers');
+  assert.ok(Array.isArray(fullDb.comps[0].componentCounts) && fullDb.comps[0].componentCounts.length >= 1, 'Comps should include componentCounts');
+  assert.ok(typeof fullDb.units[0].code === 'string' && fullDb.units[0].code.length >= 1, 'Units should include team builder code');
+  assert.ok(typeof fullDb.comps[0].splashUrl === 'string' && fullDb.comps[0].splashUrl.includes('championsplashes'), 'Comps should include hero splash art URL');
+  assert.ok(Array.isArray(fullDb.comps[0].activeTraits) && fullDb.comps[0].activeTraits.length >= 1, 'Comps should include structured activeTraits with tierStyle');
+  assert.ok(typeof fullDb.traits[0].iconUrl === 'string' && fullDb.traits[0].iconUrl.includes('/traits/'), 'Traits should include official trait icon URL');
+  assert.ok(typeof fullDb.units[0].splashUrl === 'string' && fullDb.units[0].splashUrl.includes('championsplashes'), 'Units should include splashUrl');
+
   // 2. Register user & create VietQR Checkout Order
   const regRes = await fetch(`${baseUrl}/api/auth/register`, {
     method: 'POST',
@@ -112,11 +132,31 @@ test('TFTOverlay Web Portal API: auth, VietQR checkout, signed webhook, device l
   const dashData = await dashRes.json();
   assert.equal(dashData.devices.length, 2);
 
+  const removedHw = dashData.devices[0].hardwareId;
+  const keptHw = dashData.devices[1].hardwareId;
+
   const delRes = await fetch(`${baseUrl}/api/licenses/devices/${dashData.devices[0].id}`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${token}` }
   });
   assert.equal(delRes.status, 200);
+
+  // Verify endpoint rejects unbound device with 403 and accepts active device
+  const verifyUnbound = await fetch(`${baseUrl}/api/v1/client/verify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ licenseKey: hookJson.licenseKey, hardwareId: removedHw })
+  });
+  assert.equal(verifyUnbound.status, 403);
+
+  const verifyBound = await fetch(`${baseUrl}/api/v1/client/verify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ licenseKey: hookJson.licenseKey, hardwareId: keptHw })
+  });
+  assert.equal(verifyBound.status, 200);
+  const verifyData = await verifyBound.json();
+  assert.equal(verifyData.valid, true);
 
   const retryThird = await fetch(`${baseUrl}/api/v1/client/activate`, {
     method: 'POST',

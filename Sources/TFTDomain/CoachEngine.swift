@@ -11,8 +11,6 @@ public struct CoachEngine: Sendable {
         var stage: StageCode?
         var level: Int?
         var levelAnchor: NormalizedPoint?
-        var xpButtonAnchor: NormalizedRect?
-        var rerollButtonAnchor: NormalizedRect?
         var gold: Int?
         var hpCandidates: [(y: Double, val: Int)] = []
         var augments: [AugmentRecord] = []
@@ -25,7 +23,6 @@ public struct CoachEngine: Sendable {
             let clean = obs.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !clean.isEmpty else { continue }
             rawLines.append(clean)
-            let normClean = MetaDatabase.normalize(clean)
 
             if stage == nil && obs.normYTop <= 0.15 && obs.normX >= 0.18 && obs.normX <= 0.82 {
                 if let parsedStage = StageCode(parsing: clean) {
@@ -37,34 +34,6 @@ public struct CoachEngine: Sendable {
                 if let lv = Self.extractLevel(from: clean) {
                     level = lv
                     levelAnchor = NormalizedPoint(x: obs.normX, yTop: obs.normYTop)
-                }
-            }
-
-            if xpButtonAnchor == nil && obs.normYTop >= 0.72 && obs.normX <= 0.42 {
-                if normClean.contains("mua dkn") || normClean.contains("mua kn") || normClean.contains("mua exp") || normClean.contains("buy xp") {
-                    let textLeft = obs.normX - obs.width * 0.5
-                    let estBtnW = max(0.088, obs.width * 1.48)
-                    let centerX = (obs.width >= 0.030) ? (textLeft - 0.006 + estBtnW * 0.5) : obs.normX
-                    xpButtonAnchor = NormalizedRect(
-                        x: centerX,
-                        yTop: obs.normYTop + obs.height * 0.5,
-                        width: estBtnW,
-                        height: max(0.054, obs.height * 2.6)
-                    )
-                }
-            }
-
-            if rerollButtonAnchor == nil && obs.normYTop >= 0.78 && obs.normX <= 0.42 {
-                if normClean.contains("doi lai") || normClean.contains("lam moi") || normClean.contains("reroll") || normClean.contains("refresh") {
-                    let textLeft = obs.normX - obs.width * 0.5
-                    let estBtnW = max(0.088, obs.width * 1.48)
-                    let centerX = (obs.width >= 0.030) ? (textLeft - 0.006 + estBtnW * 0.5) : obs.normX
-                    rerollButtonAnchor = NormalizedRect(
-                        x: centerX,
-                        yTop: obs.normYTop + obs.height * 0.5,
-                        width: estBtnW,
-                        height: max(0.056, obs.height * 2.6)
-                    )
                 }
             }
 
@@ -166,14 +135,17 @@ public struct CoachEngine: Sendable {
             locatedShopSlots: locatedShopSlots,
             locatedAugments: Array(locatedAugments.prefix(4)),
             levelAnchor: levelAnchor,
-            xpButtonAnchor: xpButtonAnchor,
-            rerollButtonAnchor: rerollButtonAnchor,
             rawLines: rawLines
         )
     }
 
     /// Evaluates real-time telemetry dynamically against WHATEVER `UserPlaybook` the player currently has active!
-    public func evaluate(telemetry: GameTelemetry, playbook: UserPlaybook) -> CoachRecommendation {
+    public func evaluate(
+        telemetry: GameTelemetry,
+        playbook: UserPlaybook,
+        ownedCarryCopies: Int = 0,
+        contestedCarryCopies: Int = 0
+    ) -> CoachRecommendation {
         let stageMajor = telemetry.stage?.major ?? 2
         let stageMinor = telemetry.stage?.minor ?? 1
         let hp = telemetry.playerHP
@@ -222,33 +194,49 @@ public struct CoachEngine: Sendable {
             }
         }
 
-        let makeAugmentNote: (AugmentRecord) -> String? = { aug in
-            let normDesc = MetaDatabase.normalize(aug.nameVI + " " + aug.descVI)
-            if playbookTraits.contains(where: { $0.count >= 3 && normDesc.contains($0) }) {
-                return "Khớp trực tiếp Tộc/Hệ của bài!"
-            } else if playbook.playstyle == .fast9 && aug.tags.contains("econ") {
-                return "Lõi Kinh Tế — Chuẩn bài Fast 9!"
-            } else if (playbook.playstyle == .reroll6 || playbook.playstyle == .reroll7) &&
-                      (normDesc.contains("doi lai") || normDesc.contains("cua hang") || normDesc.contains("3 sao")) {
-                return "Lõi hỗ trợ Reroll 3★!"
-            }
-            return nil
+        let evalAugment: (AugmentRecord) -> (expectedDelta: Double, note: String?, statLine: String, isTrap: Bool) = { aug in
+            Self.scoreAugmentContextual(
+                aug: aug,
+                playbook: playbook,
+                playbookTraits: playbookTraits,
+                stageMajor: stageMajor,
+                hp: hp
+            )
         }
 
         let augAdvices: [MatchedAugmentAdvice] = telemetry.matchedAugments.map { aug in
-            MatchedAugmentAdvice(record: aug, synergyNote: makeAugmentNote(aug))
+            let ev = evalAugment(aug)
+            return MatchedAugmentAdvice(
+                record: aug,
+                synergyNote: ev.note,
+                estimatedDelta: ev.expectedDelta,
+                statLineVI: ev.statLine,
+                isTrap: ev.isTrap
+            )
         }
+        .sorted { $0.estimatedDelta < $1.estimatedDelta }
 
         let unlockTasks = TeamCodeCodec.extractUnlockTasks(for: playbook, snapshot: db.snapshot)
 
         // Adaptive Playstyle Tempo Coaching (Fast 9 vs Fast 8 vs Reroll Lv6 vs Reroll Lv7 vs Flex)
-        let (phaseTitle, signal, headline, bullets) = buildPlaystyleGuidance(
+        var (phaseTitle, signal, headline, bullets) = buildPlaystyleGuidance(
             playbook: playbook,
             stageLabel: telemetry.stage?.label,
             stageMajor: stageMajor,
             hp: hp,
             lv: lv
         )
+
+        // Compound Economy Trajectory Projection
+        let economyProjection = EconomyProjector.projectToNextSpike(
+            stage: telemetry.stage,
+            level: lv,
+            gold: telemetry.gold,
+            playstyle: playbook.playstyle
+        )
+        if let econ = economyProjection, econ.isBrokeWarning || econ.interestLostIfPressFNow >= 1 {
+            bullets.append(econ.detailVI)
+        }
 
         // Build exact normalized Spatial HUD Markers for In-Place Click-Through Overlay!
         var markers: [SpatialHUDMarker] = []
@@ -298,56 +286,38 @@ public struct CoachEngine: Sendable {
             )
         }
 
-        // 2) In-Place Augment Card Rank & Tier Markers (guard against single stray OCR match during combat rounds)
+        // 2) Contextual In-Place Augment EV Rank & Trap Alert Markers
         let isAugmentStage = ["2-1", "3-2", "4-2"].contains(telemetry.stage?.label ?? "")
         let hasAugmentHeader = telemetry.rawLines.contains { line in
             let n = MetaDatabase.normalize(line)
             return n.contains("nang cap") || n.contains("augment")
         }
         if telemetry.locatedAugments.count >= 2 || (telemetry.locatedAugments.count == 1 && (isAugmentStage || hasAugmentHeader)) {
-            let tierScore: (String) -> Double = { t in
-                switch t {
-                case "S": return 5.0
-                case "A": return 4.0
-                case "B": return 3.0
-                case "C": return 2.0
-                default: return 1.0
-                }
+            let scored = telemetry.locatedAugments.map { loc in
+                (loc: loc, eval: evalAugment(loc.augment))
             }
-            let scored = telemetry.locatedAugments.map { loc -> (LocatedAugmentCard, String?, Double) in
-                let syn = makeAugmentNote(loc.augment)
-                let bonus = syn != nil ? 0.85 : 0.0
-                return (loc, syn, tierScore(loc.augment.tier) + bonus)
-            }
-            let sortedByScore = scored.sorted { $0.2 > $1.2 }
-            for (loc, syn, _) in scored {
-                let rank = (sortedByScore.firstIndex(where: { $0.0.augment.apiName == loc.augment.apiName }) ?? 0) + 1
-                let statLine: String = {
-                    switch loc.augment.tier {
-                    case "S": return syn != nil ? "TB ~3.78 • Delta -0.52" : "TB ~3.92 • Delta -0.38"
-                    case "A": return syn != nil ? "TB ~4.05 • Delta -0.25" : "TB ~4.18 • Top4 58%"
-                    case "B": return "TB ~4.42 • Cân bằng"
-                    default: return "TB ~4.88 • Delta +0.38"
-                    }
-                }()
+            let sortedByBest = scored.sorted { $0.eval.expectedDelta < $1.eval.expectedDelta }
+            for item in scored {
+                let rank = (sortedByBest.firstIndex(where: { $0.loc.augment.apiName == item.loc.augment.apiName }) ?? 0) + 1
                 markers.append(
                     SpatialHUDMarker(
-                        id: "aug_\(loc.augment.apiName)",
-                        normX: loc.normX,
-                        normYTop: loc.normYTop,
+                        id: "aug_\(item.loc.augment.apiName)",
+                        normX: item.loc.normX,
+                        normYTop: item.loc.normYTop,
                         payload: .augmentCard(
-                            augment: loc.augment,
+                            augment: item.loc.augment,
                             rank: rank,
                             totalCount: scored.count,
-                            synergyNote: syn,
-                            statLine: statLine
+                            synergyNote: item.eval.note,
+                            statLine: item.eval.statLine,
+                            isTrap: item.eval.isTrap
                         )
                     )
                 )
             }
         }
 
-        // 3) Live Rolldown Math Estimate for Current Level & Gold
+        // 3) Live Hypergeometric Bag-Depletion Rolldown EV & [F] vs [D] Solver
         let effectiveLv = lv ?? currentStep?.targetLevel ?? desiredLevel
         let effectiveGold = telemetry.gold ?? 50
         let reserveFloor: Int = {
@@ -368,39 +338,14 @@ public struct CoachEngine: Sendable {
                 gold: effectiveGold,
                 reserveFloor: reserveFloor,
                 targetUnit: unit,
-                db: db
+                db: db,
+                ownedCopies: ownedCarryCopies,
+                contestedCopiesOut: contestedCarryCopies,
+                wantThreeStar: playbook.playstyle == .reroll6 || playbook.playstyle == .reroll7
             )
         }
 
-        // 4) Separate In-Place [F] Mua ĐKN & [D] Đổi lại Callouts anchored directly onto the game's buttons
-        if let step = currentStep, telemetry.stage != nil || telemetry.level != nil {
-            let xpHighlight = step.targetLevel > (lv ?? 0) || step.levelAction.lowercased().contains("bấm f") || step.levelAction.lowercased().contains("lên")
-            let xpPos = telemetry.xpButtonAnchor
-            markers.append(
-                SpatialHUDMarker(
-                    id: "hud_xp_f",
-                    normX: xpPos?.x ?? 0.19,
-                    normYTop: xpPos?.yTop ?? 0.89,
-                    payload: .xpButtonCallout(fLabel: step.levelAction, highlight: xpHighlight)
-                )
-            )
-
-            let rollPos = telemetry.rerollButtonAnchor
-            markers.append(
-                SpatialHUDMarker(
-                    id: "hud_reroll_d",
-                    normX: rollPos?.x ?? 0.19,
-                    normYTop: rollPos?.yTop ?? 0.96,
-                    payload: .rerollButtonCallout(
-                        dLabel: step.rollAction,
-                        rollTone: step.rollTone,
-                        mathHint: step.rollTone == "hold" ? nil : rolldownEstimate?.compactBadgeVI
-                    )
-                )
-            )
-        }
-
-        // 5) Bailout Warning for Hard Fast 9/10 Comps without Econ Augment or with low HP
+        // 4) Bailout Warning for Hard Fast 9/10 Comps without Econ Augment or with low HP
         var bailoutWarning: String? = nil
         if playbook.difficulty(db: db) == .hard {
             let hasEconAug = telemetry.matchedAugments.contains(where: { $0.tags.contains("econ") })
@@ -422,7 +367,9 @@ public struct CoachEngine: Sendable {
             unlockTasks: unlockTasks,
             spatialMarkers: markers,
             bailoutWarning: bailoutWarning,
-            rolldownMathSummary: rolldownEstimate?.summaryVI
+            rolldownMathSummary: rolldownEstimate?.summaryVI,
+            rolldownEstimate: rolldownEstimate,
+            economyProjection: economyProjection
         )
     }
 
@@ -613,10 +560,81 @@ public struct CoachEngine: Sendable {
         }
     }
 
+    private static let levelRegex = try! NSRegularExpression(pattern: #"(?i)(?:lv\.?|lvl\.?|cấp|cap|level)\s*([1-9]|1[0-1])\b"#)
+    private static let goldRegex = try! NSRegularExpression(pattern: #"(?i)^(\d{1,3})\s*(?:vàng|vang|gold|g)?$"#)
+    private static let explicitHPRegex = try! NSRegularExpression(pattern: #"(?i)(?:hp|máu|mau)\s*[:\-]?\s*(\d{1,3})\b|^(\d{1,3})\s*(?:hp|máu|mau)$"#)
+    private static let trailingSidebarHPRegex = try! NSRegularExpression(pattern: #"(?:^|\s)(\d{1,3})$"#)
+
+    private static func scoreAugmentContextual(
+        aug: AugmentRecord,
+        playbook: UserPlaybook,
+        playbookTraits: Set<String>,
+        stageMajor: Int,
+        hp: Int?
+    ) -> (expectedDelta: Double, note: String?, statLine: String, isTrap: Bool) {
+        var delta: Double
+        switch aug.tier {
+        case "S": delta = -0.36
+        case "A": delta = -0.18
+        case "B": delta = 0.02
+        case "C": delta = 0.26
+        default: delta = 0.46
+        }
+        if aug.rarity.lowercased() == "prismatic" && (aug.tier == "S" || aug.tier == "A") {
+            delta -= 0.04
+        }
+
+        let normDesc = MetaDatabase.normalize(aug.nameVI + " " + aug.descVI)
+        let isTraitMatch = playbookTraits.contains(where: { $0.count >= 3 && normDesc.contains($0) })
+        let isEcon = aug.tags.contains("econ")
+        let isCombatOrItem = aug.tags.contains("combat") || aug.tags.contains("items") || aug.tags.contains("trait")
+        let isPureEcon = isEcon && !aug.tags.contains("combat") && !aug.tags.contains("items")
+        let isRerollMatch = (playbook.playstyle == .reroll6 || playbook.playstyle == .reroll7) &&
+            (normDesc.contains("doi lai") || normDesc.contains("cua hang") || normDesc.contains("3 sao"))
+
+        var note: String? = nil
+        var isTrap = false
+
+        if isPureEcon && (stageMajor >= 4 || (stageMajor >= 3 && (hp ?? 80) < 52)) {
+            isTrap = true
+            delta += 0.85
+            note = "🪤 BẪY LÕI TIỀN Ở \(hp ?? 42) MÁU — Dễ Top 8, chọn Lõi Đánh Nhau!"
+        } else if (hp ?? 80) <= 38 && (isEcon || normDesc.contains("kinh nghiem") || normDesc.contains("len cap")) {
+            isTrap = true
+            delta += 0.72
+            note = "🪤 BẪY MÁU THẤP (\(hp ?? 38) HP) — Cần Lõi Giao Tranh cứu mạng!"
+        } else {
+            if isTraitMatch {
+                delta -= 0.24
+                note = "Khớp trực tiếp Tộc/Hệ của bài!"
+            } else if playbook.playstyle == .fast9 && isEcon && stageMajor <= 2 {
+                delta -= 0.26
+                note = "Lõi Kinh Tế — Chuẩn bài Fast 9!"
+            } else if isRerollMatch {
+                delta -= 0.22
+                note = "Lõi hỗ trợ Reroll 3★!"
+            }
+
+            if (hp ?? 80) <= 48 && stageMajor >= 3 && isCombatOrItem && !isPureEcon {
+                delta -= 0.16
+                if note == nil {
+                    note = "⚔️ Ưu tiên Lõi Giao Tranh giữ máu"
+                }
+            }
+        }
+
+        let roundedDelta = (delta * 100.0).rounded() / 100.0
+        let estAvg = min(6.2, max(2.8, 4.30 + roundedDelta))
+        let deltaStr = String(format: "%+.2f", roundedDelta)
+        let statLine = isTrap
+            ? String(format: "⚠️ BẪY • TB ~%.2f • Δ %@", estAvg, deltaStr)
+            : String(format: "TB ~%.2f • Δ %@", estAvg, deltaStr)
+
+        return (roundedDelta, note, statLine, isTrap)
+    }
+
     private static func extractLevel(from text: String) -> Int? {
-        let pattern = #"(?i)(?:lv\.?|lvl\.?|cấp|cap|level)\s*([1-9]|1[0-1])\b"#
-        guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+        guard let match = levelRegex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               let r = Range(match.range(at: 1), in: text) else {
             return nil
         }
@@ -624,9 +642,7 @@ public struct CoachEngine: Sendable {
     }
 
     private static func extractGold(from text: String) -> Int? {
-        let pattern = #"(?i)^(\d{1,3})\s*(?:vàng|vang|gold|g)?$"#
-        guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+        guard let match = goldRegex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               let r = Range(match.range(at: 1), in: text),
               let val = Int(text[r]),
               (0...200).contains(val) else {
@@ -636,9 +652,7 @@ public struct CoachEngine: Sendable {
     }
 
     private static func extractExplicitHP(from text: String) -> Int? {
-        let pattern = #"(?i)(?:hp|máu|mau)\s*[:\-]?\s*(\d{1,3})\b|^(\d{1,3})\s*(?:hp|máu|mau)$"#
-        guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else {
+        guard let match = explicitHPRegex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else {
             return nil
         }
         for idx in [1, 2] {
@@ -653,9 +667,7 @@ public struct CoachEngine: Sendable {
         if let v = Int(text), (1...115).contains(v) {
             return v
         }
-        let pattern = #"(?:^|\s)(\d{1,3})$"#
-        guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+        guard let match = trailingSidebarHPRegex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               let r = Range(match.range(at: 1), in: text),
               let val = Int(text[r]),
               (1...115).contains(val) else {

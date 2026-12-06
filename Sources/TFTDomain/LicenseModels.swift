@@ -124,6 +124,67 @@ public actor CloudLicenseClient {
         return digest.map { String(format: "%02x", $0) }.joined().prefix(32).lowercased()
     }
 
+    /// Refreshes local Pro license against Web Server while honoring a 7-day offline grace period.
+    public func verifySavedLicense(from url: URL = licenseFileURL) async -> LicenseStatus? {
+        guard let saved = Self.loadSaved(from: url) else { return nil }
+        let cleanBase = saved.serverURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let endpoint = URL(string: "\(cleanBase)/api/v1/client/verify") else {
+            return Date().timeIntervalSince(saved.activatedAt) <= 7 * 86_400 ? saved : nil
+        }
+
+        let osVer = ProcessInfo.processInfo.operatingSystemVersion
+        let osStr = "\(osVer.majorVersion).\(osVer.minorVersion).\(osVer.patchVersion)"
+        let devName = Host.current().localizedName ?? ProcessInfo.processInfo.hostName
+
+        var req = URLRequest(url: endpoint)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 8
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONEncoder().encode(
+            ActivateClientRequest(
+                licenseKey: saved.licenseKey,
+                hardwareId: Self.anonymizedHardwareId(),
+                deviceName: devName,
+                macosVersion: osStr,
+                appVersion: "3.0.0"
+            )
+        )
+
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            if let http = resp as? HTTPURLResponse {
+                if http.statusCode == 403 || http.statusCode == 404 {
+                    Self.clearSaved(at: url)
+                    return nil
+                }
+                if (200...299).contains(http.statusCode),
+                   let decoded = try? JSONDecoder().decode(ActivateClientResponse.self, from: data) {
+                    if decoded.valid != true {
+                        Self.clearSaved(at: url)
+                        return nil
+                    }
+                    let refreshed = LicenseStatus(
+                        licenseKey: decoded.licenseKey ?? saved.licenseKey,
+                        planId: decoded.planId ?? saved.planId,
+                        planName: decoded.planName ?? saved.planName,
+                        isValid: true,
+                        expiresAt: decoded.expiresAt ?? saved.expiresAt,
+                        maxDevices: decoded.maxDevices ?? saved.maxDevices,
+                        activeDevices: decoded.activeDevices ?? saved.activeDevices,
+                        serverURL: cleanBase,
+                        activatedAt: Date()
+                    )
+                    try? Self.save(refreshed, to: url)
+                    return refreshed
+                }
+            }
+        } catch {
+            // Network unavailable: honor 7-day offline grace period
+        }
+
+        return Date().timeIntervalSince(saved.activatedAt) <= 7 * 86_400 ? saved : nil
+    }
+
     public func activate(licenseKey: String, serverBaseURL: String) async throws -> LicenseStatus {
         let cleanKey = licenseKey.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard Self.isValidKeyFormat(cleanKey) else {
@@ -148,7 +209,7 @@ public actor CloudLicenseClient {
                 hardwareId: Self.anonymizedHardwareId(),
                 deviceName: devName,
                 macosVersion: osStr,
-                appVersion: "2.0.0"
+                appVersion: "3.0.0"
             )
         )
 
@@ -189,5 +250,85 @@ public actor CloudLicenseClient {
         )
         try Self.save(status)
         return status
+    }
+}
+
+// MARK: - Daily Free Pro Taste-Test Quota (3 Match Sessions / Day)
+
+public struct DailyProTrialState: Codable, Equatable, Sendable {
+    public static let dailyFreeSessionsLimit = 3
+    public static let sessionDurationSeconds: TimeInterval = 40 * 60 // 40 minutes = 1 TFT match
+
+    public var dayKey: String
+    public var sessionsUsed: Int
+    public var unlockedUntil: Date?
+
+    public init(dayKey: String, sessionsUsed: Int = 0, unlockedUntil: Date? = nil) {
+        self.dayKey = dayKey
+        self.sessionsUsed = sessionsUsed
+        self.unlockedUntil = unlockedUntil
+    }
+}
+
+public enum ProTrialQuotaStore {
+    public static var defaultFileURL: URL {
+        MetaDatabase.appSupportDirectory.appendingPathComponent("pro_trial_quota_v3.json")
+    }
+
+    public static func dayKey(for date: Date = Date()) -> String {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: date)
+    }
+
+    public static func load(from url: URL = defaultFileURL, now: Date = Date()) -> DailyProTrialState {
+        let today = dayKey(for: now)
+        if let data = try? Data(contentsOf: url),
+           let decoded = try? JSONDecoder().decode(DailyProTrialState.self, from: data) {
+            if decoded.dayKey == today {
+                return decoded
+            }
+            // Midnight passed: reset daily counter, preserve active match window if still running
+            let carriedUnlock = (decoded.unlockedUntil ?? .distantPast) > now ? decoded.unlockedUntil : nil
+            let fresh = DailyProTrialState(dayKey: today, sessionsUsed: 0, unlockedUntil: carriedUnlock)
+            try? save(fresh, to: url)
+            return fresh
+        }
+        return DailyProTrialState(dayKey: today, sessionsUsed: 0, unlockedUntil: nil)
+    }
+
+    public static func save(_ state: DailyProTrialState, to url: URL = defaultFileURL) throws {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try enc.encode(state)
+        try data.write(to: url, options: .atomic)
+    }
+
+    public static func remainingSessions(state: DailyProTrialState, now: Date = Date()) -> Int {
+        guard state.dayKey == dayKey(for: now) else {
+            return DailyProTrialState.dailyFreeSessionsLimit
+        }
+        return max(0, DailyProTrialState.dailyFreeSessionsLimit - state.sessionsUsed)
+    }
+
+    public static func isSessionActive(_ state: DailyProTrialState, now: Date = Date()) -> Bool {
+        (state.unlockedUntil ?? .distantPast) > now
+    }
+
+    @discardableResult
+    public static func startFreeMatchSession(at url: URL = defaultFileURL, now: Date = Date()) -> DailyProTrialState? {
+        var cur = load(from: url, now: now)
+        if isSessionActive(cur, now: now) {
+            return cur
+        }
+        guard cur.sessionsUsed < DailyProTrialState.dailyFreeSessionsLimit else {
+            return nil
+        }
+        cur.sessionsUsed += 1
+        cur.unlockedUntil = now.addingTimeInterval(DailyProTrialState.sessionDurationSeconds)
+        try? save(cur, to: url)
+        return cur
     }
 }
