@@ -1,49 +1,66 @@
-# TFT Overlay & Meta Hub v2 cho macOS (Spatial AR Tự Bắt Khung + Top-Dock Thương Mại)
+# TFTOverlay & Meta Portal v4.0 cho macOS (Spatial AR + Giáo Án Cao Thủ + Đồng Bộ Web 1 Chạm)
 
-Ứng dụng Overlay gốc cho macOS (**Apple Silicon / Swift 6 + AppKit `NSPanel` + `ScreenCaptureKit` + Apple `Vision` OCR**) hỗ trợ Đấu Trường Chân Lý (Teamfight Tactics) theo thời gian thực — không can thiệp bộ nhớ game, xuyên chuột 100%, tự bắt khung HUD trên client Unreal Engine (`TFTClient-Mac-Shipping`), tự cập nhật dữ liệu Meta theo mùa.
+Ứng dụng Overlay gốc cho macOS (**Apple Silicon / Swift 6 + AppKit `NSPanel` + `ScreenCaptureKit` + Apple `Vision` OCR**) kết hợp **Cổng Web Tra Cứu & Đồng Bộ SQLite** hỗ trợ Đấu Trường Chân Lý (Teamfight Tactics · Mùa 19) theo thời gian thực — không can thiệp bộ nhớ game, xuyên chuột 100%, tự bắt khung HUD trên client Unreal Engine (`TFTClient-Mac-Shipping`), tự cập nhật dữ liệu Meta.
+
+> **Bắt đầu nhanh cho người chơi mới:**
+> - **Cổng Web & Tải App `.zip`:** [http://tftoverlay.189.31.41.118.sslip.io](http://tftoverlay.189.31.41.118.sslip.io)
+> - **Cẩm nang sử dụng từ A–Z (Cài 2 phút & Quy trình 5 bước):** [docs/USER_GUIDE_QUICKSTART.md](docs/USER_GUIDE_QUICKSTART.md)
+> - **Bản phát hành macOS mới nhất:** [GitHub Releases v4.0.0](https://github.com/Gressi-177/tft-mac-overlay/releases/tag/v4.0.0)
+
+---
 
 ## Giao diện thực tế
 
-### 1. Spatial AR v2 Tự Bắt Khung Shop, Nút `[F]` / `[D]` & Thẻ Lõi (`SpatialOverlayWindow`)
+### 1. Spatial AR Tự Bắt Khung Cửa Hàng, Nút Lên Cấp / Đổi Bài & Thẻ Lõi (`SpatialOverlayWindow`)
 ![Spatial AR Augments & Shop](docs/screenshots/spatial_augments.png)
 
 ![Spatial AR Late Game Shop](docs/screenshots/spatial_shop.png)
 
-### 2. Ultra-Slim Top Dock (`0%` Che Màn Hình) + Ngăn Kéo Ngữ Cảnh & Kho Đội Hình Meta
-| Top Dock + Ngăn kéo Bàn 4×7 (`⌥T`) | Kho Đội Hình Meta, Flex 2-1 & Sau Trận (`⌥M`) |
+### 2. Ultra-Slim Top Dock (`0%` Che Màn Hình) + Meta Hub SQLite & Giáo Án Cao Thủ
+| Top Dock + Ngăn kéo Bàn 4×7 (`⌥T`) | Meta Hub, Flex 2-1 & Phân tích sau trận (`⌥M`) |
 | :---: | :---: |
 | <img src="docs/screenshots/gps_panel.png" width="440" /> | <img src="docs/screenshots/meta_hub.png" width="480" /> |
 
 ---
 
-## Tính năng cốt lõi (v2)
+## Tính năng cốt lõi (v4.0.0)
 
-1. **Spatial AR v2 Tự Bắt Khung 3 Lớp (`HUDGeometryResolver` + `ShopGridPixelDetector` + `⌥C`):**
-   - **Tự động khóa biên Shop & Nút Roll:** Kết hợp OCR đa điểm (`Mua ĐKN [F]`, `Đổi lại [D]`, hồi quy tuyến tính `X₀ + i·Stride` từ tên tướng) + phân tích 4 rãnh tối ở đáy Shop (`< 1ms`), tự đọc `UIScale` trong `GameUserSettings.ini`, bù thanh tiêu đề Windowed và chụp `2x` trên màn Retina.
-   - **Tách riêng khung nút `Mua ĐKN [F]` & `Đổi lại [D]`:** Bọc viền sáng đúng vị trí 2 nút thật kèm nhãn siêu gọn bên trái (hiển thị luôn xác suất Rolldown `% 1★ / 2★`), không bao giờ trôi hay tràn sang ô Shop.
-   - **Đè thẳng lên 5 ô Shop & 3 thẻ Lõi:** Hiện vai trò mua (`⭐ CHỦ LỰC!`, `🎒 CẦM ĐỒ`, `🛒 VÀO SÂN`, `🪑 CẤT GHẾ`), 3 icon đồ BiS, số bản sao cần tìm, và bảng điểm Lõi (`HẠNG S/A/B/C` + `TB / Delta`).
-   - **Chế độ Căn Khung Trực Quan (`⌥ + C`):** Hiện lưới nét đứt cho 5 ô Shop + `[F]` + `[D]` để tự bắt khung hoặc kéo tinh chỉnh lưu vĩnh viễn theo từng độ phân giải.
+1. **Spatial AR Tự Bắt Khung 3 Lớp (`HUDGeometryResolver` + `ShopGridPixelDetector` + `⌥C`):**
+   - **Tự động khóa biên Cửa hàng & 2 nút Mua ĐKN / Đổi lại:** Kết hợp OCR đa điểm, hồi quy tuyến tính từ tên tướng và phân tích rãnh tối đáy Cửa hàng (`< 1ms`), tự đọc `UIScale` trong `GameUserSettings.ini`, bù thanh tiêu đề Windowed và chụp `2x` trên màn Retina.
+   - **Tách riêng khung nút Mua ĐKN & Đổi lại:** Hiển thị gọn xác suất Rolldown (`% 1★ / 2★`) ngay cạnh nút mà không tràn sang ô Cửa hàng.
+   - **Đè thẳng lên 5 ô Cửa hàng & 3 thẻ Lõi:** Gắn nhãn vai trò (`Chủ lực`, `Cầm hộ`, `Vào sân`, `Hàng chờ`), 3 icon trang bị chuẩn, số bản sao còn cần và đánh giá Lõi (`Khuyên chọn · Hạng S/A` / `Bẫy lõi · Né ngay`).
+   - **Chế độ Căn Khung Trực Quan (`⌥ + C`):** Kéo tinh chỉnh 5 ô Cửa hàng, 3 thẻ Lõi và lưu vĩnh viễn theo từng độ phân giải màn hình.
 
-2. **Ultra-Slim Top Dock (`0%` che HUD) + Ghost Mode (`⌥ + G`):**
-   - Thu gọn thành thanh ngang mảnh neo phía trên sàn đấu (không che cột máu 8 người chơi hay cột Tộc/Hệ; có tùy chọn quay lại Cột Phải trong `⚙️`).
-   - Luôn hiển thị dải tướng mục tiêu (tự sáng viền xanh khi xuất hiện trong Shop), **Thanh Tỷ Lệ Roll Shop theo Cấp hiện tại (`1v..5v %`)** và **Live Rolldown Math** (tính xác suất chạm chủ lực theo vàng dư & bể tướng).
-   - **3 Ngăn kéo mở theo nhu cầu:** `♟ Bàn 4×7 & Xoay Bài` (kèm 3 Khung giữ máu), `⚔️ Đồ & AI Flex 2-1`, và `🔍 Soi Lobby` (dự đoán 3 nhà sắp gặp + danh sách Mở khóa Set 19).
-   - **Ghost Mode (`⌥ + G`)** biến toàn bộ Panel thành xuyên chuột 100%, kèm chế độ tự làm mờ khi vào pha Giao tranh (Combat).
+2. **Thanh Tra Nhanh Trong Trận (`⌥ + K`) & Đồng Bộ Web 1 Chạm (`tftoverlay://`):**
+   - **Thanh tìm kiếm nổi `QuickCommandPaletteWindow`:** Hỗ trợ gõ tiếng Việt không dấu để tra bảng **Nổ Hũ** (*Heartsteel, True Damage Bling, 8-Bit, Hyperpop, Twisted Fate, Tiệc Cua*), **Đồ Tạo Tác Ornn**, **Mở khóa tướng ẩn**, **25 Kỳ ngộ**, **Soi Δ trang bị** và **Đội hình**; nhấn `Enter` để ghim bài & tự chép mã Đội Hình Dự Kiến (`02...TFTSet19`).
+   - **Deep-link `tftoverlay://`:** Bấm **"Đẩy sang App Mac"** từ Cổng Web (ở trang Đội Hình, Giáo Án hoặc Team Builder `4×7`) để ghim bài tức thì vào Overlay trên macOS.
+   - **Mở rộng Bàn `4×7` với nút `⇄ Lật bên`:** Lật đối xứng đội hình trái ↔ phải chỉ với 1 chạm để né Sát thủ / Smeech / Phong Kiếm ngay trước giao tranh.
 
-3. **AI Gợi Bài `2-1` (Flex), Chấm Điểm Sau Trận & Tự Động Crawl Meta:**
-   - **AI Flex Line Finder (`2-1 / 3-2`):** Chấm điểm `% độ khớp` các đội hình Meta từ mảnh đồ đang cầm, Lõi & Shop hiện tại.
-   - **Post-Game Coach:** Tự động đọc `~/Library/Logs/TFT/TFTEoGStats.json` cuối mỗi ván kết hợp log HP/Vàng từng vòng để chấm hạng (`S/A/B/C`) và chỉ ra điểm rơi Top.
-   - Đồng bộ MetaTFT (Đội hình, Tướng & điều kiện Mở Khóa, Trang bị, Lõi nâng cấp) và mã Riot Team Planner (`02...`).
+3. **Ultra-Slim Top Dock (`0%` che HUD), Soi Lobby & Chấm Điểm Sau Trận GPI:**
+   - **7 Giáo Án Cao Thủ (`Curated Playbooks`) trong SQLite:** Chi tiết kịch bản Stage 2–4, bẫy cần tránh và mẹo mở khóa tướng ẩn (*Vladimir, Alune, Thresh, Seraphine Indie, Baron Nashor 2 ô...*).
+   - **Xoay Pro (`Gợi bài 2-1` · `Tỉ lệ Roll & Bể` · `Soi Lobby`):** Lọc nhánh **TFTFlow** theo mảnh trang bị & đồ ghép sớm giữ máu; trừ số bản sao đối thủ đang ôm trong **Toán Bể Tướng**; đánh dấu `"Vừa gặp"` để thu hẹp 2–3 nhà sắp đụng độ theo luật ghép cặp của Riot.
+   - **Phân tích sau trận 8 nhà & Hồ sơ GPI 5 trục:** Tự đọc `~/Library/Logs/TFT/TFTEoGStats.json`, phát hiện cả 8 người chơi trong sảnh có ai tranh trùng chủ lực, theo dõi 20 trận gần nhất và bấm **`Mở trên Web GPI`** để lưu báo cáo trực tuyến.
+
+4. **Phím tắt toàn cục & Ghost Mode (`⌥ + G`):**
+   - **`⌥ + K`**: Mở / Đóng **Thanh Tra Nhanh Trong Trận** (Nổ hũ, Đồ Ornn, Mở khóa, Soi Δ, Ghim bài)
+   - **`⌥ + T`**: Thu gọn / Mở rộng thanh **Top Dock**
+   - **`⌥ + G`**: Bật / Tắt **Ghost Mode** (Xuyên chuột 100% qua bảng Overlay)
+   - **`⌥ + C`**: Bật / Tắt **Căn Khung Trực Quan**
+   - **`⌥ + M`**: Mở cửa sổ **Meta Hub** (*Đội hình Meta, Bài tủ, Đầu trận, Sau trận, Tướng & Mở khóa, Đồ, Lõi, Bản quyền Pro*)
+   - **`⌥ + S`**: Ép quét OCR màn hình ngay lập tức
 
 ---
 
-## Biên dịch & Cài đặt
+## Biên dịch & Cài đặt từ mã nguồn
 
-Yêu cầu: **macOS 14.0+** và **Swift 6.0+** (Xcode Command Line Tools). Cài chế độ hiển thị trong game ở **Không Viền (Borderless)** hoặc **Cửa Sổ (Windowed)** và cấp quyền *Ghi màn hình (Screen Recording)* cho app ở lần chạy đầu tiên.
+Yêu cầu: **macOS 14.0+** và **Swift 6.0+** (Xcode Command Line Tools). Xem hướng dẫn cài đặt dành cho người dùng cuối tại [docs/USER_GUIDE_QUICKSTART.md](docs/USER_GUIDE_QUICKSTART.md).
 
 ```bash
-# Chạy kiểm thử đơn vị (10/10 tests)
+# Chạy bộ kiểm thử Swift (TFTDomain + TFTOverlay)
 swift test
+
+# Kiểm tra chất lượng 7 Giáo Án Cao Thủ
+node Scripts/validate_playbooks.mjs
 
 # Đóng gói ứng dụng Release ARM64 (.app)
 ./build_app.sh
@@ -54,18 +71,11 @@ codesign --force --deep --sign - /Applications/TFTOverlay.app
 open -g /Applications/TFTOverlay.app
 ```
 
-### Phím tắt toàn cục
-- **`⌥ + T`**: Thu gọn / Mở rộng bảng Top Dock
-- **`⌥ + G`**: Bật / Tắt **Ghost Mode** (Xuyên chuột Panel)
-- **`⌥ + C`**: Bật / Tắt **Căn Khung Trực Quan** cho 5 ô Shop, `[F]` & `[D]`
-- **`⌥ + M`**: Mở Kho Đội Hình Meta, AI Gợi Bài 2-1 & Chấm Điểm Sau Trận
-- **`⌥ + S`**: Quét OCR màn hình ngay lập tức
-
 ---
 
-## Cổng Web Thương Mại, Tải App & Quản Lý Bản Quyền (`web/`)
+## Cổng Web Thương Mại, Kho Đội Hình & Quản Lý Bản Quyền (`web/`)
 
-Thư mục `web/` cung cấp đầy đủ Landing Page, Kho Đội Hình Set 19 Live, Tải gói `.zip` Apple Silicon, Thanh toán VietQR / Webhook, Cấp mã `TFTP-...`, Quản lý máy Mac & Admin Console (chạy trên **Node 24 + `node:sqlite`**, không cần cài thư viện ngoài):
+Thư mục `web/` chạy trên **Node 24 + `node:sqlite`** (không cần cài thư viện ngoài), tích hợp đồng bộ tự động mỗi 2 giờ (`liveMetaWorker`), Team Builder `4×7` + `⇄ Lật bên`, Đầu Trận `TFTFlow`, Soi `Δ` toàn bộ tướng Mùa 19, lưu/xem báo cáo `GPI 5 Trục`, tải file `.zip` cho Apple Silicon và cấp mã bản quyền `TFTP-...` qua VietQR:
 
 ```bash
 cd web
@@ -73,5 +83,5 @@ npm test   # Chạy kiểm thử API, thanh toán & kích hoạt thiết bị
 npm start  # Khởi chạy tại http://127.0.0.1:4310
 ```
 
-- **Đóng gói Docker / Coolify:** Dùng [web/Dockerfile](file:///Users/doantran/dev/personal/tft-mac-overlay/web/Dockerfile) (gắn volume `/data` để lưu `tft_cloud.sqlite`, cấu hình biến môi trường `ADMIN_EMAIL`, `PAYMENT_WEBHOOK_SECRET`, `VIETQR_BANK_ID`, `VIETQR_ACCOUNT_NO`, `VIETQR_ACCOUNT_NAME`).
-- **Đồng bộ với app macOS:** Mở app ➔ **Kho Bài (`⌥M`)** ➔ tab **`🔑 Pro`** để dán mã `TFTP-...` kích hoạt và nhận cấu hình OTA HUD mới nhất.
+- **Đóng gói Docker / Coolify:** Dùng [web/Dockerfile](web/Dockerfile) (gắn volume `/data` để lưu `tft_cloud.sqlite`, cấu hình biến môi trường `ADMIN_EMAIL`, `PAYMENT_WEBHOOK_SECRET`, `VIETQR_BANK_ID`, `VIETQR_ACCOUNT_NO`, `VIETQR_ACCOUNT_NAME`).
+- **Đồng bộ với app macOS:** Mở app ➔ **Meta Hub (`⌥M`)** ➔ **`Bản quyền Pro`** để kích hoạt **3 lượt dùng thử Pro miễn phí mỗi ngày (40 phút/lượt)** hoặc dán mã **`TFTP-...`**.
