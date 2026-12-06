@@ -72,6 +72,7 @@ public struct MetaHubRootView: View {
                     case 5: VisualFlexFinderTab(store: store)
                     case 6: VisualPostGameCoachTab(store: store)
                     case 7: VisualProLicenseTab(store: store)
+                    case 8: VisualPlayerLookupTab(store: store)
                     default: VisualAugmentsTab(store: store)
                     }
                 }
@@ -145,6 +146,7 @@ public struct MetaHubRootView: View {
                         sidebarRow(section: 0, symbol: "bookmark", title: "Bài tủ của tôi", badge: "\(store.playbooks.count)")
                         sidebarRow(section: 5, symbol: "wand.and.stars", title: "Gợi bài đầu trận")
                         sidebarRow(section: 6, symbol: "chart.xyaxis.line", title: "Phân tích sau trận")
+                        sidebarRow(section: 8, symbol: "person.text.rectangle", title: "Tra cứu & BXH")
                     }
 
                     VStack(alignment: .leading, spacing: 2) {
@@ -302,6 +304,7 @@ public struct MetaHubRootView: View {
             case 4: return ("Bảng xếp hạng Lõi nâng cấp", "Phân bậc S/A/B/C/D theo vòng 2-1, 3-2 và 4-2")
             case 5: return ("Gợi bài đầu trận (Flex)", "Phân hoạch mảnh đồ không trùng và gợi ý Đi Chợ ưu tiên")
             case 6: return ("Phân tích sau trận (GPI)", "Chẩn đoán 5 trục phong độ và rò rỉ vàng từ TFTEoGStats.json")
+            case 8: return ("Tra cứu Người chơi & BXH Thách Đấu", "Soi Riot ID#TAG trên mọi máy chủ (VN2, KR, TW2...), lịch sử 20 trận & ghim bài")
             default: return ("Bản quyền Pro & Kích hoạt", "Quản lý giấy phép TFTP trên macOS và lượt dùng thử mỗi ngày")
             }
         }()
@@ -2258,5 +2261,339 @@ private struct LobbyStandingsCompactTable: View {
         .background(Color.black.opacity(0.22))
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
+private struct VisualPlayerLookupTab: View {
+    @ObservedObject var store: OverlayStateStore
+    @State private var searchInput: String = ""
+    @State private var subTab: Int = 0 // 0 = Player Profile, 1 = Regional Leaderboard
+
+    private let regions = ["VN2", "KR", "TW2", "SG2", "NA1", "EUW1", "JP1", "OC1"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // Search & Quick Bar
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Picker("", selection: $store.playerLookupRegion) {
+                        ForEach(regions, id: \.self) { r in
+                            Text(r).tag(r)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .frame(width: 82)
+
+                    TextField("Nhập Tên Riot#TAG (VD: SSC MeoM3o#3636, Amodess#DTV)...", text: $searchInput)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit {
+                            subTab = 0
+                            store.lookupPlayerInHub(region: store.playerLookupRegion, riotId: searchInput)
+                        }
+
+                    Button(action: {
+                        subTab = 0
+                        store.lookupPlayerInHub(region: store.playerLookupRegion, riotId: searchInput)
+                    }) {
+                        Text(store.isLoadingPlayerProfile ? "Đang tìm..." : "Tra cứu")
+                            .font(.system(size: 11.5, weight: .bold))
+                            .padding(.horizontal, 14).padding(.vertical, 6)
+                            .background(UITheme.champagne)
+                            .foregroundColor(UITheme.bgDark)
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(store.isLoadingPlayerProfile)
+                }
+
+                HStack(spacing: 6) {
+                    Picker("", selection: $subTab) {
+                        Text("Hồ sơ & Lịch sử trận").tag(0)
+                        Text("BXH Thách Đấu (\(store.playerLookupRegion))").tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 340)
+
+                    Spacer()
+
+                    if !store.preferredRiotName.isEmpty {
+                        quickChip("Hồ sơ của bạn (\(store.preferredRiotName))") {
+                            searchInput = store.preferredRiotName
+                            subTab = 0
+                            store.lookupPlayerInHub(region: store.playerLookupRegion, riotId: store.preferredRiotName)
+                        }
+                    }
+                    quickChip("SSC MeoM3o#3636") {
+                        searchInput = "SSC MeoM3o#3636"
+                        subTab = 0
+                        store.lookupPlayerInHub(region: "VN2", riotId: "SSC MeoM3o#3636")
+                    }
+                    quickChip("Bà Bướm#2008") {
+                        searchInput = "Bà Bướm#2008"
+                        subTab = 0
+                        store.lookupPlayerInHub(region: "VN2", riotId: "Bà Bướm#2008")
+                    }
+                }
+            }
+            .padding(12)
+            .background(UITheme.cardBg)
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.7))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            if subTab == 1 {
+                leaderboardBody
+            } else {
+                profileBody
+            }
+        }
+        .padding(18)
+        .onAppear {
+            if searchInput.isEmpty {
+                searchInput = store.playerLookupQuery.isEmpty ? store.preferredRiotName : store.playerLookupQuery
+            }
+            if store.playerLeaderboard == nil {
+                store.loadLeaderboardInHub(region: store.playerLookupRegion)
+            }
+        }
+        .onChange(of: subTab) { _, next in
+            if next == 1 && store.playerLeaderboard == nil {
+                store.loadLeaderboardInHub(region: store.playerLookupRegion)
+            }
+        }
+        .onChange(of: store.playerLookupRegion) { _, nextReg in
+            if subTab == 1 {
+                store.loadLeaderboardInHub(region: nextReg)
+            }
+        }
+    }
+
+    private func quickChip(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 10.5, weight: .semibold))
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(UITheme.sidebarBg)
+                .foregroundColor(UITheme.accentCyan)
+                .overlay(Capsule().strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var profileBody: some View {
+        if let err = store.playerLookupError {
+            Text(err)
+                .font(.system(size: 12))
+                .foregroundColor(UITheme.crimson)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(UITheme.crimson.opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        } else if let prof = store.playerLookupProfile {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    // Header Summary
+                    HStack(spacing: 12) {
+                        Text(prof.rankShortBadge)
+                            .font(.system(size: 14, weight: .black, design: .monospaced))
+                            .foregroundColor(UITheme.champagne)
+                            .padding(.horizontal, 12).padding(.vertical, 10)
+                            .background(UITheme.sidebarBg)
+                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(UITheme.champagne.opacity(0.6), lineWidth: 1))
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                Text(prof.riotId)
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundColor(.white)
+                                Text(prof.region)
+                                    .font(.system(size: 10, weight: .bold))
+                                    .padding(.horizontal, 6).padding(.vertical, 2)
+                                    .background(UITheme.accentCyan.opacity(0.2))
+                                    .foregroundColor(UITheme.accentCyan)
+                                    .clipShape(Capsule())
+                                if let otp = prof.otpComp {
+                                    Text("OTP: \(otp.title)")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .padding(.horizontal, 6).padding(.vertical, 2)
+                                        .background(UITheme.amber.opacity(0.2))
+                                        .foregroundColor(UITheme.amber)
+                                        .clipShape(Capsule())
+                                }
+                            }
+                            Text("\(prof.rankLabel) · \(prof.seasonStats.games) trận mùa · TB #\(String(format: "%.2f", prof.recentStats.avgPlace)) · Top 4 \(String(format: "%.1f", prof.recentStats.top4Rate))% · Thắng \(String(format: "%.1f", prof.recentStats.winRate))%")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(.white.opacity(0.75))
+                        }
+                        Spacer()
+                        Button("Mở Web") { store.openWebPlayerProfile(region: prof.region, riotId: prof.riotId) }
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(UITheme.sidebarBg)
+                            .foregroundColor(UITheme.accentCyan)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .buttonStyle(.plain)
+                    }
+                    .padding(12)
+                    .background(UITheme.cardBg)
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(UITheme.cardBorder, lineWidth: 0.7))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+
+                    if !prof.insightsVI.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(prof.insightsVI, id: \.self) { line in
+                                Text(line)
+                                    .font(.system(size: 11.5))
+                                    .foregroundColor(.white.opacity(0.86))
+                            }
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(UITheme.cardBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+
+                    // Recent Matches
+                    ForEach(prof.matches.prefix(12)) { match in
+                        matchRowView(match)
+                    }
+                }
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Tra cứu bất kỳ người chơi ĐTCL theo Riot ID (VD: SSC MeoM3o#3636) hoặc mở BXH Thách Đấu ngay trong app.")
+                    .font(.system(size: 12.5))
+                    .foregroundColor(.white.opacity(0.72))
+                Text("Mẹo: Khi đang trong game, nhấn ⌥K rồi gõ trực tiếp Tên#TAG để mở nhanh hồ sơ.")
+                    .font(.system(size: 11.5))
+                    .foregroundColor(UITheme.accentCyan)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(UITheme.cardBg)
+            .clipShape(RoundedRectangle(cornerRadius: 9))
+        }
+    }
+
+    private func matchRowView(_ match: CloudPlayerMatch) -> some View {
+        let placeColor: Color = match.placement == 1 ? UITheme.champagne : (match.placement <= 4 ? UITheme.emerald : UITheme.crimson)
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("#\(match.placement)")
+                    .font(.system(size: 16, weight: .black, design: .monospaced))
+                    .foregroundColor(placeColor)
+                Text("Lv.\(match.level)")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.6))
+            }
+            .frame(width: 44, alignment: .leading)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(match.compTitle)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.white)
+                HStack(spacing: 4) {
+                    ForEach(match.units.prefix(9)) { u in
+                        let imgURL = u.iconUrl.flatMap(URL.init(string:))
+                        let stars = String(repeating: "★", count: max(1, u.tier))
+                        CachedRemoteImage(url: imgURL, fallbackText: u.nameVI, size: 26, cornerRadius: 5)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 5)
+                                    .strokeBorder(u.tier >= 3 ? UITheme.champagne : Color.white.opacity(0.18), lineWidth: u.tier >= 3 ? 1.3 : 0.6)
+                            )
+                            .help("\(stars) \(u.nameVI)")
+                    }
+                }
+            }
+            Spacer()
+
+            if let cid = match.compId {
+                Button("Ghim bài") {
+                    store.pinCompByIdOrPlaybook(cid, alsoCopyCode: true)
+                }
+                .font(.system(size: 10.5, weight: .bold))
+                .padding(.horizontal, 9).padding(.vertical, 5)
+                .background(UITheme.champagne)
+                .foregroundColor(UITheme.bgDark)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .buttonStyle(.plain)
+            } else if let code = match.teamCode, !code.isEmpty {
+                Button("Chép mã") {
+                    store.copyRawCode(code, label: match.compTitle)
+                }
+                .font(.system(size: 10.5, weight: .semibold))
+                .padding(.horizontal, 9).padding(.vertical, 5)
+                .background(UITheme.sidebarBg)
+                .foregroundColor(.white)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(10)
+        .background(UITheme.cardBg)
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    @ViewBuilder
+    private var leaderboardBody: some View {
+        if store.isLoadingLeaderboard && store.playerLeaderboard == nil {
+            ProgressView("Đang tải BXH \(store.playerLookupRegion)...")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let lb = store.playerLeaderboard {
+            ScrollView {
+                LazyVStack(spacing: 5) {
+                    ForEach(lb.entries) { entry in
+                        HStack(spacing: 10) {
+                            Text("#\(entry.rankNum)")
+                                .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                                .foregroundColor(entry.rankNum <= 3 ? UITheme.champagne : .white.opacity(0.7))
+                                .frame(width: 34, alignment: .leading)
+                            Text(entry.riotId)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.white)
+                                .frame(width: 175, alignment: .leading)
+                                .lineLimit(1)
+                            Text(entry.rankLabel)
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundColor(UITheme.emerald)
+                                .frame(width: 145, alignment: .leading)
+                            Text("Top4: \(String(format: "%.1f", entry.top4Rate))%")
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundColor(.white.opacity(0.78))
+                                .frame(width: 78, alignment: .leading)
+                            HStack(spacing: 3) {
+                                ForEach(entry.topUnits.prefix(4)) { u in
+                                    CachedRemoteImage(url: u.iconUrl.flatMap(URL.init(string:)), fallbackText: u.nameVI, size: 20, cornerRadius: 4)
+                                        .help(u.nameVI)
+                                }
+                            }
+                            Spacer()
+                            Button("Soi hồ sơ") {
+                                searchInput = entry.riotId
+                                subTab = 0
+                                store.lookupPlayerInHub(region: entry.region, riotId: entry.riotId)
+                            }
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(UITheme.sidebarBg)
+                            .foregroundColor(UITheme.accentCyan)
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(UITheme.cardBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                    }
+                }
+            }
+        } else {
+            Button("Tải BXH \(store.playerLookupRegion)") {
+                store.loadLeaderboardInHub(region: store.playerLookupRegion)
+            }
+            .buttonStyle(.borderedProminent)
+        }
     }
 }

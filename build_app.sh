@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-echo "==> Compiling TFTOverlay v4.0 (Release ARM64)..."
+echo "==> Compiling TFTOverlay v5.0 (Release ARM64)..."
 swift build -c release
 
 APP_DIR="dist/TFTOverlay.app"
@@ -36,9 +36,9 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>4.0.0</string>
+  <string>5.0.0</string>
   <key>CFBundleVersion</key>
-  <string>8</string>
+  <string>9</string>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>
@@ -63,4 +63,4 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 PLIST
 
 codesign --force --deep --sign - "$APP_DIR"
-echo "==> Packaged v4.0.0 successfully at: $(pwd)/$APP_DIR"
+echo "==> Packaged v5.0.0 successfully at: $(pwd)/$APP_DIR"

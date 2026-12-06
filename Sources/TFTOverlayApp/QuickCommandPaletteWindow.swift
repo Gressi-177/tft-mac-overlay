@@ -138,7 +138,11 @@ final class QuickPaletteModel: ObservableObject {
     func triggerPrimaryAction(store: OverlayStateStore, close: () -> Void) {
         guard currentHits.indices.contains(selectedIndex) else { return }
         let hit = currentHits[selectedIndex]
-        if let compId = hit.compIdToPin {
+        if let playerQ = hit.playerLookupQuery, !playerQ.isEmpty {
+            store.lookupPlayerInHub(region: store.detectedRegion, riotId: playerQ)
+            store.openHub(section: 8)
+            close()
+        } else if let compId = hit.compIdToPin {
             store.pinCompByIdOrPlaybook(compId, alsoCopyCode: true)
             close()
         } else if let code = hit.teamCode, !code.isEmpty {
@@ -182,7 +186,7 @@ private struct QuickCommandPaletteView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(UITheme.champagne)
-                TextField("Tra nhanh đội hình, Nổ Hũ (Tim/Bling/8-Bit), Tạo tác Ornn, Tướng & Δ...", text: $model.query)
+                TextField("Tra đội hình, Nổ Hũ, Đồ Ornn, Tướng Δ hoặc RiotID#VN2...", text: $model.query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(.white)

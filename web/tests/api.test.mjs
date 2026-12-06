@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createAppServer } from '../server/index.mjs';
+import { RELEASE_VERSION } from '../server/releaseService.mjs';
 
 function makeTempDB() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tft-web-test-'));
@@ -202,12 +203,12 @@ test('TFTOverlay Web Portal API: auth, VietQR checkout, signed webhook, device l
   process.env.RELEASE_ZIP_PATH = path.join(dir, 'missing_docker_zip.zip');
   const cloudMeta = await (await fetch(`${baseUrl}/api/releases/latest`)).json();
   assert.equal(cloudMeta.available, true);
-  assert.ok(cloudMeta.externalRedirectUrl && cloudMeta.externalRedirectUrl.includes('releases/download/v4.0.0'));
+  assert.ok(cloudMeta.externalRedirectUrl && cloudMeta.externalRedirectUrl.includes(`releases/download/v${RELEASE_VERSION}`));
   const headRedirect = await fetch(`${baseUrl}/api/releases/download`, { method: 'HEAD', redirect: 'manual' });
   assert.equal(headRedirect.status, 302);
   const redirectRes = await fetch(`${baseUrl}/api/releases/download`, { redirect: 'manual' });
   assert.equal(redirectRes.status, 302);
-  assert.ok((redirectRes.headers.get('location') || '').includes('TFTOverlay-macOS-arm64-v4.0.0.zip'));
+  assert.ok((redirectRes.headers.get('location') || '').includes(`TFTOverlay-macOS-arm64-v${RELEASE_VERSION}.zip`));
   process.env.RELEASE_ZIP_PATH = fakeZip;
 
   // 6. Admin Console isolation & Direct Grant
@@ -295,4 +296,187 @@ test('TFTOverlay Web Portal API: auth, VietQR checkout, signed webhook, device l
   const gpiBody = await gpiFetch.json();
   assert.equal(gpiBody.playerName, 'TestMacVN#19');
   assert.equal(gpiBody.report.lobbyStandings.length, 2);
+});
+
+test('v5.0 Player Lookup, Leaderboards, Lobby Scout & Admin Riot Key Dual-Provider', async (t) => {
+  const { dir, dbPath } = makeTempDB();
+  let riotStatusCalls = 0;
+  let trackerHits = 0;
+
+  const mockPlayerNextData = {
+    props: {
+      pageProps: {
+        initialData: {
+          playerInfo: {
+            profileIconId: 7011,
+            name: 'SSC MeoM3o',
+            region: 'vn2',
+            tag: '3636',
+            puuid: 'mock-puuid-meom3o',
+            localRank: [1, 0.001],
+            rankedLeague: ['CHALLENGER I', 1245]
+          },
+          queueSeasonStats: {
+            '1100': { games: 120, avgPlace: 3.45, top4: 84, win: 34 }
+          },
+          rankHistory: [[1796548000, 'CHALLENGER I', 1245, 120], [1796540000, 'CHALLENGER I', 1190, 118]],
+          matches: [
+            {
+              id: 'VN2_9001',
+              dateTime: 1796549000000,
+              duration: 2100,
+              queueId: 1100,
+              info: {
+                level: 9,
+                lastRound: 35,
+                placement: 1,
+                units: [
+                  { id: 'DA_Jhin19', tier: 2, items2: ['DA_InfinityEdge', 'DA_LastWhisper', 'DA_GiantSlayer'] },
+                  { id: 'DA_Vladimir19', tier: 2, items2: ['DA_WarmogsArmor'] },
+                  { id: 'DA_Thresh19', tier: 2, items2: [] }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  };
+
+  const mockLeaderboardNextData = {
+    props: {
+      pageProps: {
+        data: {
+          date: '2026-12-06T10:00:00Z',
+          thresholds: [600, 300],
+          entries: [
+            {
+              num: 0,
+              region: 'vn2',
+              playerName: 'SSC MeoM3o',
+              tag: '3636',
+              rank: ['CHALLENGER I', 1245],
+              games: 120,
+              top4: 84,
+              won: 34,
+              mostPlayedUnits: ['DA_Jhin19', 'DA_Vladimir19']
+            }
+          ]
+        }
+      }
+    }
+  };
+
+  const mockFetch = async (url, opts = {}) => {
+    const u = String(url);
+    if (u.includes('platform-data')) {
+      riotStatusCalls += 1;
+      return new Response(JSON.stringify({ id: 'VN2', name: 'Vietnam' }), { status: 200 });
+    }
+    if (u.includes('asia.api.riotgames.com/riot/account/v1/accounts/by-riot-id/')) {
+      return new Response(JSON.stringify({ puuid: 'riot-puuid-demo', gameName: 'RiotDemo', tagLine: 'VN2' }), { status: 200 });
+    }
+    if (u.includes('/tft/league/v1/entries/by-puuid/')) {
+      return new Response(JSON.stringify([{ queueType: 'RANKED_TFT', tier: 'GRANDMASTER', rank: 'I', leaguePoints: 612, wins: 40, losses: 30 }]), { status: 200 });
+    }
+    if (u.includes('/tft/match/v1/matches/by-puuid/')) {
+      return new Response(JSON.stringify(['VN2_MATCH_1']), { status: 200 });
+    }
+    if (u.includes('/tft/match/v1/matches/VN2_MATCH_1')) {
+      return new Response(JSON.stringify({
+        info: {
+          game_datetime: 1796549000000,
+          game_length: 2050,
+          queue_id: 1100,
+          participants: [{ puuid: 'riot-puuid-demo', level: 8, last_round: 32, placement: 2, units: [{ character_id: 'DA_Jhin19', tier: 2, itemNames: ['DA_InfinityEdge'] }] }]
+        }
+      }), { status: 200 });
+    }
+    if (u.includes('tactics.tools/leaderboards/vn')) {
+      trackerHits += 1;
+      const html = `<html><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(mockLeaderboardNextData)}</script></html>`;
+      return new Response(html, { status: 200 });
+    }
+    if (u.includes('tactics.tools/player/vn/')) {
+      trackerHits += 1;
+      const html = `<html><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(mockPlayerNextData)}</script></html>`;
+      return new Response(html, { status: 200 });
+    }
+    return new Response('Not found', { status: 404 });
+  };
+
+  process.env.ADMIN_EMAIL = 'admin@tftoverlay.vn';
+  const server = createAppServer({ dbPath, fetchImpl: mockFetch });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  // 1. Zero-Key Live Tracker Lookup + SQLite Cache
+  const pRes = await fetch(`${baseUrl}/api/players/lookup?region=VN2&riotId=${encodeURIComponent('SSC MeoM3o#3636')}`);
+  assert.equal(pRes.status, 200);
+  const prof = await pRes.json();
+  assert.equal(prof.riotId, 'SSC MeoM3o#3636');
+  assert.equal(prof.matches.length, 1);
+  assert.equal(prof.matches[0].units[0].nameVI, 'Jhin');
+  assert.ok(prof.gpi.economy >= 50 && prof.gpi.itemization >= 50);
+
+  const hitsAfterFirst = trackerHits;
+  const cachedRes = await fetch(`${baseUrl}/api/players/lookup?region=VN2&riotId=${encodeURIComponent('SSC MeoM3o#3636')}`);
+  assert.equal(cachedRes.status, 200);
+  const cachedProf = await cachedRes.json();
+  assert.equal(cachedProf.cached, true);
+  assert.equal(trackerHits, hitsAfterFirst, 'Second lookup must hit SQLite cache');
+
+  // 2. Regional Leaderboard
+  const lbRes = await fetch(`${baseUrl}/api/players/leaderboard?region=VN2&limit=10`);
+  assert.equal(lbRes.status, 200);
+  const lb = await lbRes.json();
+  assert.equal(lb.entries[0].riotId, 'SSC MeoM3o#3636');
+  assert.equal(lb.entries[0].topUnits[0].nameVI, 'Jhin');
+
+  // 3. Multi-Search Lobby Scout + Recent List
+  const scoutRes = await fetch(`${baseUrl}/api/players/lobby-scout`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ region: 'VN2', players: ['SSC MeoM3o#3636'] })
+  });
+  assert.equal(scoutRes.status, 200);
+  const scoutData = await scoutRes.json();
+  assert.equal(scoutData.players[0].found, true);
+  assert.equal(scoutData.players[0].rankShortBadge, 'TĐ 1245');
+
+  const recentRes = await fetch(`${baseUrl}/api/players/recent`);
+  assert.equal(recentRes.status, 200);
+  const recentData = await recentRes.json();
+  assert.ok(recentData.recent.length >= 1);
+
+  // 4. Admin Riot Key hot-config & Riot Official API switching
+  const admReg = await fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'admin@tftoverlay.vn', displayName: 'Admin', password: 'password123' })
+  });
+  const admToken = (await admReg.json()).token;
+
+  const saveKeyRes = await fetch(`${baseUrl}/api/admin/riot-key`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${admToken}` },
+    body: JSON.stringify({ apiKey: 'RGAPI-11111111-2222-3333-4444-555555555555' })
+  });
+  assert.equal(saveKeyRes.status, 200);
+  const saveKeyData = await saveKeyRes.json();
+  assert.equal(saveKeyData.testOk, true);
+  assert.equal(riotStatusCalls, 1);
+
+  const riotPlayerRes = await fetch(`${baseUrl}/api/players/lookup?region=VN2&riotId=${encodeURIComponent('RiotDemo#VN2')}`);
+  assert.equal(riotPlayerRes.status, 200);
+  const riotProf = await riotPlayerRes.json();
+  assert.equal(riotProf.source, 'Riot Official API');
+  assert.equal(riotProf.tier, 'GRANDMASTER');
+  assert.equal(riotProf.lp, 612);
 });

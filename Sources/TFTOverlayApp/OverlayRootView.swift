@@ -1218,7 +1218,21 @@ public struct OverlayRootView: View {
                 Label("Soi Lobby (Khả dĩ: \(nextIds.count) nhà)", systemImage: "person.2")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundColor(.white.opacity(0.92))
+                if !store.liveLobbyStatusText.isEmpty {
+                    Text(store.liveLobbyStatusText)
+                        .font(.system(size: 8.2, weight: .medium, design: .monospaced))
+                        .foregroundColor(UITheme.emerald)
+                        .lineLimit(1)
+                }
                 Spacer()
+                Button(action: { store.scoutLiveLobbyManually() }) {
+                    Label(store.isScoutingLobby ? "Đang soi..." : "Quét 7 nhà", systemImage: "antenna.radiowaves.left.and.right")
+                        .font(.system(size: 8.8, weight: .semibold))
+                        .foregroundColor(UITheme.champagne)
+                }
+                .buttonStyle(.plain)
+                .disabled(store.isScoutingLobby)
+                Text("·").font(.system(size: 9)).foregroundColor(.white.opacity(0.35))
                 Button("Reset vòng") { store.resetOpponentPoolKeepTags() }
                     .font(.system(size: 9, weight: .medium))
                     .foregroundColor(UITheme.accentCyan)
@@ -1239,10 +1253,33 @@ public struct OverlayRootView: View {
                     Circle()
                         .fill(opp.isEliminated ? Color.gray.opacity(0.4) : (isLikelyNext ? UITheme.crimson : UITheme.emerald.opacity(0.65)))
                         .frame(width: 6, height: 6)
-                    Text(opp.name)
-                        .font(.system(size: 10, weight: isLikelyNext ? .semibold : .regular))
-                        .foregroundColor(opp.isEliminated ? .white.opacity(0.35) : .white)
-                        .strikethrough(opp.isEliminated)
+
+                    if let rid = opp.riotId, !rid.isEmpty {
+                        Button(action: { store.openWebPlayerProfile(region: store.detectedRegion, riotId: rid) }) {
+                            HStack(spacing: 3.5) {
+                                Text(opp.name)
+                                    .font(.system(size: 10, weight: isLikelyNext ? .semibold : .regular))
+                                    .foregroundColor(opp.isEliminated ? .white.opacity(0.35) : .white)
+                                    .strikethrough(opp.isEliminated)
+                                    .lineLimit(1)
+                                if let rb = opp.rankBadge, !rb.isEmpty, rb != "—" {
+                                    Text(rb)
+                                        .font(.system(size: 7.8, weight: .bold, design: .monospaced))
+                                        .padding(.horizontal, 3.5).padding(.vertical, 1)
+                                        .background(UITheme.accentCyan.opacity(0.18))
+                                        .foregroundColor(UITheme.accentCyan)
+                                        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .help("Bấm để mở hồ sơ \(rid) trên Web")
+                    } else {
+                        Text(opp.name)
+                            .font(.system(size: 10, weight: isLikelyNext ? .semibold : .regular))
+                            .foregroundColor(opp.isEliminated ? .white.opacity(0.35) : .white)
+                            .strikethrough(opp.isEliminated)
+                    }
 
                     if isLikelyNext && !opp.isEliminated {
                         Text("Sắp gặp")
@@ -1258,6 +1295,10 @@ public struct OverlayRootView: View {
                     }
 
                     Menu {
+                        if let rid = opp.riotId, !rid.isEmpty {
+                            Button("Mở hồ sơ \(rid)") { store.openWebPlayerProfile(region: store.detectedRegion, riotId: rid) }
+                            Divider()
+                        }
                         Button("Bỏ gắn bài") { store.tagOpponentComp(slotId: opp.id, compId: nil) }
                         Divider()
                         ForEach(quickTagComps) { cmp in
@@ -1266,10 +1307,10 @@ public struct OverlayRootView: View {
                             }
                         }
                     } label: {
-                        Text(taggedComp?.title ?? "+ Gắn bài")
+                        Text(taggedComp?.title ?? opp.otpCompTitle ?? "+ Gắn bài")
                             .font(.system(size: 8.5, weight: isContestingUs ? .bold : .medium))
                             .lineLimit(1)
-                            .frame(maxWidth: 105, alignment: .leading)
+                            .frame(maxWidth: 102, alignment: .leading)
                             .padding(.horizontal, 5).padding(.vertical, 2)
                             .background(isContestingUs ? UITheme.amber.opacity(0.22) : Color.white.opacity(0.06))
                             .foregroundColor(isContestingUs ? UITheme.amber : .white.opacity(0.72))

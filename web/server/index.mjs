@@ -26,6 +26,15 @@ import {
 import { getMetaSummary, getFullMetaDatabase, getCuratedPlaybooks } from './metaService.mjs';
 import { getLatestReleaseMetadata, resolveReleaseZipPath, RELEASE_VERSION, FALLBACK_RELEASE_URL } from './releaseService.mjs';
 import { syncLiveMetaToDisk, startBackgroundMetaSync } from './liveMetaWorker.mjs';
+import {
+  REGION_CONFIGS,
+  getRiotApiStatus,
+  saveAndTestRiotApiKey,
+  lookupPlayerProfile,
+  getRegionalLeaderboard,
+  scoutLiveLobby,
+  getRecentLookups
+} from './playerService.mjs';
 
 const PUBLIC_DIR = path.join(WEB_ROOT, 'public');
 const SCREENSHOTS_DIR = path.join(REPO_ROOT, 'docs', 'screenshots');
@@ -138,7 +147,7 @@ function getUserDashboardData(db, userId) {
   };
 }
 
-export function createAppServer({ dbPath } = {}) {
+export function createAppServer({ dbPath, fetchImpl = globalThis.fetch } = {}) {
   const db = openDatabase(dbPath);
   const sandboxAllowed = process.env.NODE_ENV !== 'production' || process.env.ALLOW_SANDBOX_CONFIRM === '1';
   const adminEmail = (process.env.ADMIN_EMAIL || 'admin@tftoverlay.vn').toLowerCase();
@@ -169,6 +178,62 @@ export function createAppServer({ dbPath } = {}) {
       if (method === 'GET' && pathname === '/api/meta/playbooks') {
         const playbooks = getCuratedPlaybooks(db);
         return sendJSON(res, 200, { ok: true, count: playbooks.length, playbooks });
+      }
+
+      // 1b. Player Lookup, Regional Leaderboards & Live Lobby Scouting
+      if (method === 'GET' && pathname === '/api/players/recent') {
+        const limit = Number(url.searchParams.get('limit') || 8);
+        return sendJSON(res, 200, {
+          regions: Object.values(REGION_CONFIGS).map((r) => ({ region: r.region, defaultTag: r.defaultTag, labelVI: r.labelVI })),
+          recent: getRecentLookups(db, limit),
+          riotStatus: {
+            configured: getRiotApiStatus(db).configured,
+            activeEngine: getRiotApiStatus(db).activeEngine
+          }
+        });
+      }
+
+      if (method === 'GET' && pathname === '/api/players/leaderboard') {
+        const region = url.searchParams.get('region') || 'VN2';
+        const limit = Number(url.searchParams.get('limit') || 60);
+        const forceRefresh = url.searchParams.get('refresh') === '1';
+        try {
+          const lb = await getRegionalLeaderboard(db, { region, limit, forceRefresh, fetchImpl });
+          return sendJSON(res, 200, lb);
+        } catch (err) {
+          return sendJSON(res, err?.status || 502, { error: err?.message || 'Không tải được bảng xếp hạng khu vực.' });
+        }
+      }
+
+      if (method === 'GET' && pathname === '/api/players/lookup') {
+        const region = url.searchParams.get('region') || 'VN2';
+        const riotId = url.searchParams.get('riotId') || '';
+        const gameName = url.searchParams.get('gameName') || '';
+        const tagLine = url.searchParams.get('tagLine') || '';
+        const forceRefresh = url.searchParams.get('refresh') === '1';
+        try {
+          const prof = await lookupPlayerProfile(db, { region, riotId, gameName, tagLine, forceRefresh, fetchImpl });
+          return sendJSON(res, 200, prof);
+        } catch (err) {
+          return sendJSON(res, err?.status || 502, { error: err?.message || 'Không tra cứu được hồ sơ người chơi.' });
+        }
+      }
+
+      if (method === 'POST' && pathname === '/api/players/lobby-scout') {
+        const body = safeParseJSON(await readBody(req, 131_072));
+        if (!body || !Array.isArray(body.players)) {
+          return sendJSON(res, 400, { error: 'Thiếu danh sách người chơi (players).' });
+        }
+        try {
+          const scouted = await scoutLiveLobby(db, {
+            region: body.region || 'VN2',
+            players: body.players,
+            fetchImpl
+          });
+          return sendJSON(res, 200, scouted);
+        } catch (err) {
+          return sendJSON(res, err?.status || 502, { error: err?.message || 'Không quét được sảnh đấu.' });
+        }
       }
 
       // Saved Custom User Comps (Team Builder <-> My Comps)
@@ -593,8 +658,27 @@ export function createAppServer({ dbPath } = {}) {
           },
           recentUsers,
           recentLicenses,
-          otaHudLayouts: otaRow ? JSON.parse(otaRow.payload_json) : {}
+          otaHudLayouts: otaRow ? JSON.parse(otaRow.payload_json) : {},
+          riotApiStatus: getRiotApiStatus(db)
         });
+      }
+
+      if (method === 'GET' && pathname === '/api/admin/riot-key') {
+        const user = getAuthenticatedUser(db, req);
+        if (!user || user.role !== 'admin') return sendJSON(res, 403, { error: 'Yêu cầu quyền Quản trị viên.' });
+        return sendJSON(res, 200, getRiotApiStatus(db));
+      }
+
+      if (method === 'PUT' && pathname === '/api/admin/riot-key') {
+        const user = getAuthenticatedUser(db, req);
+        if (!user || user.role !== 'admin') return sendJSON(res, 403, { error: 'Yêu cầu quyền Quản trị viên.' });
+        const body = safeParseJSON(await readBody(req));
+        if (!body || typeof body !== 'object') return sendJSON(res, 400, { error: 'JSON không hợp lệ' });
+        const result = await saveAndTestRiotApiKey(db, body.apiKey || '', {
+          testConnection: body.testConnection !== false,
+          fetchImpl
+        });
+        return sendJSON(res, 200, result);
       }
 
       if (method === 'POST' && pathname === '/api/admin/licenses/grant') {

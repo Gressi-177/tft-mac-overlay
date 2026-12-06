@@ -816,4 +816,62 @@ struct TFTDomainTests {
         #expect(profile.gamesCount == 1)
         #expect(profile.avgPlacement == 6.0)
     }
+
+    @Test("v5.0 LiveLobbyLogWatcher parses TFT.log self Riot ID, base64 region, 8-player lobby, and QuickSearch Name#TAG")
+    func testLiveLobbyLogWatcherAndPlayerQuickSearch() throws {
+        let settingsB64 = Data(#"{"default_region":"VN2","patchline":"live"}"#.utf8).base64EncodedString()
+        let headerText = "LogInit: Command Line: -riotgamesapi-patchline-id=live -riotgamesapi-settings=\(settingsB64) -locale=vi_VN\n"
+
+        let innerObj: [String: Any] = [
+            "counter": 5,
+            "phaseName": "CHAMPION_SELECT",
+            "queueId": 1100,
+            "gameId": 1663296856,
+            "championSelectState": [
+                "cells": [
+                    "alliedTeam": [
+                        ["cellId": 0, "puuid": "p0", "gameName": "Amodess", "tagLine": "DTV"],
+                        ["cellId": 1, "puuid": "p1", "gameName": "Bà Bướm", "tagLine": "2008"],
+                        ["cellId": 2, "puuid": "p2", "gameName": "SSC MeoM3o", "tagLine": "3636"],
+                        ["cellId": 3, "puuid": "p3", "gameName": "dungdanhem", "tagLine": "3338"],
+                        ["cellId": 4, "puuid": "p4", "gameName": "hoacotphong", "tagLine": "vn2"],
+                        ["cellId": 5, "puuid": "p5", "gameName": "ChipBaby", "tagLine": "0501"],
+                        ["cellId": 6, "puuid": "p6", "gameName": "ngoc anh ne", "tagLine": "0000"],
+                        ["cellId": 7, "puuid": "p7", "gameName": "Khắc Việt", "tagLine": "7631"]
+                    ]
+                ]
+            ]
+        ]
+        let innerData = try JSONSerialization.data(withJSONObject: innerObj)
+        let innerStr = String(data: innerData, encoding: .utf8)!
+        let outerObj: [String: Any] = [
+            "payload": [
+                "resource": "teambuilder/v1/tbdGameDtoV1/tft",
+                "payload": innerStr
+            ]
+        ]
+        let outerData = try JSONSerialization.data(withJSONObject: outerObj)
+        let outerStr = String(data: outerData, encoding: .utf8)!
+
+        let tailText = """
+        [2026.12.06-06.25.37:807] RGIOPRiotGamesApiInternal: chat: Player display name update received: Amodess#DTV
+        [2026.12.06-06.29.35:904] RGIOPRiotGamesApiInternal: riot-messaging-service: Got message '\(outerStr)'
+        """
+
+        let snap = LiveLobbyLogWatcher.parse(headerText: headerText, tailText: tailText)
+        #expect(snap.region == "VN2")
+        #expect(snap.selfRiotId == "Amodess#DTV")
+        #expect(snap.gameId == "1663296856")
+        #expect(snap.queueId == 1100)
+        #expect(snap.opponents.count == 7)
+        #expect(!snap.opponents.contains(where: { $0.riotId == "Amodess#DTV" }))
+        #expect(snap.opponents.contains(where: { $0.riotId == "Bà Bướm#2008" }))
+        #expect(snap.opponents.contains(where: { $0.riotId == "SSC MeoM3o#3636" }))
+
+        // QuickSearch Command Palette recognizes Name#TAG lookups
+        let db = try MetaDatabase.loadBestAvailable()
+        let hits = QuickSearchEngine.search(query: "SSC MeoM3o#3636", category: .all, db: db, playbooks: [])
+        #expect(hits.first?.playerLookupQuery == "SSC MeoM3o#3636")
+        #expect(hits.first?.badge == "HỒ SƠ")
+    }
 }

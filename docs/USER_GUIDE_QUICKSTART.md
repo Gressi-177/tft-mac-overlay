@@ -1,15 +1,15 @@
-# Cẩm Nang Sử Dụng TFTOverlay v4.0 Từ A–Z Cho Người Mới
+# Cẩm Nang Sử Dụng TFTOverlay v5.0 Từ A–Z Cho Người Mới
 
-Chào mừng bạn đến với **TFTOverlay v4.0** — trợ lý Đấu Trường Chân Lý (ĐTCL Mùa 19) chạy gốc trên macOS Apple Silicon kết hợp đồng bộ 1 chạm với Cổng Web **http://tftoverlay.189.31.41.118.sslip.io**.
+Chào mừng bạn đến với **TFTOverlay v5.0** — trợ lý Đấu Trường Chân Lý (ĐTCL Mùa 19) chạy gốc trên macOS Apple Silicon kết hợp đồng bộ 1 chạm với Cổng Web **http://tftoverlay.189.31.41.118.sslip.io**.
 
-Tài liệu này giúp bạn thiết lập chỉ trong **2 phút** và tận dụng **100% sức mạnh thực chiến** từ lúc chưa bấm tìm trận cho tới khi chấm điểm sau ván.
+Tài liệu này giúp bạn thiết lập chỉ trong **2 phút** và tận dụng **100% sức mạnh thực chiến** từ lúc tra cứu meta/cao thủ, vào trận soi 7 đối thủ cho tới khi chấm điểm sau ván.
 
 ---
 
 ## 1. Chuẩn bị trong 2 phút (Chỉ làm 1 lần đầu tiên)
 
 1. **Tải và cài ứng dụng:**
-   - Truy cập [http://tftoverlay.189.31.41.118.sslip.io](http://tftoverlay.189.31.41.118.sslip.io) ➔ bấm **Tải App macOS** (hoặc tải file `.zip` từ mục [Releases v4.0.0](https://github.com/Gressi-177/tft-mac-overlay/releases/tag/v4.0.0)).
+   - Truy cập [http://tftoverlay.189.31.41.118.sslip.io](http://tftoverlay.189.31.41.118.sslip.io) ➔ bấm **Tải App macOS** (hoặc tải file `.zip` từ mục [Releases v5.0.0](https://github.com/Gressi-177/tft-mac-overlay/releases/tag/v5.0.0)).
    - Giải nén và kéo **`TFTOverlay.app`** vào thư mục **`/Applications`** (Ứng dụng).
    - *Mẹo lần đầu mở trên macOS:* Nếu máy báo app tải từ Internet, nhấp chuột phải vào `TFTOverlay.app` trong `/Applications` ➔ chọn **Open (Mở)** một lần duy nhất (hoặc vào *System Settings ➔ Privacy & Security ➔ Open Anyway*).
 2. **Chỉnh chế độ hiển thị trong ĐTCL (Bắt buộc):**
@@ -27,7 +27,7 @@ Tài liệu này giúp bạn thiết lập chỉ trong **2 phút** và tận d�
 
 | Phím tắt | Chức năng | Khi nào bấm? |
 | :--- | :--- | :--- |
-| **`⌥ + K`** | **Thanh Tra Nhanh Trong Trận** (*Command Palette*) | Bất cứ lúc nào muốn tra trong 1 giây: gõ tên tướng để **Soi Δ** đồ chuẩn, tra bảng **Nổ Hũ** (`tim`, `bling`, `8bit`, `tf`, `cua`), tra **Đồ Ornn**, **Mở khóa tướng ẩn**, **Kỳ ngộ** hoặc đổi nhanh bài (`↑↓` rồi bấm `Enter` để ghim & tự chép mã `02...TFTSet19`). |
+| **`⌥ + K`** | **Thanh Tra Nhanh Trong Trận** (*Command Palette*) | Bất cứ lúc nào muốn tra trong 1 giây: gõ tên tướng để **Soi Δ** đồ chuẩn, tra bảng **Nổ Hũ** (`tim`, `bling`, `8bit`, `tf`, `cua`), tra **Đồ Ornn**, **Mở khóa tướng ẩn**, gõ **`Tên#TAG`** để mở hồ sơ người chơi hoặc đổi nhanh bài (`↑↓` rồi `Enter`). |
 | **`⌥ + T`** | Thu gọn / Mở rộng thanh **Top Dock** | Muốn thu gọn hết ngăn kéo để nhìn trọn sàn đấu (`0%` che thanh máu 8 nhà & cột Tộc/Hệ). |
 | **`⌥ + G`** | Bật / Tắt **Ghost Mode** (Xuyên chuột 100%) | Khi bước vào pha Roll nhanh hoặc giao tranh căng thẳng mà không muốn lỡ tay bấm nhầm vào Overlay. |
 | **`⌥ + M`** | Mở cửa sổ **Meta Hub** | Trước trận, lúc rảnh giữa vòng hoặc cuối trận: xem *Đội hình Meta, Bài tủ của tôi, Gợi bài đầu trận, Phân tích sau trận, Tướng & Mở khóa, Trang bị & Mảnh, Lõi nâng cấp, Bản quyền Pro*. |
@@ -38,12 +38,13 @@ Tài liệu này giúp bạn thiết lập chỉ trong **2 phút** và tận d�
 
 ## 3. Quy trình 5 Giai Đoạn Tận Dụng Tối Đa TFTOverlay v4.0 Trong 1 Ván Đấu
 
-### Giai đoạn 0 — Trước trận: Chốt bài trên Web ➔ Đẩy sang App Mac 1 chạm
-1. Mở Cổng Web **[http://tftoverlay.189.31.41.118.sslip.io](http://tftoverlay.189.31.41.118.sslip.io)**.
-2. Vào mục **Đội Hình Meta** ➔ tab **Giáo Án Cao Thủ** để chọn 1 trong 7 bộ giáo án chuyên sâu (đã có sẵn hướng dẫn Stage 2–4, điều kiện mở khóa, bẫy cần né) — hoặc tự xếp bài mới ở **Team Builder (4×7)** và lưu vào **Bài tủ của tôi**.
-3. Bấm nút **"Đẩy sang App Mac"**: liên kết `tftoverlay://` tự động ghim thẳng bài đó lên Overlay trên máy Mac và chép sẵn mã **Đội Hình Dự Kiến** (`02...TFTSet19`) vào bộ nhớ tạm.
-4. Khi vào game, bạn chỉ cần mở *Đội Hình Dự Kiến* của ĐTCL ➔ bấm **Dán (`⌘V`)** là game tự phát sáng tướng cho bạn.
-5. Khi tìm thấy trận (vào vòng `1-1` / `1-2`), app sẽ phát tín hiệu nhắc nhẹ để bạn không bỏ lỡ lượt đi chợ đầu tiên.
+### Giai đoạn 0 — Trước trận: Chốt bài trên Web / Soi Cao Thủ BXH ➔ Đẩy sang App Mac 1 chạm
+1. Mở Cổng Web **[http://tftoverlay.189.31.41.118.sslip.io](http://tftoverlay.189.31.41.118.sslip.io)**:
+   - Vào **Đội Hình Meta** ➔ tab **Giáo Án Cao Thủ** để chọn 1 trong 7 bộ giáo án chuyên sâu (hoặc tự xếp ở **Team Builder 4×7**).
+   - Hoặc vào **Tra Cứu & BXH** ➔ gõ `Tên#TAG` (của bạn hoặc Top 1 BXH `VN2 / KR`) để xem **20 trận gần nhất** rồi bấm **"Đẩy sang App Mac"** ngay từ trận vừa Top 1 của họ!
+2. Bấm nút **"Đẩy sang App Mac"**: liên kết `tftoverlay://` tự động ghim thẳng bài đó lên Overlay trên máy Mac và chép sẵn mã **Đội Hình Dự Kiến** (`02...TFTSet19`) vào bộ nhớ tạm.
+3. Khi vào game, bạn chỉ cần mở *Đội Hình Dự Kiến* của ĐTCL ➔ bấm **Dán (`⌘V`)** là game tự phát sáng tướng cho bạn.
+4. Khi tìm thấy trận (vào màn hình chờ / vòng `1-1`), app tự động đọc `TFT.log` để **nhận diện Riot ID của bạn + 7 đối thủ trong phòng** (và gắn nhãn cảnh báo nếu đối thủ hay spam bài trùng bạn).
 
 ### Giai đoạn 1 — Đầu trận (`1-4` ➔ `2-1`): Chọn nhánh TFTFlow, Slam đồ sớm & Chấm Lõi
 1. **Sau vòng quái `1-3` / `1-4`:**

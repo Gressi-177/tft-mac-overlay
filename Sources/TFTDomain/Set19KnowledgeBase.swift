@@ -79,7 +79,36 @@ public struct QuickSearchHit: Identifiable, Equatable, Sendable {
     public let teamCode: String?
     public let unitApi: String?
     public let itemApi: String?
+    public let playerLookupQuery: String?
     public let score: Int
+
+    public init(
+        id: String,
+        category: QuickSearchCategory,
+        title: String,
+        subtitle: String,
+        badge: String,
+        detailLines: [String],
+        compIdToPin: String?,
+        teamCode: String?,
+        unitApi: String?,
+        itemApi: String?,
+        playerLookupQuery: String? = nil,
+        score: Int
+    ) {
+        self.id = id
+        self.category = category
+        self.title = title
+        self.subtitle = subtitle
+        self.badge = badge
+        self.detailLines = detailLines
+        self.compIdToPin = compIdToPin
+        self.teamCode = teamCode
+        self.unitApi = unitApi
+        self.itemApi = itemApi
+        self.playerLookupQuery = playerLookupQuery
+        self.score = score
+    }
 }
 
 private struct RawSet19ExtrasFile: Decodable {
@@ -275,6 +304,27 @@ public enum QuickSearchEngine {
         let isUnlockIntent = q == "mo khoa" || q == "unlock"
 
         var hits: [QuickSearchHit] = []
+
+        let trimmedRaw = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedRaw.contains("#"), trimmedRaw.count >= 3, category == .all {
+            hits.append(QuickSearchHit(
+                id: "player_lookup_\(trimmedRaw)",
+                category: .all,
+                title: "Tra cứu hồ sơ: \(trimmedRaw)",
+                subtitle: "Bấm Enter để mở Meta Hub ➔ Tra cứu & BXH (20 trận, Rank, GPI)",
+                badge: "HỒ SƠ",
+                detailLines: [
+                    "Xem Bậc Rank, LP, Hạng trung bình và 20 ván đấu gần nhất của \(trimmedRaw).",
+                    "Có thể ghim thẳng đội hình của người chơi này lên Overlay hoặc mở trên Web."
+                ],
+                compIdToPin: nil,
+                teamCode: nil,
+                unitApi: nil,
+                itemApi: nil,
+                playerLookupQuery: trimmedRaw,
+                score: 300
+            ))
+        }
 
         if q.isEmpty {
             if category == .all || category == .comp {

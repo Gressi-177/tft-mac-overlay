@@ -195,6 +195,32 @@ export function openDatabase(dbPath = resolveDatabasePath()) {
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_gpi_reports_created ON gpi_reports(created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS player_profiles_cache (
+      cache_key TEXT PRIMARY KEY,
+      region TEXT NOT NULL,
+      game_name TEXT NOT NULL,
+      tag_line TEXT NOT NULL,
+      puuid TEXT,
+      tier TEXT,
+      rank_div TEXT,
+      lp INTEGER NOT NULL DEFAULT 0,
+      avg_place REAL NOT NULL DEFAULT 4.5,
+      top4_rate REAL NOT NULL DEFAULT 50,
+      win_rate REAL NOT NULL DEFAULT 12.5,
+      games INTEGER NOT NULL DEFAULT 0,
+      source TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      fetched_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_player_cache_region_lp ON player_profiles_cache(region, lp DESC);
+
+    CREATE TABLE IF NOT EXISTS leaderboards_cache (
+      region TEXT PRIMARY KEY,
+      source TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      fetched_at TEXT NOT NULL
+    );
   `);
 
   db.liveSnapshotPath = dbPath !== ':memory:'

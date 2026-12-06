@@ -201,6 +201,12 @@ public struct PostGameReport: Codable, Equatable, Sendable, Identifiable {
 public struct OpponentScoutEntry: Identifiable, Codable, Equatable, Sendable {
     public let id: Int
     public var name: String
+    public var riotId: String?
+    public var rankBadge: String?
+    public var avgPlace: Double?
+    public var top4Rate: Double?
+    public var otpCompTitle: String?
+    public var topUnitApis: [String]
     public var lastFoughtRoundOrder: Int
     public var lastFoughtStage: String?
     public var isEliminated: Bool
@@ -209,6 +215,12 @@ public struct OpponentScoutEntry: Identifiable, Codable, Equatable, Sendable {
     public init(
         id: Int,
         name: String,
+        riotId: String? = nil,
+        rankBadge: String? = nil,
+        avgPlace: Double? = nil,
+        top4Rate: Double? = nil,
+        otpCompTitle: String? = nil,
+        topUnitApis: [String] = [],
         lastFoughtRoundOrder: Int = 0,
         lastFoughtStage: String? = nil,
         isEliminated: Bool = false,
@@ -216,6 +228,12 @@ public struct OpponentScoutEntry: Identifiable, Codable, Equatable, Sendable {
     ) {
         self.id = id
         self.name = name
+        self.riotId = riotId
+        self.rankBadge = rankBadge
+        self.avgPlace = avgPlace
+        self.top4Rate = top4Rate
+        self.otpCompTitle = otpCompTitle
+        self.topUnitApis = topUnitApis
         self.lastFoughtRoundOrder = lastFoughtRoundOrder
         self.lastFoughtStage = lastFoughtStage
         self.isEliminated = isEliminated
@@ -226,6 +244,12 @@ public struct OpponentScoutEntry: Identifiable, Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(Int.self, forKey: .id)
         name = try c.decode(String.self, forKey: .name)
+        riotId = try? c.decodeIfPresent(String.self, forKey: .riotId)
+        rankBadge = try? c.decodeIfPresent(String.self, forKey: .rankBadge)
+        avgPlace = try? c.decodeIfPresent(Double.self, forKey: .avgPlace)
+        top4Rate = try? c.decodeIfPresent(Double.self, forKey: .top4Rate)
+        otpCompTitle = try? c.decodeIfPresent(String.self, forKey: .otpCompTitle)
+        topUnitApis = (try? c.decodeIfPresent([String].self, forKey: .topUnitApis)) ?? []
         lastFoughtRoundOrder = (try? c.decode(Int.self, forKey: .lastFoughtRoundOrder)) ?? 0
         lastFoughtStage = try? c.decodeIfPresent(String.self, forKey: .lastFoughtStage)
         isEliminated = (try? c.decode(Bool.self, forKey: .isEliminated)) ?? false

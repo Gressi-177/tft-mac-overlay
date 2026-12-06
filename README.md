@@ -1,11 +1,11 @@
-# TFTOverlay & Meta Portal v4.0 cho macOS (Spatial AR + Giáo Án Cao Thủ + Đồng Bộ Web 1 Chạm)
+# TFTOverlay & Meta Portal v5.0 cho macOS (Spatial AR + Tra Cứu Người Chơi + Soi Lobby Tự Động)
 
-Ứng dụng Overlay gốc cho macOS (**Apple Silicon / Swift 6 + AppKit `NSPanel` + `ScreenCaptureKit` + Apple `Vision` OCR**) kết hợp **Cổng Web Tra Cứu & Đồng Bộ SQLite** hỗ trợ Đấu Trường Chân Lý (Teamfight Tactics · Mùa 19) theo thời gian thực — không can thiệp bộ nhớ game, xuyên chuột 100%, tự bắt khung HUD trên client Unreal Engine (`TFTClient-Mac-Shipping`), tự cập nhật dữ liệu Meta.
+Ứng dụng Overlay gốc cho macOS (**Apple Silicon / Swift 6 + AppKit `NSPanel` + `ScreenCaptureKit` + Apple `Vision` OCR**) kết hợp **Cổng Web Tra Cứu Người Chơi & Đồng Bộ SQLite** hỗ trợ Đấu Trường Chân Lý (Teamfight Tactics · Mùa 19) theo thời gian thực — không can thiệp bộ nhớ game, xuyên chuột 100%, tự bắt khung HUD trên client Unreal Engine (`TFTClient-Mac-Shipping`), tự nhận diện 7 đối thủ đầu trận từ `TFT.log` và cập nhật dữ liệu Meta.
 
 > **Bắt đầu nhanh cho người chơi mới:**
 > - **Cổng Web & Tải App `.zip`:** [http://tftoverlay.189.31.41.118.sslip.io](http://tftoverlay.189.31.41.118.sslip.io)
 > - **Cẩm nang sử dụng từ A–Z (Cài 2 phút & Quy trình 5 bước):** [docs/USER_GUIDE_QUICKSTART.md](docs/USER_GUIDE_QUICKSTART.md)
-> - **Bản phát hành macOS mới nhất:** [GitHub Releases v4.0.0](https://github.com/Gressi-177/tft-mac-overlay/releases/tag/v4.0.0)
+> - **Bản phát hành macOS mới nhất:** [GitHub Releases v5.0.0](https://github.com/Gressi-177/tft-mac-overlay/releases/tag/v5.0.0)
 
 ---
 
@@ -23,7 +23,7 @@
 
 ---
 
-## Tính năng cốt lõi (v4.0.0)
+## Tính năng cốt lõi (v5.0.0)
 
 1. **Spatial AR Tự Bắt Khung 3 Lớp (`HUDGeometryResolver` + `ShopGridPixelDetector` + `⌥C`):**
    - **Tự động khóa biên Cửa hàng & 2 nút Mua ĐKN / Đổi lại:** Kết hợp OCR đa điểm, hồi quy tuyến tính từ tên tướng và phân tích rãnh tối đáy Cửa hàng (`< 1ms`), tự đọc `UIScale` trong `GameUserSettings.ini`, bù thanh tiêu đề Windowed và chụp `2x` trên màn Retina.
@@ -41,8 +41,14 @@
    - **Xoay Pro (`Gợi bài 2-1` · `Tỉ lệ Roll & Bể` · `Soi Lobby`):** Lọc nhánh **TFTFlow** theo mảnh trang bị & đồ ghép sớm giữ máu; trừ số bản sao đối thủ đang ôm trong **Toán Bể Tướng**; đánh dấu `"Vừa gặp"` để thu hẹp 2–3 nhà sắp đụng độ theo luật ghép cặp của Riot.
    - **Phân tích sau trận 8 nhà & Hồ sơ GPI 5 trục:** Tự đọc `~/Library/Logs/TFT/TFTEoGStats.json`, phát hiện cả 8 người chơi trong sảnh có ai tranh trùng chủ lực, theo dõi 20 trận gần nhất và bấm **`Mở trên Web GPI`** để lưu báo cáo trực tuyến.
 
-4. **Phím tắt toàn cục & Ghost Mode (`⌥ + G`):**
-   - **`⌥ + K`**: Mở / Đóng **Thanh Tra Nhanh Trong Trận** (Nổ hũ, Đồ Ornn, Mở khóa, Soi Δ, Ghim bài)
+4. **Tra Cứu Người Chơi, BXH Thách Đấu & Tự Động Soi 7 Đối Thủ Từ `TFT.log` (`v5.0`):**
+   - **Tra cứu mọi Riot ID (`Tên#TAG` — `VN2`, `KR`, `TW2`, `SG2`, `NA1`, `EUW1`...):** Xem Bậc Rank, LP, Tỉ lệ Top 4/Thắng, biểu đồ LP, nhận diện OTP bài tủ, **GPI 5 trục** thật và danh sách 20 trận gần nhất kèm nút **Mở vào Team Builder** / **Đẩy sang App Mac (`tftoverlay://`)**.
+   - **BXH Thách Đấu / Cao Thủ trực tuyến:** Xem Top khu vực kèm 4 tướng đánh nhiều nhất và bấm soi từng cao thủ chỉ với 1 click.
+   - **Tự động soi 7 đối thủ đầu trận (`LiveLobbyLogWatcher`):** Đọc an toàn phần đuôi `~/Library/Logs/TFT/TFT.log` (`0%` tác động FPS) để tự điền Riot ID của bạn, nhận diện đủ 7 đối thủ ngay khi vào trận, gắn huy hiệu Rank và cảnh báo sớm nhà hay spam bài trùng bạn vào Toán Bể Tướng.
+   - **Hỗ trợ Dual-Provider (`RIOT_API_KEY` + Zero-Key Live Engine):** Chạy mượt ngay lập tức không cần API key; Quản trị viên có thể dán & kiểm tra nóng khóa `RGAPI-...` ngay trong Admin Console.
+
+5. **Phím tắt toàn cục & Ghost Mode (`⌥ + G`):**
+   - **`⌥ + K`**: Mở / Đóng **Thanh Tra Nhanh Trong Trận** (Nổ hũ, Đồ Ornn, Mở khóa, Soi Δ, Ghim bài & gõ `Tên#TAG` để mở hồ sơ)
    - **`⌥ + T`**: Thu gọn / Mở rộng thanh **Top Dock**
    - **`⌥ + G`**: Bật / Tắt **Ghost Mode** (Xuyên chuột 100% qua bảng Overlay)
    - **`⌥ + C`**: Bật / Tắt **Căn Khung Trực Quan**

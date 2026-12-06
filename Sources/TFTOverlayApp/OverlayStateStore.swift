@@ -49,13 +49,25 @@ public final class OverlayStateStore: ObservableObject {
     @Published public var allowFullScreenFallback: Bool = false
     @Published public var toastMessage: String? = nil
 
-    // Pro Features State (AI Flex 2-1, Matchup Tracker, Post-Game Coach)
+    // Pro Features State (AI Flex 2-1, Matchup Tracker, Post-Game Coach, Live Lobby & Player Lookup)
     @Published public var flexSelectedComponents: [String] = []
     @Published public var opponentEntries: [OpponentScoutEntry] = OpponentScoutEntry.defaultLobby()
     @Published public var matchRoundCounter: Int = 0
     @Published public var postGameHistory: [PostGameReport]
     @Published public var preferredRiotName: String = ""
     @Published public var currentMatchTimeline: [MatchRoundSample] = []
+    @Published public var detectedRegion: String = "VN2"
+    @Published public var isScoutingLobby: Bool = false
+    @Published public var liveLobbyStatusText: String = ""
+
+    // Player Lookup & Leaderboard State (MetaHub Section 8 + ⌥K)
+    @Published public var playerLookupRegion: String = "VN2"
+    @Published public var playerLookupQuery: String = ""
+    @Published public var playerLookupProfile: CloudPlayerProfile? = nil
+    @Published public var playerLeaderboard: CloudLeaderboardResponse? = nil
+    @Published public var isLoadingPlayerProfile: Bool = false
+    @Published public var isLoadingLeaderboard: Bool = false
+    @Published public var playerLookupError: String? = nil
 
     // Cloud Licensing, Freemium Gate & Rolldown Math State
     @Published public var licenseStatus: LicenseStatus? = nil
@@ -86,6 +98,8 @@ public final class OverlayStateStore: ObservableObject {
     private var scanCycleCounter: Int = 0
     private var lastEoGModDate: Date? = nil
     private var lastEoGGameId: String? = nil
+    private var lastTFTLogModDate: Date? = nil
+    private var lastScoutedGameId: String? = nil
     private var visionScanState = VisionScanState()
 
     public var isProLicensed: Bool { licenseStatus?.isValid == true }
@@ -153,6 +167,7 @@ public final class OverlayStateStore: ObservableObject {
             let verified = await CloudLicenseClient.shared.verifySavedLicense()
             self?.licenseStatus = verified
         }
+        checkLiveLobbyLogIfNeeded(force: true)
 
         pollingTask?.cancel()
         pollingTask = Task { [weak self] in
@@ -600,8 +615,208 @@ public final class OverlayStateStore: ObservableObject {
     public func resetLobbyTracker() {
         matchRoundCounter = 0
         opponentEntries = OpponentScoutEntry.defaultLobby()
+        liveLobbyStatusText = ""
         reEvaluateCoach()
         showToast("Đã làm mới danh sách 7 đối thủ")
+    }
+
+    public func openWebPlayerProfile(region: String? = nil, riotId: String) {
+        let base = cloudServerURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "http://tftoverlay.189.31.41.118.sslip.io"
+            : cloudServerURL.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let reg = (region ?? detectedRegion).uppercased()
+        let encReg = reg.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? reg
+        let encId = riotId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? riotId
+        if let url = URL(string: "\(base)/#player/\(encReg)/\(encId)") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    public func lookupPlayerInHub(region: String? = nil, riotId: String, forceRefresh: Bool = false) {
+        let cleanId = riotId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanId.isEmpty else { return }
+        let reg = (region ?? playerLookupRegion).uppercased()
+        playerLookupRegion = reg
+        playerLookupQuery = cleanId
+        playerLookupError = nil
+        isLoadingPlayerProfile = true
+        let base = cloudServerURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "http://tftoverlay.189.31.41.118.sslip.io"
+            : cloudServerURL
+
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let prof = try await LivePlayerCloudClient.lookupPlayer(
+                    region: reg,
+                    riotId: cleanId,
+                    serverURL: base,
+                    forceRefresh: forceRefresh
+                )
+                await MainActor.run {
+                    self.playerLookupProfile = prof
+                    self.isLoadingPlayerProfile = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.playerLookupError = error.localizedDescription
+                    self.isLoadingPlayerProfile = false
+                }
+            }
+        }
+    }
+
+    public func loadLeaderboardInHub(region: String? = nil) {
+        let reg = (region ?? playerLookupRegion).uppercased()
+        playerLookupRegion = reg
+        isLoadingLeaderboard = true
+        let base = cloudServerURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "http://tftoverlay.189.31.41.118.sslip.io"
+            : cloudServerURL
+
+        Task { [weak self] in
+            guard let self else { return }
+            if let lb = try? await LivePlayerCloudClient.fetchLeaderboard(region: reg, limit: 40, serverURL: base) {
+                await MainActor.run {
+                    self.playerLeaderboard = lb
+                    self.isLoadingLeaderboard = false
+                }
+            } else {
+                await MainActor.run {
+                    self.isLoadingLeaderboard = false
+                }
+            }
+        }
+    }
+
+    public func scoutLiveLobbyManually() {
+        checkLiveLobbyLogIfNeeded(force: true)
+    }
+
+    private func checkLiveLobbyLogIfNeeded(force: Bool = false) {
+        let url = LiveLobbyLogWatcher.defaultLogFileURL
+        let prevMod = lastTFTLogModDate
+        let prevGameId = lastScoutedGameId
+
+        Task.detached(priority: .utility) { [weak self] in
+            guard FileManager.default.fileExists(atPath: url.path),
+                  let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) else {
+                if force {
+                    await MainActor.run { [weak self] in
+                        self?.showToast("Chưa tìm thấy log TFT.log (hãy vào 1 trận ĐTCL)")
+                    }
+                }
+                return
+            }
+            let modDate = attrs[.modificationDate] as? Date
+            if !force, let modDate, modDate == prevMod {
+                return
+            }
+            guard let snap = LiveLobbyLogWatcher.inspectTail(logURL: url) else { return }
+
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.lastTFTLogModDate = modDate
+                if !snap.region.isEmpty {
+                    self.detectedRegion = snap.region
+                    if self.playerLookupRegion == "VN2" && snap.region != "VN2" {
+                        self.playerLookupRegion = snap.region
+                    }
+                }
+                if self.preferredRiotName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                   let selfId = snap.selfRiotId {
+                    self.preferredRiotName = selfId
+                }
+                guard !snap.opponents.isEmpty else {
+                    if force { self.showToast("Chưa thấy sảnh 8 người mới nhất trong TFT.log") }
+                    return
+                }
+                let gameKey = snap.gameId ?? snap.opponents.map(\.riotId).joined(separator: "|")
+                if !force, gameKey == prevGameId {
+                    return
+                }
+                self.lastScoutedGameId = gameKey
+                self.applyLiveLobbyOpponentsAndScout(snap, announce: force)
+            }
+        }
+    }
+
+    private func applyLiveLobbyOpponentsAndScout(_ snap: TFTLogLobbySnapshot, announce: Bool) {
+        var nextEntries = snap.opponents.enumerated().map { idx, player in
+            let old = opponentEntries.indices.contains(idx) ? opponentEntries[idx] : nil
+            let samePlayer = old?.riotId?.lowercased() == player.riotId.lowercased()
+            return OpponentScoutEntry(
+                id: idx + 1,
+                name: player.gameName,
+                riotId: player.riotId,
+                rankBadge: samePlayer ? old?.rankBadge : nil,
+                avgPlace: samePlayer ? old?.avgPlace : nil,
+                top4Rate: samePlayer ? old?.top4Rate : nil,
+                otpCompTitle: samePlayer ? old?.otpCompTitle : nil,
+                topUnitApis: samePlayer ? (old?.topUnitApis ?? []) : [],
+                lastFoughtRoundOrder: samePlayer ? (old?.lastFoughtRoundOrder ?? 0) : 0,
+                lastFoughtStage: samePlayer ? old?.lastFoughtStage : nil,
+                isEliminated: samePlayer ? (old?.isEliminated ?? false) : false,
+                taggedCompId: samePlayer ? old?.taggedCompId : nil
+            )
+        }
+        while nextEntries.count < 7 {
+            let slotId = nextEntries.count + 1
+            nextEntries.append(OpponentScoutEntry(id: slotId, name: "Nhà \(slotId)"))
+        }
+        opponentEntries = nextEntries
+        liveLobbyStatusText = "\(snap.region) · Đang soi \(snap.opponents.count) đối thủ..."
+        isScoutingLobby = true
+
+        let base = cloudServerURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "http://tftoverlay.189.31.41.118.sslip.io"
+            : cloudServerURL
+        let activeId = activePlaybook.linkedCompId ?? activePlaybook.id
+        let myId = activePlaybook.id
+
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let scouted = try await LivePlayerCloudClient.scoutLobby(
+                    region: snap.region,
+                    players: snap.opponents,
+                    serverURL: base
+                )
+                await MainActor.run {
+                    var updated = self.opponentEntries
+                    var contestedAlerts = 0
+                    for (idx, sp) in scouted.players.enumerated() where updated.indices.contains(idx) {
+                        updated[idx].name = sp.gameName
+                        updated[idx].riotId = sp.riotId
+                        updated[idx].rankBadge = sp.rankShortBadge
+                        updated[idx].avgPlace = sp.avgPlace
+                        updated[idx].top4Rate = sp.top4Rate
+                        updated[idx].otpCompTitle = sp.otpCompTitle
+                        updated[idx].topUnitApis = sp.topUnits.map(\.apiName)
+                        if updated[idx].taggedCompId == nil, let otpId = sp.otpCompId {
+                            updated[idx].taggedCompId = otpId
+                        }
+                        if updated[idx].taggedCompId == activeId || updated[idx].taggedCompId == myId {
+                            contestedAlerts += 1
+                        }
+                    }
+                    self.opponentEntries = updated
+                    self.isScoutingLobby = false
+                    self.liveLobbyStatusText = "\(scouted.region) · \(scouted.players.filter(\.found).count)/\(scouted.players.count) hồ sơ"
+                    self.reEvaluateCoach()
+                    if contestedAlerts > 0 {
+                        self.showToast("⚠️ Phát hiện \(contestedAlerts) nhà hay spam bài trùng bạn!")
+                    } else if announce {
+                        self.showToast("✓ Đã nhận diện \(scouted.players.count) đối thủ từ TFT.log (\(scouted.region))")
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    self.isScoutingLobby = false
+                    self.liveLobbyStatusText = "\(snap.region) · \(snap.opponents.count) tên từ TFT.log"
+                }
+            }
+        }
     }
 
     public func pushPostGameProfileToWeb(report: PostGameReport? = nil) async {
@@ -805,6 +1020,7 @@ public final class OverlayStateStore: ObservableObject {
         }
         if scanCycleCounter % 5 == 0 {
             checkPostGameStatsIfNeededSilent()
+            checkLiveLobbyLogIfNeeded()
         }
 
         if demoController.isVisible, let cgImg = demoController.captureRenderedCGImage() {
