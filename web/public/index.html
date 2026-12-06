@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TFTOverlay macOS v2 — Trợ lý ĐTCL Xuyên Chuột &amp; AI Coach Set 19</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a href="#top" class="brand">
+        <span class="brand-icon">♟</span>
+        <span>TFTOverlay</span>
+        <span class="version-pill">macOS v2.0 • Set 19</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features">Tính năng</a>
+        <a href="#showcase">Giao diện</a>
+        <a href="#meta">Đội hình Meta</a>
+        <a href="#pricing">Bảng giá Pro</a>
+        <a href="#download">Tải về</a>
+      </nav>
+      <div class="nav-actions" id="nav-actions">
+        <button class="btn btn-ghost" id="btn-open-login">Đăng nhập</button>
+        <button class="btn btn-primary" id="btn-open-register">Đăng ký Pro</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- HERO & DOWNLOAD -->
+    <section class="hero-section">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="eyebrow">Apple Silicon Native • Swift 6 + ScreenCaptureKit • 0% Đọc RAM</div>
+          <h1>Overlay ĐTCL Xuyên Chuột <span class="gold-grad">Chuẩn Từng Pixel</span> cho macOS</h1>
+          <p class="hero-sub">
+            Không cần Overwolf nặng nề. Tự động bắt khung 5 ô Shop &amp; nút <b>Roll [D] / Mua KN [F]</b> trên client Unreal Engine Set 19,
+            hiển thị thanh <b>Top-Dock 50px không che HUD</b>, tính toán xác suất Rolldown và chấm điểm từng vòng sau trận.
+          </p>
+
+          <div class="hero-cta-row" id="download">
+            <a href="/api/releases/download" class="btn btn-gold btn-lg" id="btn-hero-download">
+              <span>⬇ Tải Cho macOS (.zip)</span>
+              <small id="release-size-label">Apple Silicon • v2.0.0</small>
+            </a>
+            <a href="#pricing" class="btn btn-cyan-outline btn-lg">🚀 Mở khóa Gói Pro</a>
+          </div>
+
+          <div class="release-meta-bar" id="release-meta-bar">
+            <span>📦 Yêu cầu: macOS 14.0+ (M1–M4)</span>
+            <span>⚡ RAM &lt; 120MB • CPU &lt; 2%</span>
+            <span id="release-sha-pill">🔒 SHA-256: Đang kiểm tra...</span>
+            <span id="release-dl-count">⬇ 0 lượt tải</span>
+          </div>
+
+          <div class="install-steps">
+            <div class="step-chip"><b>1</b> Giải nén &amp; kéo <code>TFTOverlay.app</code> vào Applications</div>
+            <div class="step-chip"><b>2</b> Cấp quyền <i>Ghi màn hình</i> (Screen Recording)</div>
+            <div class="step-chip"><b>3</b> Vào game bấm <code>⌥T</code> • <code>⌥G</code> (Xuyên chuột) • <code>⌥C</code> (Căn khung)</div>
+          </div>
+        </div>
+
+        <div class="hero-showcase" id="showcase">
+          <div class="showcase-tabs" id="showcase-tabs">
+            <button class="sc-tab active" data-img="/media/screenshots/spatial_shop.png" data-cap="Bọc khung Shop + tách riêng nút [F] Mua ĐKN &amp; [D] Đổi lại kèm xác suất Rolldown">🎯 Shop &amp; Nút Roll [D]</button>
+            <button class="sc-tab" data-img="/media/screenshots/spatial_augments.png" data-cap="Chấm hạng Lõi S/A/B/C kèm AVP &amp; Delta ngay trên 3 thẻ chọn Lõi 2-1 / 3-2 / 4-2">⚡ Chọn 3 Lõi</button>
+            <button class="sc-tab" data-img="/media/screenshots/gps_panel.png" data-cap="Thanh Top-Dock siêu gọn phía trên sàn đấu (0% che cột máu) + Ngăn kéo bàn 4×7">🖥️ Top-Dock 0% Che</button>
+            <button class="sc-tab" data-img="/media/screenshots/meta_hub.png" data-cap="Kho đội hình Meta cập nhật trực tiếp, AI Gợi Bài 2-1 &amp; Chấm điểm sau trận">📚 Kho Meta &amp; Hub</button>
+          </div>
+          <div class="showcase-frame">
+            <img id="showcase-img" src="/media/screenshots/spatial_shop.png" alt="TFTOverlay v2 Preview" />
+            <div class="showcase-caption" id="showcase-caption">
+              Bọc khung Shop + tách riêng nút [F] Mua ĐKN &amp; [D] Đổi lại kèm xác suất Rolldown
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DASHBOARD (SHOWN WHEN LOGGED IN) -->
+    <section class="dashboard-section hidden" id="dashboard-section">
+      <div class="container">
+        <div class="section-head-row">
+          <div>
+            <span class="section-tag">Tài khoản &amp; Bản quyền Pro</span>
+            <h2>Xin chào, <span id="dash-user-name">Tactician</span></h2>
+            <p id="dash-user-email" class="muted"></p>
+          </div>
+          <div class="dash-head-actions">
+            <a href="/api/releases/download" class="btn btn-cyan-outline">⬇ Tải macOS v2.0.0</a>
+            <button class="btn btn-ghost" id="btn-logout">Đăng xuất</button>
+          </div>
+        </div>
+
+        <div class="dash-grid">
+          <div class="glass-card">
+            <h3>🔑 Mã Bản Quyền Pro Của Bạn</h3>
+            <p class="muted">Dán mã <code>TFTP-...</code> vào trong app macOS: <b>Kho Bài (⌥M) ➔ 🔑 Bản Quyền Pro</b> để mở khóa toàn bộ tính năng.</p>
+            <div id="dash-licenses-list" class="stack-list"></div>
+          </div>
+
+          <div class="glass-card">
+            <h3>💻 Máy Mac Đã Kích Hoạt</h3>
+            <p class="muted">Quản lý danh sách thiết bị đang sử dụng bản quyền của bạn. Có thể gỡ máy cũ bất cứ lúc nào.</p>
+            <div id="dash-devices-list" class="stack-list"></div>
+          </div>
+        </div>
+
+        <div class="glass-card" style="margin-top: 16px;">
+          <h3>🧾 Lịch Sử Thanh Toán</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Mã đơn</th>
+                  <th>Gói dịch vụ</th>
+                  <th>Số tiền</th>
+                  <th>Phương thức</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="dash-orders-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- ADMIN CONSOLE (ONLY SHOWN WHEN ROLE === 'admin') -->
+        <div class="glass-card admin-card hidden" id="admin-section" style="margin-top: 18px;">
+          <div class="section-head-row">
+            <h3>🛡️ Bảng Điều Khiển Quản Trị (Admin Console)</h3>
+            <button class="btn btn-ghost btn-sm" id="btn-refresh-admin">🔄 Làm mới số liệu</button>
+          </div>
+          <div class="kpi-row" id="admin-kpi-row"></div>
+          <div class="admin-split">
+            <div class="admin-box">
+              <h4>⚡ Cấp Nhanh License Key</h4>
+              <form id="admin-grant-form" class="form-stack">
+                <input type="email" id="grant-email" placeholder="Email tài khoản nhận key..." required />
+                <select id="grant-plan">
+                  <option value="pro_monthly">Pro Hàng Tháng (30 ngày)</option>
+                  <option value="pro_season" selected>Pro Trọn Mùa Set 19 (120 ngày)</option>
+                  <option value="pro_lifetime">Founder Trọn Đời (3 máy)</option>
+                </select>
+                <button type="submit" class="btn btn-gold">Tạo &amp; Cấp Mã TFTP Ngay</button>
+              </form>
+              <div id="admin-grant-result" class="muted" style="margin-top:8px;"></div>
+            </div>
+            <div class="admin-box">
+              <h4>☁️ OTA HUD Layouts (hud_layouts_v2)</h4>
+              <textarea id="admin-ota-json" rows="6"></textarea>
+              <button class="btn btn-cyan-outline btn-sm" id="btn-save-ota" style="margin-top:8px;">Lưu &amp; Phát Hành OTA</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CORE FEATURES -->
+    <section class="section-pad" id="features">
+      <div class="container">
+        <div class="section-center">
+          <span class="section-tag">Kiến Trúc Thương Mại Độc Quyền Apple Silicon</span>
+          <h2>Vì sao người chơi Mac chọn TFTOverlay v2?</h2>
+        </div>
+
+        <div class="features-grid">
+          <article class="glass-card">
+            <div class="feat-icon">🎯</div>
+            <h3>Tự Bắt Khung Shop &amp; Roll [D]</h3>
+            <p>Khóa biên 5 ô Shop bằng OCR đa điểm + phân tích vách ngăn <code>&lt; 1ms</code>, đọc <code>UIScale</code> từ <code>GameUserSettings.ini</code> và hỗ trợ lưới căn tay <code>⌥C</code>.</p>
+          </article>
+          <article class="glass-card">
+            <div class="feat-icon">👻</div>
+            <h3>Top-Dock 50px &amp; Ghost Mode</h3>
+            <p>Neo gọn phía trên sàn đấu, không che cột máu 8 người chơi hay cây Tộc/Hệ. Bấm <code>⌥G</code> để xuyên chuột 100% qua mọi bảng.</p>
+          </article>
+          <article class="glass-card">
+            <div class="feat-icon">🎲</div>
+            <h3>Live Rolldown Math</h3>
+            <p>Hiển thị bảng tỷ lệ ra tướng <code>1v..5v</code> theo cấp hiện tại và tính xác suất <code>% chạm 1★ / 2★</code> ngay cạnh nút Đổi lại <code>[D]</code> theo số vàng dư.</p>
+          </article>
+          <article class="glass-card">
+            <div class="feat-icon">🧭</div>
+            <h3>AI Gợi Bài Đầu Trận 2-1</h3>
+            <p>Chạm mảnh đồ đang cầm trên hàng chờ ➔ AI đối chiếu Lõi <code>2-1</code> và Shop để xếp hạng Top bài dễ vào Top 4 nhất (tránh ép bài mù quáng).</p>
+          </article>
+          <article class="glass-card">
+            <div class="feat-icon">🔍</div>
+            <h3>Dự Đoán 3 Nhà Sắp Gặp</h3>
+            <p>Theo dõi chu kỳ đối thủ ngay trong Ngăn kéo <code>Lobby</code>, khoanh đỏ 3 nhà sắp đối đầu để chủ động đảo cánh né Lốc / chủ lực địch.</p>
+          </article>
+          <article class="glass-card">
+            <div class="feat-icon">📊</div>
+            <h3>Chấm Điểm Sau Trận Tự Động</h3>
+            <p>Kết hợp <code>TFTEoGStats.json</code> do game xuất ra (100% chuẩn ToS Riot) với chuỗi HP/Vàng từng vòng để chấm hạng <code>S/A/B/C</code> và chỉ ra điểm rơi Top.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIVE META PREVIEW -->
+    <section class="section-pad alt-band" id="meta">
+      <div class="container">
+        <div class="section-head-row">
+          <div>
+            <span class="section-tag" id="meta-set-badge">Mùa 19 • Dữ liệu Meta Live</span>
+            <h2>Top Đội Hình Meta Đang Thống Trị</h2>
+            <p class="muted" id="meta-stats-summary">Đang tải dữ liệu đội hình mới nhất...</p>
+          </div>
+          <div class="filter-pills" id="meta-style-filters">
+            <button class="pill active" data-style="all">Tất cả</button>
+            <button class="pill" data-style="Fast 8">Fast 8</button>
+            <button class="pill" data-style="Fast 9">Fast 9</button>
+            <button class="pill" data-style="Reroll">Reroll</button>
+          </div>
+        </div>
+
+        <div class="meta-comps-list" id="meta-comps-list"></div>
+      </div>
+    </section>
+
+    <!-- COMMERCIAL PRICING -->
+    <section class="section-pad" id="pricing">
+      <div class="container">
+        <div class="section-center">
+          <span class="section-tag">Minh Bạch • Thanh Toán VietQR 24/7 hoặc Thẻ Quốc Tế</span>
+          <h2>Chọn Gói Phù Hợp Nhịp Leo Rank Của Bạn</h2>
+          <p class="muted">Dùng miễn phí vĩnh viễn các tính năng cốt lõi, hoặc nâng cấp Pro để mở khóa toàn bộ AI Coach &amp; Thống kê chuyên sâu.</p>
+        </div>
+
+        <div class="pricing-grid" id="pricing-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <b>♟ TFTOverlay macOS v2.0</b> — Công cụ hỗ trợ Đấu Trường Chân Lý thuần Native macOS. Không can thiệp bộ nhớ game (0% Memory Read).
+      </div>
+      <div class="muted">Hỗ trợ VietQR • Apple Silicon M1/M2/M3/M4 • macOS 14.0+</div>
+    </div>
+  </footer>
+
+  <!-- AUTH MODAL -->
+  <div class="modal-backdrop hidden" id="auth-modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div class="auth-tabs">
+          <button class="auth-tab active" id="tab-register">Đăng ký mới</button>
+          <button class="auth-tab" id="tab-login">Đăng nhập</button>
+        </div>
+        <button class="icon-close" data-close="auth-modal">✕</button>
+      </div>
+      <form id="auth-form" class="form-stack">
+        <div id="field-display-name-wrap">
+          <label>Tên hiển thị (VD: Riot ID của bạn)</label>
+          <input type="text" id="auth-name" placeholder="Ví dụ: LilbearVN" />
+        </div>
+        <div>
+          <label>Email</label>
+          <input type="email" id="auth-email" placeholder="you@example.com" required />
+        </div>
+        <div>
+          <label>Mật khẩu (tối thiểu 6 ký tự)</label>
+          <input type="password" id="auth-password" placeholder="••••••" required minlength="6" />
+        </div>
+        <div class="error-banner hidden" id="auth-error"></div>
+        <button type="submit" class="btn btn-gold btn-full" id="auth-submit-btn">Tạo Tài Khoản &amp; Tiếp Tục</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- CHECKOUT MODAL -->
+  <div class="modal-backdrop hidden" id="checkout-modal">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h3>💳 Thanh Toán Nâng Cấp <span id="ck-plan-name" class="gold-text"></span></h3>
+        <button class="icon-close" data-close="checkout-modal">✕</button>
+      </div>
+
+      <div id="ck-pending-view">
+        <div class="ck-summary">
+          <div>
+            <div class="muted">Mã đơn hàng</div>
+            <div class="mono-lg" id="ck-order-code">TFT------</div>
+          </div>
+          <div>
+            <div class="muted">Số tiền thanh toán</div>
+            <div class="price-lg" id="ck-amount">0đ</div>
+          </div>
+        </div>
+
+        <div class="ck-qr-grid">
+          <div class="qr-box">
+            <img id="ck-qr-img" alt="VietQR Payment" />
+            <div id="ck-qr-fallback" class="qr-fallback hidden">VietQR Ready</div>
+          </div>
+          <div class="ck-bank-info">
+            <div class="bank-row"><span>Ngân hàng:</span> <b id="ck-bank-id">MB Bank</b></div>
+            <div class="bank-row"><span>Số tài khoản:</span> <b id="ck-account-no">0987654321</b></div>
+            <div class="bank-row"><span>Chủ tài khoản:</span> <b id="ck-account-name">TFT OVERLAY PRO</b></div>
+            <div class="bank-row">
+              <span>Nội dung CK:</span>
+              <b class="cyan-text" id="ck-memo">TFT ...</b>
+              <button class="btn btn-ghost btn-xs" id="btn-copy-memo">Chép</button>
+            </div>
+            <p class="muted" style="margin-top:8px;font-size:12px;">
+              Hệ thống tự động kích hoạt bản quyền <code>TFTP-...</code> trong vài giây ngay khi nhận được chuyển khoản qua SePay / Webhook.
+            </p>
+            <div id="ck-sandbox-box" class="sandbox-box hidden">
+              <button class="btn btn-gold btn-full" id="btn-sandbox-confirm">⚡ Xác Nhận Thanh Toán Thử Nghiệm (Sandbox)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="ck-success-view" class="hidden success-box">
+        <div class="success-badge">✅ ĐÃ KÍCH HOẠT BẢN QUYỀN PRO!</div>
+        <p>Mã kích hoạt dành cho ứng dụng TFTOverlay trên macOS của bạn:</p>
+        <div class="license-key-hero">
+          <code id="ck-issued-key">TFTP-XXXX-XXXX-XXXX-XXXX</code>
+          <button class="btn btn-gold btn-sm" id="btn-copy-issued-key">📋 Sao chép mã</button>
+        </div>
+        <p class="muted" style="font-size:12.5px;">Mở <b>TFTOverlay.app ➔ Kho Bài (⌥M) ➔ 🔑 Bản Quyền Pro</b> và dán mã trên để mở khóa toàn bộ tính năng.</p>
+        <button class="btn btn-cyan-outline btn-full" id="btn-goto-dashboard">Đi tới Dashboard Quản Lý Thiết Bị</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="web-toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

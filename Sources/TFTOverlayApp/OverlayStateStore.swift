@@ -21,31 +21,57 @@ public final class OverlayStateStore: ObservableObject {
     @Published public var telemetry: GameTelemetry
     @Published public var recommendation: CoachRecommendation
 
-    // Sync & UI State
+    // Sync & Commercial UI v2 State
     @Published public var isSyncingMeta: Bool = false
     @Published public var syncStatusText: String = ""
     @Published public var isCollapsed: Bool = false
     @Published public var enableSpatialOverlay: Bool = true
     @Published public var targetGameCocoaFrame: CGRect? = nil
     @Published public var panelOpacity: Double = 0.95
-    @Published public var overlayMode: Int = 0 // 0 = Chiến thuật, 1 = Tra nhanh
+    @Published public var layoutStyle: Int = 0       // 0 = Ultra-Slim Top Dock, 1 = Classic Sidebar
+    @Published public var activeDrawer: Int = 0      // 0 = Closed, 1 = Board 4x7, 2 = Items & Flex, 3 = Lobby & Unlocks
+    @Published public var isGhostMode: Bool = false
+    @Published public var isCalibratingHUD: Bool = false
+    @Published public var calibrationProfile: HUDCalibrationProfile
+    @Published public var autoDimInCombat: Bool = true
+    @Published public var isCombatPhaseLikely: Bool = false
+    @Published public var overlayMode: Int = 0       // 0 = Chiến thuật, 1 = Tra nhanh (Sidebar mode)
     @Published public var quickSearchQuery: String = ""
     @Published public var hasScreenPermission: Bool
     @Published public var allowFullScreenFallback: Bool = false
     @Published public var toastMessage: String? = nil
 
+    // Pro Features State (AI Flex 2-1, Matchup Tracker, Post-Game Coach)
+    @Published public var flexSelectedComponents: [String] = []
+    @Published public var opponentEntries: [OpponentScoutEntry] = OpponentScoutEntry.defaultLobby()
+    @Published public var matchRoundCounter: Int = 0
+    @Published public var postGameHistory: [PostGameReport]
+    @Published public var preferredRiotName: String = ""
+    @Published public var currentMatchTimeline: [MatchRoundSample] = []
+
+    // Cloud Licensing & Web Portal Sync
+    @Published public var licenseStatus: LicenseStatus? = nil
+    @Published public var cloudServerURL: String = "http://127.0.0.1:4310"
+    @Published public var isActivatingLicense: Bool = false
+
     // Hub Navigation State
-    @Published public var hubSection: Int = 1 // Default to visual Top Meta Comps!
+    @Published public var hubSection: Int = 1 // 0=MyPlaybooks, 1=MetaComps, 2=Units, 3=Items, 4=Augments, 5=Flex, 6=PostGame, 7=ProLicense
     @Published public var editingPlaybook: UserPlaybook? = nil
 
     public var onLayoutHeightChanged: (() -> Void)?
     public var onCollapseChanged: ((Bool) -> Void)?
     public var onRequestOpenHub: ((Int) -> Void)?
     public var onSpatialFrameChanged: ((CGRect?) -> Void)?
+    public var onGhostModeChanged: ((Bool) -> Void)?
+    public var onCalibrationModeChanged: ((Bool) -> Void)?
 
     private var pollingTask: Task<Void, Never>?
     private var autoSyncTask: Task<Void, Never>?
     private let logPath: String?
+    private let unrealUIScale: Double
+    private var scanCycleCounter: Int = 0
+    private var lastEoGModDate: Date? = nil
+    private var lastEoGGameId: String? = nil
 
     public var activePlaybook: UserPlaybook {
         playbooks.first(where: { $0.id == activePlaybookId }) ?? playbooks[0]
@@ -57,10 +83,20 @@ public final class OverlayStateStore: ObservableObject {
         self.visionService = ScreenVisionService(engine: engine)
         self.demoController = DemoSimulatorController(snapshot: db.snapshot)
         self.logPath = logPath
+        self.unrealUIScale = HUDCalibrationStore.readUnrealUIScale()
 
         let loadedPlaybooks = PlaybookStore.loadOrSeedDefault(snapshot: db.snapshot)
         self.playbooks = loadedPlaybooks
         self.activePlaybookId = loadedPlaybooks[0].id
+        self.calibrationProfile = HUDCalibrationStore.loadProfile(winW: 2560, winH: 1440, uiScale: unrealUIScale)
+
+        let history = PostGameAnalyzer.loadHistory()
+        self.postGameHistory = history
+        self.lastEoGGameId = history.first?.id
+        if let savedLic = CloudLicenseClient.loadSaved() {
+            self.licenseStatus = savedLic
+            self.cloudServerURL = savedLic.serverURL
+        }
 
         let initialTelemetry = GameTelemetry(sourceName: "Đang chờ cửa sổ ĐTCL...")
         self.telemetry = initialTelemetry
@@ -81,7 +117,6 @@ public final class OverlayStateStore: ObservableObject {
         if enableAutoMetaSync {
             autoSyncTask?.cancel()
             autoSyncTask = Task { [weak self] in
-                // Refresh live Meta data shortly after launch and every 2 hours
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
                 while !Task.isCancelled {
                     await self?.syncLatestMetaNow(silent: true)
@@ -121,7 +156,7 @@ public final class OverlayStateStore: ObservableObject {
         isSyncingMeta = false
     }
 
-    // MARK: - Playbook Management (Multi-Strategy CRUD)
+    // MARK: - Playbook Management
 
     public func activatePlaybook(id: String, alsoCopyCode: Bool = false) {
         guard playbooks.contains(where: { $0.id == id }) else { return }
@@ -130,7 +165,7 @@ public final class OverlayStateStore: ObservableObject {
         completedUnlockApis.removeAll()
         recommendation = engine.evaluate(telemetry: telemetry, playbook: activePlaybook)
         selectedStageBoardIndex = recommendation.recommendedStageIndex
-        onSpatialFrameChanged?(enableSpatialOverlay ? targetGameCocoaFrame : nil)
+        onSpatialFrameChanged?(effectiveSpatialFrame())
         if alsoCopyCode, let stg = activePlaybook.stages.indices.contains(selectedStageBoardIndex) ? activePlaybook.stages[selectedStageBoardIndex] : activePlaybook.stages.first {
             let code = TeamCodeCodec.encode(unitApis: stg.unitApis, snapshot: db.snapshot)
             NSPasteboard.general.clearContents()
@@ -208,11 +243,180 @@ public final class OverlayStateStore: ObservableObject {
         try? PlaybookStore.saveAll(playbooks)
     }
 
-    // MARK: - Overlay Actions & OCR Loop
+    // MARK: - Commercial UX Controls (Top Dock, Drawers, Ghost Mode, Calibration)
 
     public func toggleCollapsed() {
         isCollapsed.toggle()
         onCollapseChanged?(isCollapsed)
+    }
+
+    public func toggleDrawer(_ drawer: Int) {
+        activeDrawer = (activeDrawer == drawer) ? 0 : drawer
+        onLayoutHeightChanged?()
+    }
+
+    public func setLayoutStyle(_ style: Int) {
+        layoutStyle = style
+        activeDrawer = 0
+        onLayoutHeightChanged?()
+    }
+
+    public func toggleGhostMode() {
+        isGhostMode.toggle()
+        onGhostModeChanged?(isGhostMode)
+        showToast(isGhostMode ? "👻 ĐÃ BẬT XUYÊN CHUỘT PANEL (⌥G để tắt)" : "🖱️ Đã tắt Xuyên chuột — kéo/bấm bình thường")
+    }
+
+    public func toggleCalibrationMode() {
+        isCalibratingHUD.toggle()
+        if isCalibratingHUD && !enableSpatialOverlay {
+            enableSpatialOverlay = true
+        }
+        onCalibrationModeChanged?(isCalibratingHUD)
+        onSpatialFrameChanged?(effectiveSpatialFrame())
+        if isCalibratingHUD {
+            showToast("📐 Đang mở Lưới Căn Khung HUD (⌥C)")
+        }
+    }
+
+    public func saveCalibrationProfile() {
+        HUDCalibrationStore.saveProfile(calibrationProfile)
+        if isCalibratingHUD {
+            isCalibratingHUD = false
+            onCalibrationModeChanged?(false)
+        }
+        onSpatialFrameChanged?(effectiveSpatialFrame())
+        showToast("✓ Đã lưu cấu hình khung (\(calibrationProfile.resolutionKey))!")
+    }
+
+    public func resetCalibrationProfile() {
+        let w = Double(targetGameCocoaFrame?.width ?? 2560)
+        let h = Double(targetGameCocoaFrame?.height ?? 1440)
+        var fresh = HUDCalibrationProfile.unrealDefault(winW: w, winH: h, uiScale: unrealUIScale)
+        fresh.lockedShopBounds = telemetry.detectedShopBounds
+        calibrationProfile = fresh
+        HUDCalibrationStore.saveProfile(fresh)
+        showToast("↺ Đã đặt lại vị trí chuẩn cho \(fresh.resolutionKey)")
+    }
+
+    public func autoLockCalibrationFromCurrentFrame() async {
+        await performSingleScan()
+        let w = Double(targetGameCocoaFrame?.width ?? 2560)
+        let h = Double(targetGameCocoaFrame?.height ?? 1440)
+        calibrationProfile.shopOffsetX = 0
+        calibrationProfile.shopOffsetY = 0
+        calibrationProfile.shopWidthScale = 1.0
+        calibrationProfile.buttonOffsetX = 0
+        calibrationProfile.buttonOffsetY = 0
+        calibrationProfile.augmentOffsetY = 0
+        calibrationProfile = HUDGeometryResolver.refine(
+            profile: calibrationProfile,
+            telemetry: telemetry,
+            winW: w,
+            winH: h
+        )
+        HUDCalibrationStore.saveProfile(calibrationProfile)
+        showToast("⚡ Đã tự bắt khung Shop & Nút Roll từ màn hình hiện tại!")
+    }
+
+    public func activateLicenseKey(_ rawKey: String) async {
+        guard !isActivatingLicense else { return }
+        isActivatingLicense = true
+        defer { isActivatingLicense = false }
+        do {
+            let status = try await CloudLicenseClient.shared.activate(
+                licenseKey: rawKey,
+                serverBaseURL: cloudServerURL
+            )
+            self.licenseStatus = status
+            showToast("👑 Đã kích hoạt \(status.planName) (\(status.activeDevices)/\(status.maxDevices) máy)!")
+        } catch {
+            showToast("❌ \(error.localizedDescription)")
+        }
+    }
+
+    public func deactivateLocalLicense() {
+        CloudLicenseClient.clearSaved()
+        licenseStatus = nil
+        showToast("Đã gỡ mã bản quyền khỏi máy Mac này")
+    }
+
+    public func openWebPortal() {
+        let clean = cloudServerURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let url = URL(string: clean.isEmpty ? "http://127.0.0.1:4310" : clean) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    public func addFlexComponent(_ compNameVI: String) {
+        if flexSelectedComponents.count >= 6 {
+            flexSelectedComponents.removeFirst()
+        }
+        flexSelectedComponents.append(compNameVI)
+    }
+
+    public func removeFlexComponent(at index: Int) {
+        guard flexSelectedComponents.indices.contains(index) else { return }
+        flexSelectedComponents.remove(at: index)
+    }
+
+    public func markFoughtOpponent(_ slotId: Int) {
+        matchRoundCounter += 1
+        if let idx = opponentEntries.firstIndex(where: { $0.id == slotId }) {
+            opponentEntries[idx].lastFoughtRoundOrder = matchRoundCounter
+            opponentEntries[idx].lastFoughtStage = telemetry.stage?.label ?? "R\(matchRoundCounter)"
+        }
+    }
+
+    public func toggleOpponentEliminated(_ slotId: Int) {
+        if let idx = opponentEntries.firstIndex(where: { $0.id == slotId }) {
+            opponentEntries[idx].isEliminated.toggle()
+        }
+    }
+
+    public func resetLobbyTracker() {
+        matchRoundCounter = 0
+        opponentEntries = OpponentScoutEntry.defaultLobby()
+        showToast("Đã làm mới danh sách 7 đối thủ")
+    }
+
+    public func reloadPostGameStatsFromDisk(silent: Bool = false) {
+        let url = PostGameAnalyzer.defaultEoGFileURL
+        guard FileManager.default.fileExists(atPath: url.path),
+              let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) else {
+            if !silent { showToast("Chưa tìm thấy file TFTEoGStats.json") }
+            return
+        }
+
+        let modDate = attrs[.modificationDate] as? Date
+        if silent, let modDate, modDate == lastEoGModDate {
+            return
+        }
+        lastEoGModDate = modDate
+
+        guard let data = try? Data(contentsOf: url),
+              let report = PostGameAnalyzer.parseEoGFile(
+                data: data,
+                preferredRiotName: preferredRiotName,
+                activePlaybook: activePlaybook,
+                timeline: currentMatchTimeline,
+                db: db
+              ) else {
+            if !silent { showToast("Không đọc được dữ liệu TFTEoGStats.json") }
+            return
+        }
+
+        if report.id == lastEoGGameId && silent {
+            return
+        }
+        lastEoGGameId = report.id
+        postGameHistory.removeAll { $0.id == report.id }
+        postGameHistory.insert(report, at: 0)
+        PostGameAnalyzer.saveHistory(postGameHistory)
+
+        if !silent || !postGameHistory.isEmpty {
+            showToast("🏁 Đã chấm điểm ván đấu: Top \(report.placement) • Hạng \(report.grade)")
+        }
     }
 
     public func openHub(section: Int = 0) {
@@ -260,8 +464,21 @@ public final class OverlayStateStore: ObservableObject {
         }
     }
 
+    private func effectiveSpatialFrame() -> CGRect? {
+        guard enableSpatialOverlay else { return nil }
+        if let frame = targetGameCocoaFrame { return frame }
+        if isCalibratingHUD { return NSScreen.main?.frame }
+        return nil
+    }
+
+    // MARK: - OCR Scan & Live Geometry Refinement
+
     public func performSingleScan() async {
         hasScreenPermission = ScreenVisionService.hasScreenCapturePermission()
+        scanCycleCounter += 1
+        if scanCycleCounter % 5 == 0 {
+            reloadPostGameStatsFromDisk(silent: true)
+        }
 
         if demoController.isVisible, let cgImg = demoController.captureRenderedCGImage() {
             let demoFrame = demoController.contentScreenFrame()
@@ -287,11 +504,24 @@ public final class OverlayStateStore: ObservableObject {
     }
 
     private func updateSpatialTargetFrame(_ frame: CGRect?) {
-        let effective = enableSpatialOverlay ? frame : nil
         if targetGameCocoaFrame != frame {
             targetGameCocoaFrame = frame
+            if let frame {
+                let targetKey = HUDCalibrationProfile.resolutionKey(
+                    winW: Double(frame.width),
+                    winH: Double(frame.height),
+                    uiScale: unrealUIScale
+                )
+                if calibrationProfile.resolutionKey != targetKey {
+                    calibrationProfile = HUDCalibrationStore.loadProfile(
+                        winW: Double(frame.width),
+                        winH: Double(frame.height),
+                        uiScale: unrealUIScale
+                    )
+                }
+            }
         }
-        onSpatialFrameChanged?(effective)
+        onSpatialFrameChanged?(effectiveSpatialFrame())
     }
 
     private func applyScannedTelemetry(_ incoming: GameTelemetry, targetFrame: CGRect?) {
@@ -305,7 +535,32 @@ public final class OverlayStateStore: ObservableObject {
 
         if merged.stage != prevStage {
             dismissedAugmentsForStage = nil
+            if let st = merged.stage {
+                if st.label == "1-1" || st.label == "1-2" || (st.major == 2 && st.minor == 1 && (prevStage?.major ?? 0) >= 4) {
+                    currentMatchTimeline.removeAll()
+                }
+                currentMatchTimeline.append(
+                    MatchRoundSample(stageLabel: st.label, hp: merged.playerHP, level: merged.level, gold: merged.gold)
+                )
+            }
         }
+
+        // Auto-refine HUD calibration from real OCR anchors & pixel shop grid
+        if let frame = targetFrame {
+            let refined = HUDGeometryResolver.refine(
+                profile: calibrationProfile,
+                telemetry: incoming,
+                winW: Double(frame.width),
+                winH: Double(frame.height)
+            )
+            if refined != calibrationProfile {
+                calibrationProfile = refined
+            }
+        }
+
+        // Heuristic Combat Detection: Shop disappears or stage timer/combat cues -> dim drawers slightly if autoDim enabled
+        let shopVisibleInFrame = !incoming.shopUnits.isEmpty || incoming.detectedShopBounds != nil || incoming.rerollButtonAnchor != nil
+        isCombatPhaseLikely = autoDimInCombat && targetFrame != nil && !shopVisibleInFrame && incoming.matchedAugments.isEmpty
 
         let hadAugs = !self.recommendation.augmentAdvices.isEmpty
         self.telemetry = merged
@@ -338,7 +593,7 @@ public final class OverlayStateStore: ObservableObject {
     public func showToast(_ msg: String) {
         toastMessage = msg
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            try? await Task.sleep(nanoseconds: 2_200_000_000)
             if self.toastMessage == msg {
                 self.toastMessage = nil
             }

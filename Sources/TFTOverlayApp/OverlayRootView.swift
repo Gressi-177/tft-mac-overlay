@@ -4,8 +4,9 @@ import TFTDomain
 public struct OverlayRootView: View {
     @ObservedObject var store: OverlayStateStore
     @State private var showSettingsPopover: Bool = false
-    @State private var selectedAltOpenerIndex: Int = 0 // 0 = Main opener, 1..N = Alt openers
+    @State private var selectedAltOpenerIndex: Int = 0
     @State private var selectedComponentFilter: String = "Tất cả"
+    @State private var itemDrawerTab: Int = 0 // 0=Holders, 1=Leftover, 2=Flex 2-1
 
     public init(store: OverlayStateStore) {
         self.store = store
@@ -32,22 +33,523 @@ public struct OverlayRootView: View {
         Set(store.recommendation.highlightedShopUnits.map(\.apiName))
     }
 
+    private var effectiveOpacity: Double {
+        if store.isGhostMode {
+            return max(0.35, store.panelOpacity * 0.62)
+        }
+        if store.isCombatPhaseLikely && store.activeDrawer == 0 {
+            return max(0.48, store.panelOpacity * 0.72)
+        }
+        return store.panelOpacity
+    }
+
     public var body: some View {
         Group {
             if store.isCollapsed {
                 OverlayCollapsedPill(store: store, step: currentStep)
+            } else if store.layoutStyle == 0 {
+                topDockCommercialView
             } else {
-                expandedCoachGPSView
+                expandedSidebarView
             }
         }
-        .opacity(store.panelOpacity)
+        .opacity(effectiveOpacity)
         .onChange(of: store.selectedStageBoardIndex) { _, _ in
             selectedAltOpenerIndex = 0
             store.onLayoutHeightChanged?()
         }
+        .onChange(of: store.activeDrawer) { _, _ in
+            store.onLayoutHeightChanged?()
+        }
+        .onChange(of: itemDrawerTab) { _, _ in
+            store.onLayoutHeightChanged?()
+        }
     }
 
-    private var expandedCoachGPSView: some View {
+    // MARK: - V2 Commercial Ultra-Slim Top Dock + Context Drawers (Zero Screen Clutter!)
+
+    private var topDockCommercialView: some View {
+        let step = currentStep
+        let liveLv = store.telemetry.level ?? step.targetLevel
+        let shopOdds = ShopOddsAndMath.odds(forLevel: liveLv)
+        let carrySet = Set(store.activePlaybook.carries.map(\.unitApi))
+        let holderItemsMap: [String: [String]] = Dictionary(
+            step.itemHolders.map { ($0.holderApi, $0.itemsVI) },
+            uniquingKeysWith: { first, _ in first }
+        )
+
+        return VStack(alignment: .leading, spacing: 6) {
+            // ROW 1: Comp Switcher + Live Telemetry + Target Portraits + 3 Context Drawer Buttons + Controls
+            HStack(spacing: 6) {
+                Menu {
+                    Section("Bài Tủ Đã Lưu") {
+                        ForEach(store.playbooks) { pb in
+                            let diff = pb.difficulty(db: store.db).shortBadge
+                            Button(action: { store.activatePlaybook(id: pb.id, alsoCopyCode: true) }) {
+                                Text("\(pb.id == store.activePlaybookId ? "✓ " : "")[\(diff)] \(pb.title) (\(pb.playstyle.rawValue))")
+                            }
+                        }
+                    }
+                    Divider()
+                    Section("Đổi Nhanh Đội Hình Meta Hạng S") {
+                        ForEach(store.db.snapshot.comps.prefix(14)) { comp in
+                            let diff = comp.difficulty(db: store.db).shortBadge
+                            Button(action: { store.useMetaCompImmediately(comp) }) {
+                                Text("[\(comp.tier) • \(diff)] \(comp.title) (TB \(String(format: "%.2f", comp.avgPlacement)))")
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(UITheme.signalColor(store.recommendation.tempoSignal))
+                            .frame(width: 7, height: 7)
+                        Text(store.activePlaybook.title)
+                            .font(.system(size: 11, weight: .heavy))
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: 138, alignment: .leading)
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 4)
+                .background(UITheme.cardBg)
+                .cornerRadius(7)
+
+                // Live Telemetry Chip
+                HStack(spacing: 4) {
+                    Text(store.telemetry.stage?.label ?? step.stageHint)
+                        .font(.system(size: 10.5, weight: .black, design: .monospaced))
+                        .foregroundColor(UITheme.accentCyan)
+                    if let hp = store.telemetry.playerHP {
+                        Text("\(hp)❤️")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(UITheme.signalColor(store.recommendation.tempoSignal))
+                    }
+                    if let g = store.telemetry.gold {
+                        Text("\(g)💰")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.yellow)
+                    }
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .background(Color.white.opacity(0.06))
+                .cornerRadius(6)
+
+                // Live Target Units Strip (with green Shop match ring + mini BiS dot indicator)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(step.unitApis.prefix(9), id: \.self) { api in
+                            if let u = store.db.unitsByApi[api] {
+                                let inShop = inShopApiSet.contains(api)
+                                let isCarry = carrySet.contains(api)
+                                let items = holderItemsMap[api] ?? store.activePlaybook.resolvedItems(for: api, on: step.unitApis, db: store.db)
+                                ZStack(alignment: .bottom) {
+                                    CachedRemoteImage(
+                                        url: MetaDatabase.cdnUnitURL(apiName: u.apiName),
+                                        fallbackText: u.nameVI,
+                                        fallbackColor: UITheme.costColor(u.cost),
+                                        size: 27,
+                                        cornerRadius: 5
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 5)
+                                            .stroke(inShop ? Color.green : (isCarry ? Color.yellow : UITheme.costColor(u.cost).opacity(0.85)), lineWidth: inShop ? 2.2 : 1.2)
+                                    )
+                                    .shadow(color: inShop ? Color.green.opacity(0.7) : .clear, radius: 4)
+
+                                    if !items.isEmpty {
+                                        HStack(spacing: 1) {
+                                            ForEach(Array(items.prefix(3).enumerated()), id: \.offset) { _, it in
+                                                CachedRemoteImage(
+                                                    url: store.db.itemIconURL(forNameVI: it),
+                                                    fallbackText: it,
+                                                    fallbackColor: .orange,
+                                                    size: 9,
+                                                    cornerRadius: 2
+                                                )
+                                            }
+                                        }
+                                        .padding(1)
+                                        .background(Color.black.opacity(0.75))
+                                        .cornerRadius(2.5)
+                                        .offset(y: 2)
+                                    }
+                                }
+                                .help("\(u.nameVI) (\(u.cost)v)" + (items.isEmpty ? "" : " • \(items.joined(separator: ", "))"))
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: 280, minHeight: 30, maxHeight: 30)
+
+                Spacer(minLength: 2)
+
+                // 3 Context Drawer Pills
+                HStack(spacing: 4) {
+                    drawerTogglePill(id: 1, title: "♟ Bàn \(step.targetLevel)")
+                    drawerTogglePill(id: 2, title: "⚔️ Đồ & Flex")
+                    drawerTogglePill(id: 3, title: "🔍 Lobby")
+                }
+
+                // Utility Icons
+                HStack(spacing: 3.5) {
+                    Button(action: { store.copyTeamCode(for: step) }) {
+                        Text("📋")
+                            .font(.system(size: 11))
+                            .frame(width: 24, height: 24)
+                            .background(UITheme.accentCyan.opacity(0.22))
+                            .cornerRadius(6)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Chép mã đội hình bước này")
+
+                    Button(action: { store.toggleGhostMode() }) {
+                        Text("👻")
+                            .font(.system(size: 11))
+                            .frame(width: 24, height: 24)
+                            .background(store.isGhostMode ? Color.green.opacity(0.28) : Color.white.opacity(0.08))
+                            .cornerRadius(6)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Bật/Tắt Xuyên Chuột Panel (⌥G)")
+
+                    Button(action: { store.toggleCalibrationMode() }) {
+                        Text("📐")
+                            .font(.system(size: 11))
+                            .frame(width: 24, height: 24)
+                            .background(store.isCalibratingHUD ? Color.cyan.opacity(0.32) : Color.white.opacity(0.08))
+                            .cornerRadius(6)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Căn khung Shop & Nút Roll trực quan (⌥C)")
+
+                    Button(action: { showSettingsPopover.toggle() }) {
+                        Text("⚙️")
+                            .font(.system(size: 11))
+                            .frame(width: 24, height: 24)
+                            .background(Color.white.opacity(0.08))
+                            .cornerRadius(6)
+                    }
+                    .buttonStyle(.plain)
+                    .popover(isPresented: $showSettingsPopover, arrowEdge: .bottom) {
+                        OverlaySettingsPopover(store: store, showSettingsPopover: $showSettingsPopover)
+                    }
+
+                    Button(action: { store.toggleCollapsed() }) {
+                        Text("—")
+                            .font(.system(size: 11, weight: .black))
+                            .frame(width: 22, height: 24)
+                            .background(Color.white.opacity(0.08))
+                            .foregroundColor(.white)
+                            .cornerRadius(6)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Thu gọn (⌥T)")
+                }
+            }
+
+            // ROW 2: Compact F / D Cue + Level Shop Roll Odds + Rolldown Math Summary
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    Text("F").font(.system(size: 9, weight: .black, design: .monospaced)).padding(.horizontal, 4).padding(.vertical, 1).background(Color.purple).foregroundColor(.white).cornerRadius(3)
+                    Text(step.levelAction).font(.system(size: 10, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                }
+
+                HStack(spacing: 4) {
+                    let dColor = rollColor(for: step.rollTone)
+                    Text("D").font(.system(size: 9, weight: .black, design: .monospaced)).padding(.horizontal, 4).padding(.vertical, 1).background(dColor).foregroundColor(.black).cornerRadius(3)
+                    Text(step.rollAction).font(.system(size: 10, weight: .heavy)).foregroundColor(dColor).lineLimit(1)
+                }
+
+                Spacer(minLength: 4)
+
+                // Shop Roll Odds by Level
+                HStack(spacing: 4) {
+                    Text("Cấp \(shopOdds.level):")
+                        .font(.system(size: 9.5, weight: .heavy))
+                        .foregroundColor(.white.opacity(0.65))
+                    ForEach(0..<5, id: \.self) { idx in
+                        let pct = shopOdds.probabilities[idx]
+                        if pct > 0 {
+                            Text("\(idx + 1)v \(pct)%")
+                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                .foregroundColor(UITheme.costColor(idx + 1))
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 1)
+                                .background(UITheme.costColor(idx + 1).opacity(0.12))
+                                .cornerRadius(3.5)
+                        }
+                    }
+                }
+
+                if let math = store.recommendation.rolldownMathSummary, step.rollTone != "hold" {
+                    Text("• \(math)")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundColor(Color(red: 0.45, green: 0.95, blue: 0.65))
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 4)
+            .background(Color.white.opacity(0.045))
+            .cornerRadius(7)
+
+            if store.isGhostMode {
+                HStack {
+                    Text("👻 CHẾ ĐỘ XUYÊN CHUỘT ĐANG BẬT — Click xuyên qua bảng bình thường • Bấm ⌥G để tương tác lại")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundColor(.green)
+                    Spacer()
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Color.green.opacity(0.14))
+                .cornerRadius(6)
+            }
+
+            if !store.hasScreenPermission && !store.demoController.isVisible {
+                PermissionWarningStrip(store: store)
+            }
+
+            if let warn = store.recommendation.bailoutWarning {
+                BailoutWarningBanner(warning: warn) {
+                    store.switchToEasyRecommendedComp()
+                }
+            }
+
+            if showAugmentsBanner {
+                VisualAugmentPopupView(store: store)
+            }
+
+            // CONTEXT DRAWER (Opens only on demand!)
+            if store.activeDrawer == 1 {
+                boardContextDrawer(step: step)
+            } else if store.activeDrawer == 2 {
+                itemsAndFlexContextDrawer(step: step)
+            } else if store.activeDrawer == 3 {
+                lobbyAndUnlocksContextDrawer()
+            }
+        }
+        .padding(9)
+        .frame(width: 786)
+        .background(UITheme.bgDark.opacity(0.96))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(store.isGhostMode ? Color.green.opacity(0.5) : UITheme.cardBorder, lineWidth: 1))
+        .cornerRadius(12)
+        .overlay(alignment: .top) {
+            toastBannerView
+        }
+    }
+
+    private func drawerTogglePill(id: Int, title: String) -> some View {
+        let active = store.activeDrawer == id
+        return Button(action: { store.toggleDrawer(id) }) {
+            Text(title)
+                .font(.system(size: 10, weight: .bold))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4.5)
+                .background(active ? UITheme.accentCyan : Color.white.opacity(0.09))
+                .foregroundColor(active ? .black : .white.opacity(0.92))
+                .cornerRadius(6)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func boardContextDrawer(step: CompStepPlan) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            StepTimelineNavigator(
+                stages: store.activePlaybook.stages,
+                selectedIndex: Binding(
+                    get: { currentStepIndex },
+                    set: { store.selectedStageBoardIndex = $0 }
+                ),
+                liveRecommendedIndex: store.recommendation.recommendedStageIndex
+            )
+
+            HStack(alignment: .top, spacing: 8) {
+                Board4x7SectionView(
+                    store: store,
+                    step: step,
+                    selectedAltIndex: $selectedAltOpenerIndex,
+                    inShopApis: inShopApiSet
+                )
+
+                VStack(alignment: .leading, spacing: 6) {
+                    StepCommandActionBox(
+                        step: step,
+                        telemetry: store.telemetry,
+                        recommendation: store.recommendation
+                    )
+                    if !step.benchHoldApis.isEmpty {
+                        BenchHoldStripView(store: store, benchApis: step.benchHoldApis, inShopApis: inShopApiSet)
+                    }
+                    if !step.transitionOutApis.isEmpty && step.targetLevel >= 8 {
+                        TransitionDiffStripView(store: store, outApis: step.transitionOutApis, inApis: step.transitionInApis)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private func itemsAndFlexContextDrawer(step: CompStepPlan) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                drawerSubTabPill("🎒 Cầm hộ & Công thức", active: itemDrawerTab == 0) { itemDrawerTab = 0 }
+                drawerSubTabPill("⚔️ Dư mảnh đồ lẻ?", active: itemDrawerTab == 1) { itemDrawerTab = 1 }
+                drawerSubTabPill("🧭 AI Gợi Bài 2-1 (Flex)", active: itemDrawerTab == 2) { itemDrawerTab = 2 }
+                Spacer()
+                Button("Mở Kho Đầy Đủ (⌥M) ➔") { store.openHub(section: itemDrawerTab == 2 ? 5 : 3) }
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(UITheme.accentCyan)
+                    .buttonStyle(.plain)
+            }
+
+            if itemDrawerTab == 0 {
+                StepItemHoldersCard(store: store, step: step) {
+                    itemDrawerTab = 1
+                }
+            } else if itemDrawerTab == 1 {
+                InGameLeftoverComponentCard(
+                    store: store,
+                    currentStep: step,
+                    selectedComponentFilter: $selectedComponentFilter,
+                    onBack: { itemDrawerTab = 0 }
+                )
+            } else {
+                FlexLineFinderInlineView(store: store)
+            }
+        }
+    }
+
+    private func lobbyAndUnlocksContextDrawer() -> some View {
+        let nextIds = OpponentScoutEntry.nextLikelyOpponentIds(from: store.opponentEntries)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                // Matchup Tracker ("3 Nhà Sắp Gặp")
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Text("🔍 DỰ ĐOÁN 3 NHÀ SẮP GẶP (Bấm nhà vừa đánh xong)")
+                            .font(.system(size: 10, weight: .heavy))
+                            .foregroundColor(UITheme.accentCyan)
+                        Spacer()
+                        Button("Làm mới") { store.resetLobbyTracker() }
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundColor(.white.opacity(0.65))
+                            .buttonStyle(.plain)
+                    }
+
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 5) {
+                        ForEach(store.opponentEntries) { opp in
+                            let isLikelyNext = nextIds.contains(opp.id)
+                            HStack(spacing: 5) {
+                                Circle()
+                                    .fill(opp.isEliminated ? Color.gray : (isLikelyNext ? Color.red : Color.green.opacity(0.6)))
+                                    .frame(width: 7, height: 7)
+                                Text(opp.name)
+                                    .font(.system(size: 10.5, weight: isLikelyNext ? .heavy : .semibold))
+                                    .foregroundColor(opp.isEliminated ? .white.opacity(0.35) : .white)
+                                    .strikethrough(opp.isEliminated)
+                                if isLikelyNext && !opp.isEliminated {
+                                    Text("SẮP GẶP")
+                                        .font(.system(size: 8, weight: .black))
+                                        .padding(.horizontal, 4).padding(.vertical, 1)
+                                        .background(Color.red.opacity(0.85))
+                                        .foregroundColor(.white)
+                                        .cornerRadius(3)
+                                } else if let st = opp.lastFoughtStage {
+                                    Text("(\(st))")
+                                        .font(.system(size: 9))
+                                        .foregroundColor(.white.opacity(0.55))
+                                }
+                                Spacer()
+                                Button(action: { store.markFoughtOpponent(opp.id) }) {
+                                    Text("Vừa gặp")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .padding(.horizontal, 5).padding(.vertical, 2)
+                                        .background(Color.white.opacity(0.10))
+                                        .cornerRadius(4)
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(opp.isEliminated)
+
+                                Button(action: { store.toggleOpponentEliminated(opp.id) }) {
+                                    Text(opp.isEliminated ? "↺" : "☠️")
+                                        .font(.system(size: 9.5))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 7).padding(.vertical, 4)
+                            .background(isLikelyNext && !opp.isEliminated ? Color.red.opacity(0.14) : Color.white.opacity(0.05))
+                            .cornerRadius(6)
+                        }
+                    }
+                }
+                .padding(8)
+                .background(UITheme.cardBg)
+                .cornerRadius(9)
+                .frame(maxWidth: .infinity)
+
+                // Unlock Tasks & Post-Game Link
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("🔓 NHIỆM VỤ MỞ KHÓA SET 19")
+                        .font(.system(size: 10, weight: .heavy))
+                        .foregroundColor(.yellow)
+                    if store.recommendation.unlockTasks.isEmpty {
+                        Text("Bài hiện tại không có tướng khóa đặc biệt.")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(.white.opacity(0.65))
+                    } else {
+                        UnlockMiniStripView(store: store)
+                    }
+                    Spacer(minLength: 0)
+                    Button(action: {
+                        store.reloadPostGameStatsFromDisk(silent: false)
+                        store.openHub(section: 6)
+                    }) {
+                        Text("📊 Chấm Điểm Ván Đấu (TFTEoGStats)")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(UITheme.accentCyan.opacity(0.20))
+                            .foregroundColor(UITheme.accentCyan)
+                            .cornerRadius(7)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(8)
+                .frame(width: 240)
+                .background(UITheme.cardBg)
+                .cornerRadius(9)
+            }
+        }
+    }
+
+    private func drawerSubTabPill(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 10, weight: .bold))
+                .padding(.horizontal, 9).padding(.vertical, 4.5)
+                .background(active ? UITheme.accentCyan : Color.white.opacity(0.08))
+                .foregroundColor(active ? .black : .white.opacity(0.88))
+                .cornerRadius(6)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func rollColor(for tone: String) -> Color {
+        switch tone {
+        case "allin": return Color(red: 1.0, green: 0.44, blue: 0.36)
+        case "slow": return Color(red: 1.0, green: 0.80, blue: 0.25)
+        default: return UITheme.accentCyan
+        }
+    }
+
+    // MARK: - Classic Compact Sidebar (Optional Fallback Layout)
+
+    private var expandedSidebarView: some View {
         VStack(alignment: .leading, spacing: 8) {
             OverlayHeaderBar(store: store, showSettingsPopover: $showSettingsPopover)
 
@@ -130,18 +632,128 @@ public struct OverlayRootView: View {
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(UITheme.cardBorder, lineWidth: 1))
         .cornerRadius(14)
         .overlay(alignment: .top) {
-            if let toast = store.toastMessage {
-                Text(toast)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(.black)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
-                    .background(Color(red: 0.30, green: 0.95, blue: 0.65))
-                    .cornerRadius(8)
-                    .shadow(radius: 4)
-                    .padding(.top, 8)
+            toastBannerView
+        }
+    }
+
+    @ViewBuilder
+    private var toastBannerView: some View {
+        if let toast = store.toastMessage {
+            Text(toast)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(.black)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(Color(red: 0.30, green: 0.95, blue: 0.65))
+                .cornerRadius(8)
+                .shadow(radius: 4)
+                .padding(.top, 8)
+        }
+    }
+}
+
+// MARK: - Inline AI Flex Line Finder (2-1 / 3-2)
+
+private struct FlexLineFinderInlineView: View {
+    @ObservedObject var store: OverlayStateStore
+
+    var body: some View {
+        let matches = FlexLineFinder.rankComps(
+            componentsVI: store.flexSelectedComponents,
+            augments: store.telemetry.matchedAugments,
+            shopUnits: store.telemetry.shopUnits,
+            db: store.db,
+            limit: 4
+        )
+
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Text("Chọn mảnh đồ đang có (bấm nhiều lần nếu trùng mảnh):")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(.white.opacity(0.85))
+                Spacer()
+                if !store.flexSelectedComponents.isEmpty {
+                    Button("Xóa hết") { store.flexSelectedComponents.removeAll() }
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundColor(.orange)
+                        .buttonStyle(.plain)
+                }
+            }
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 5), spacing: 4) {
+                ForEach(MetaDatabase.componentNameMap, id: \.api) { comp in
+                    Button(action: { store.addFlexComponent(comp.nameVI) }) {
+                        HStack(spacing: 4) {
+                            CachedRemoteImage(url: MetaDatabase.cdnItemURL(apiName: comp.api), fallbackText: comp.shortLabel, fallbackColor: .orange, size: 17, cornerRadius: 3.5)
+                            Text(comp.shortLabel).font(.system(size: 9, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 3.5)
+                        .background(Color.white.opacity(0.08)).cornerRadius(5)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if !store.flexSelectedComponents.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 5) {
+                        Text("Đang cầm:").font(.system(size: 9.5, weight: .bold)).foregroundColor(.yellow)
+                        ForEach(Array(store.flexSelectedComponents.enumerated()), id: \.offset) { idx, name in
+                            Button(action: { store.removeFlexComponent(at: idx) }) {
+                                HStack(spacing: 3) {
+                                    CachedRemoteImage(url: store.db.itemIconURL(forNameVI: name), fallbackText: name, fallbackColor: .orange, size: 15, cornerRadius: 3)
+                                    Text("✕").font(.system(size: 8, weight: .black)).foregroundColor(.white.opacity(0.7))
+                                }
+                                .padding(.horizontal, 5).padding(.vertical, 2)
+                                .background(Color.orange.opacity(0.18))
+                                .cornerRadius(4)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+            VStack(spacing: 5) {
+                ForEach(matches) { m in
+                    HStack(spacing: 8) {
+                        Text("\(m.matchScore)%")
+                            .font(.system(size: 11, weight: .black, design: .monospaced))
+                            .foregroundColor(.black)
+                            .padding(.horizontal, 6).padding(.vertical, 4)
+                            .background(m.matchScore >= 75 ? Color.green : UITheme.accentCyan)
+                            .cornerRadius(6)
+
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("[\(m.comp.tier) • \(m.comp.difficulty(db: store.db).shortBadge)] \(m.comp.title)")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                            Text(m.reasonVI)
+                                .font(.system(size: 9.5))
+                                .foregroundColor(.white.opacity(0.72))
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Button("▶ Chốt & Chép Mã") {
+                            store.useMetaCompImmediately(m.comp)
+                        }
+                        .font(.system(size: 10, weight: .bold))
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Color.green)
+                        .foregroundColor(.black)
+                        .cornerRadius(5)
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 5)
+                    .background(UITheme.cardBg)
+                    .cornerRadius(7)
+                }
             }
         }
+        .padding(8)
+        .background(Color.white.opacity(0.04))
+        .cornerRadius(9)
     }
 }
 
@@ -197,7 +809,7 @@ private struct OverlayCollapsedPill: View {
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 12)
-        .frame(width: 422, height: 38)
+        .frame(width: 440, height: 38)
         .background(UITheme.bgDark.opacity(0.96))
         .overlay(
             RoundedRectangle(cornerRadius: 11)
@@ -380,7 +992,6 @@ private struct StepCommandActionBox: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // Live OCR bar + Stage label
             HStack(spacing: 6) {
                 Text("📍 BƯỚC HIỆN TẠI: \(step.title.uppercased()) (\(step.stageHint))")
                     .font(.system(size: 10, weight: .heavy))
@@ -401,7 +1012,6 @@ private struct StepCommandActionBox: View {
                 }
             }
 
-            // 2 Crystal-clear Command Badges: LEVEL (F) & ROLL (D)
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("⬆️ PHÍM F (LÊN CẤP)")
@@ -436,7 +1046,6 @@ private struct StepCommandActionBox: View {
                 .cornerRadius(7)
             }
 
-            // Concrete step-by-step instructions
             ForEach(Array(step.checklist.enumerated()), id: \.offset) { idx, line in
                 HStack(alignment: .top, spacing: 5) {
                     Text("\(idx + 1).")
@@ -484,6 +1093,9 @@ private struct Board4x7SectionView: View {
             uniquingKeysWith: { first, _ in first }
         )
         let newUnitSet = Set(step.transitionInApis)
+        let compact = store.layoutStyle == 0
+        let avatarSz: CGFloat = compact ? 34 : 42
+        let cellW: CGFloat = compact ? 41 : 51
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
@@ -514,7 +1126,7 @@ private struct Board4x7SectionView: View {
 
             if !step.altOpeners.isEmpty {
                 HStack(spacing: 5) {
-                    Text("Đổi khung giữ máu:")
+                    Text("Khung giữ máu:")
                         .font(.system(size: 9.5, weight: .semibold))
                         .foregroundColor(.white.opacity(0.55))
 
@@ -544,10 +1156,9 @@ private struct Board4x7SectionView: View {
                 }
             }
 
-            // 4x7 Hex Grid (Row 0 = Hàng 1 Đầu ... Row 3 = Hàng 4 Góc Sau)
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: compact ? 3.5 : 5) {
                 ForEach(0..<4, id: \.self) { r in
-                    HStack(spacing: 5) {
+                    HStack(spacing: compact ? 3.5 : 5) {
                         ForEach(0..<7, id: \.self) { c in
                             if let p = cellMap[r * 7 + c], let u = store.db.unitsByApi[p.unitApi] {
                                 let items = holderItemsMap[u.apiName] ?? store.activePlaybook.resolvedItems(for: u.apiName, on: data.apis, db: store.db)
@@ -559,27 +1170,27 @@ private struct Board4x7SectionView: View {
                                     db: store.db,
                                     isInShop: inShop || isNewlyAdded,
                                     highlightLabel: inShop ? "MUA" : "+MỚI",
-                                    avatarSize: 42,
+                                    avatarSize: avatarSz,
                                     showName: true
                                 )
-                                .frame(width: 51)
+                                .frame(width: cellW)
                             } else {
                                 VStack(spacing: 2) {
-                                    RoundedRectangle(cornerRadius: 7)
+                                    RoundedRectangle(cornerRadius: 6)
                                         .fill(Color.white.opacity(0.035))
                                         .overlay(
-                                            RoundedRectangle(cornerRadius: 7)
+                                            RoundedRectangle(cornerRadius: 6)
                                                 .stroke(Color.white.opacity(0.08), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
                                         )
-                                        .frame(width: 42, height: 42)
+                                        .frame(width: avatarSz, height: avatarSz)
                                     Text(" ")
-                                        .font(.system(size: 9))
+                                        .font(.system(size: 8))
                                 }
-                                .frame(width: 51)
+                                .frame(width: cellW)
                             }
                         }
                     }
-                    .padding(.leading, r % 2 == 1 ? 12 : 0)
+                    .padding(.leading, r % 2 == 1 ? (compact ? 9 : 12) : 0)
                 }
             }
         }
@@ -599,7 +1210,7 @@ private struct BenchHoldStripView: View {
     var body: some View {
         let units = benchApis.compactMap { store.db.unitsByApi[$0] }
         return VStack(alignment: .leading, spacing: 4) {
-            Text("🪑 MUA CẤT HÀNG CHỜ (Chỉ mua khi còn ≥ 50v — CHƯA bỏ vào sân!):")
+            Text("🪑 MUA CẤT HÀNG CHỜ (Chỉ mua khi còn ≥ 50v):")
                 .font(.system(size: 9.5, weight: .heavy))
                 .foregroundColor(.orange)
 
@@ -831,28 +1442,29 @@ private struct VisualAugmentPopupView: View {
 private struct UnlockMiniStripView: View {
     @ObservedObject var store: OverlayStateStore
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 5) {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: 4) {
                 ForEach(store.recommendation.unlockTasks) { task in
                     let done = store.completedUnlockApis.contains(task.unitApi)
                     Button(action: { store.toggleUnlockDone(task.unitApi) }) {
-                        HStack(spacing: 4) {
+                        HStack(spacing: 5) {
                             CachedRemoteImage(url: MetaDatabase.cdnUnitURL(apiName: task.unitApi), fallbackText: task.unitNameVI, fallbackColor: UITheme.costColor(task.cost), size: 20, cornerRadius: 4)
                             Text((done ? "✓ " : "🔓 ") + task.unitNameVI + ": " + task.conditionVI)
                                 .font(.system(size: 9.5, weight: .semibold))
-                                .foregroundColor(done ? .green : .white.opacity(0.85))
-                                .lineLimit(1)
+                                .foregroundColor(done ? .green : .white.opacity(0.88))
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
                         }
                         .padding(.horizontal, 7).padding(.vertical, 4)
-                        .frame(maxWidth: 220, alignment: .leading)
-                        .background(done ? Color.green.opacity(0.18) : UITheme.cardBg)
+                        .background(done ? Color.green.opacity(0.18) : Color.white.opacity(0.06))
                         .cornerRadius(6)
                     }
                     .buttonStyle(.plain)
-                    .help("\(task.unitNameVI): \(task.conditionVI)")
                 }
             }
         }
+        .frame(maxHeight: 150)
     }
 }
 
@@ -885,10 +1497,12 @@ private struct InGameLeftoverComponentCard: View {
                 Text("Bấm vào mảnh đồ bạn đang dư trên hàng chờ:")
                     .font(.system(size: 11, weight: .bold)).foregroundColor(.white)
                 Spacer()
-                Button("← Quay lại bàn cờ", action: onBack)
-                    .font(.system(size: 10.5, weight: .bold))
-                    .foregroundColor(UITheme.accentCyan)
-                    .buttonStyle(.plain)
+                if store.layoutStyle == 1 {
+                    Button("← Quay lại bàn cờ", action: onBack)
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundColor(UITheme.accentCyan)
+                        .buttonStyle(.plain)
+                }
             }
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 5), spacing: 5) {
@@ -930,7 +1544,7 @@ private struct InGameLeftoverComponentCard: View {
                     }
                 }
             }
-            .frame(height: 240)
+            .frame(height: 190)
         }
         .padding(9)
         .background(UITheme.cardBg)
@@ -944,12 +1558,23 @@ private struct OverlaySettingsPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Cài Đặt Overlay").font(.system(size: 12, weight: .bold))
+            Text("Cài Đặt Overlay v2").font(.system(size: 12, weight: .bold))
+
+            Picker("Kiểu bảng:", selection: Binding(
+                get: { store.layoutStyle },
+                set: { store.setLayoutStyle($0) }
+            )) {
+                Text("Top-Dock (0% che)").tag(0)
+                Text("Cột Phải (Cũ)").tag(1)
+            }
+            .pickerStyle(.segmented)
+
             HStack {
                 Text("Độ trong suốt:").font(.system(size: 11))
-                Slider(value: $store.panelOpacity, in: 0.55...1.0).frame(width: 110)
+                Slider(value: $store.panelOpacity, in: 0.55...1.0).frame(width: 115)
             }
-            Toggle("🎯 Đè trực tiếp lên ô Shop & thẻ Lõi (Xuyên chuột)", isOn: Binding(
+
+            Toggle("🎯 Đè trực tiếp lên Shop, Lõi & Nút Roll", isOn: Binding(
                 get: { store.enableSpatialOverlay },
                 set: { val in
                     store.enableSpatialOverlay = val
@@ -957,14 +1582,29 @@ private struct OverlaySettingsPopover: View {
                 }
             ))
             .font(.system(size: 11, weight: .semibold))
-            Toggle("Quét toàn màn hình (nếu màn hình tỉ lệ lạ)", isOn: $store.allowFullScreenFallback)
+
+            Toggle("👻 Chế độ Xuyên chuột Panel (⌥G)", isOn: Binding(
+                get: { store.isGhostMode },
+                set: { _ in store.toggleGhostMode() }
+            ))
+            .font(.system(size: 11))
+
+            Toggle("Tự làm mờ khi Giao Tranh (Combat)", isOn: $store.autoDimInCombat)
                 .font(.system(size: 11))
+
+            Toggle("Quét toàn màn hình (nếu tỉ lệ lạ)", isOn: $store.allowFullScreenFallback)
+                .font(.system(size: 11))
+
             Divider()
-            HStack(spacing: 8) {
-                Button(store.isSyncingMeta ? "⏳ Đang tải..." : "🔄 Cập nhật Meta") {
+            HStack(spacing: 6) {
+                Button("📐 Căn Khung (⌥C)") {
+                    showSettingsPopover = false
+                    store.toggleCalibrationMode()
+                }
+                Button(store.isSyncingMeta ? "⏳ Đang tải..." : "🔄 Meta") {
                     Task { await store.syncLatestMetaNow(silent: false) }
                 }
-                Button(store.demoController.isVisible ? "Đóng Giả Lập" : "🎮 Mở Giả Lập Test OCR") {
+                Button(store.demoController.isVisible ? "Đóng Test" : "🎮 Test OCR") {
                     showSettingsPopover = false
                     if store.demoController.isVisible { store.demoController.closeWindow() }
                     else {
@@ -978,14 +1618,14 @@ private struct OverlaySettingsPopover: View {
             }
             Divider()
             HStack {
-                Text("Phím tắt: ⌥T Ẩn/Hiện • ⌥M Kho Bài • ⌥S Quét").font(.system(size: 10)).foregroundColor(.secondary)
+                Text("⌥T Thu gọn • ⌥G Xuyên chuột • ⌥C Căn khung • ⌥M Kho bài").font(.system(size: 9.5)).foregroundColor(.secondary)
                 Spacer()
-                Button("Thoát App") { NSApplication.shared.terminate(nil) }
+                Button("Thoát") { NSApplication.shared.terminate(nil) }
                     .font(.system(size: 11, weight: .bold)).foregroundColor(.red)
             }
         }
         .padding(12)
-        .frame(width: 325)
+        .frame(width: 350)
     }
 }
 
@@ -994,23 +1634,24 @@ private struct BailoutWarningBanner: View {
     let onSwitchEasy: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        HStack(spacing: 8) {
             Text(warning)
-                .font(.system(size: 10.5, weight: .bold))
+                .font(.system(size: 10, weight: .bold))
                 .foregroundColor(Color(red: 1.0, green: 0.86, blue: 0.35))
                 .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
             Button(action: onSwitchEasy) {
-                Text("⚡ Đổi ngay sang bài 🟢 Dễ leo rank (K/DA Ahri - Hạng S)")
-                    .font(.system(size: 10.5, weight: .heavy))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 4.5)
+                Text("⚡ Đổi bài 🟢 Dễ")
+                    .font(.system(size: 10, weight: .heavy))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
                     .background(Color(red: 0.16, green: 0.90, blue: 0.52))
                     .foregroundColor(.black)
                     .cornerRadius(6)
             }
             .buttonStyle(.plain)
         }
-        .padding(8)
+        .padding(7)
         .background(Color.orange.opacity(0.16))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.orange.opacity(0.65), lineWidth: 1))
         .cornerRadius(8)

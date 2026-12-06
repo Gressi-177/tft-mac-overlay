@@ -43,7 +43,7 @@ public final class ScreenVisionService: Sendable {
         )
     }
 
-    /// Runs Apple Vision OCR directly on any CGImage and parses TFT HUD telemetry.
+    /// Runs Apple Vision OCR + lightweight Shop Grid Pixel Detector on any CGImage and parses TFT HUD telemetry.
     public func recognizeHUD(from cgImage: CGImage, sourceName: String) throws -> GameTelemetry {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
@@ -68,11 +68,13 @@ public final class ScreenVisionService: Sendable {
             )
         }
 
-        return engine.parseObservations(observations, sourceName: sourceName)
+        var telemetry = engine.parseObservations(observations, sourceName: sourceName)
+        telemetry.detectedShopBounds = ShopGridPixelDetector.detectShopGrid(in: cgImage)
+        return telemetry
     }
 
     /// Captures the live Teamfight Tactics (`TFTClient-Mac-Shipping`) window via ScreenCaptureKit,
-    /// returning both parsed HUD telemetry and the exact Cocoa screen frame for the Spatial AR Overlay.
+    /// handling Retina 2x backing scale and Windowed titlebar inset so Spatial AR aligns 1:1.
     public func captureAndRecognizeLiveTFT(allowFullDisplayFallback: Bool = false) async throws -> CapturedHUDScan? {
         guard Self.hasScreenCapturePermission() else {
             return nil
@@ -80,8 +82,8 @@ public final class ScreenVisionService: Sendable {
 
         let shareable = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
 
-        let tftWindow = shareable.windows.first { win in
-            guard win.frame.width >= 640 && win.frame.height >= 400 else { return false }
+        let tftCandidates = shareable.windows.filter { win in
+            guard win.frame.width >= 800 && win.frame.height >= 500 else { return false }
             let bundle = win.owningApplication?.bundleIdentifier.lowercased() ?? ""
             let appName = win.owningApplication?.applicationName.lowercased() ?? ""
             let title = (win.title ?? "").lowercased()
@@ -93,16 +95,37 @@ public final class ScreenVisionService: Sendable {
                 || title.contains("teamfight tactics")
         }
 
+        // Prefer standalone TFTClient-Mac-Shipping over Riot Client / auxiliary windows
+        let tftWindow = tftCandidates.sorted { a, b in
+            let aScore = priorityScore(for: a)
+            let bScore = priorityScore(for: b)
+            if aScore != bScore { return aScore > bScore }
+            return (a.frame.width * a.frame.height) > (b.frame.width * b.frame.height)
+        }.first
+
         if let targetWin = tftWindow {
+            let backingScale = displayBackingScale(for: targetWin.frame)
             let filter = SCContentFilter(desktopIndependentWindow: targetWin)
             let config = SCStreamConfiguration()
-            let scale = 2
-            config.width = max(1280, Int(targetWin.frame.width) * scale / 2)
-            config.height = max(720, Int(targetWin.frame.height) * scale / 2)
+            config.width = max(1280, Int((targetWin.frame.width * backingScale).rounded()))
+            config.height = max(720, Int((targetWin.frame.height * backingScale).rounded()))
             config.showsCursor = false
-            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-            let tel = try recognizeHUD(from: image, sourceName: "TFT Live (\(Int(targetWin.frame.width))×\(Int(targetWin.frame.height)))")
-            let cocoaFrame = Self.quartzToCocoaScreenRect(targetWin.frame)
+
+            var image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+            var cocoaFrame = Self.quartzToCocoaScreenRect(targetWin.frame)
+
+            // Detect Windowed mode with macOS 28pt titlebar and crop to inner game viewport
+            let titlebarPt = detectWindowedTitlebarInset(winFrame: targetWin.frame, displays: shareable.displays)
+            if titlebarPt > 0 {
+                let trimPx = Int((titlebarPt * backingScale).rounded())
+                if image.height > trimPx + 400,
+                   let cropped = image.cropping(to: CGRect(x: 0, y: trimPx, width: image.width, height: image.height - trimPx)) {
+                    image = cropped
+                    cocoaFrame.size.height = max(400, cocoaFrame.size.height - titlebarPt)
+                }
+            }
+
+            let tel = try recognizeHUD(from: image, sourceName: "TFT Live (\(Int(cocoaFrame.width))×\(Int(cocoaFrame.height)))")
             return CapturedHUDScan(telemetry: tel, targetCocoaFrame: cocoaFrame)
         }
 
@@ -113,8 +136,9 @@ public final class ScreenVisionService: Sendable {
             }
             let filter = SCContentFilter(display: display, excludingWindows: excluded)
             let config = SCStreamConfiguration()
-            config.width = Int(display.width)
-            config.height = Int(display.height)
+            let backingScale = displayBackingScale(for: display.frame)
+            config.width = Int((Double(display.width) * backingScale).rounded())
+            config.height = Int((Double(display.height) * backingScale).rounded())
             config.showsCursor = false
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
             let tel = try recognizeHUD(from: image, sourceName: "Màn hình chính (\(display.width)×\(display.height))")
@@ -123,5 +147,41 @@ public final class ScreenVisionService: Sendable {
         }
 
         return nil
+    }
+
+    private func priorityScore(for win: SCWindow) -> Int {
+        let bundle = win.owningApplication?.bundleIdentifier.lowercased() ?? ""
+        let appName = win.owningApplication?.applicationName.lowercased() ?? ""
+        if appName.contains("tftclient") || bundle.contains("teamfighttactics") { return 3 }
+        if appName.contains("league of legends") { return 2 }
+        return 1
+    }
+
+    private func displayBackingScale(for quartzFrame: CGRect) -> Double {
+        var displayID = CGMainDisplayID()
+        var count: UInt32 = 0
+        CGGetDisplaysWithRect(quartzFrame, 1, &displayID, &count)
+        let bounds = CGDisplayBounds(displayID)
+        if let mode = CGDisplayCopyDisplayMode(displayID), bounds.width > 0 {
+            let ratio = Double(mode.pixelWidth) / Double(bounds.width)
+            return min(2.0, max(1.0, ratio.rounded()))
+        }
+        return 1.0
+    }
+
+    private func detectWindowedTitlebarInset(winFrame: CGRect, displays: [SCDisplay]) -> CGFloat {
+        let hostDisplay = displays.first(where: { $0.frame.intersects(winFrame) }) ?? displays.first
+        guard let hostDisplay else { return 0 }
+        // Borderless fullscreen matches full display bounds
+        if abs(winFrame.width - CGFloat(hostDisplay.width)) <= 4 && abs(winFrame.height - CGFloat(hostDisplay.height)) <= 4 {
+            return 0
+        }
+        let rawRatio = Double(winFrame.width / max(1, winFrame.height))
+        let trimmedRatio = Double(winFrame.width / max(1, winFrame.height - 28.0))
+        let target16_9 = 16.0 / 9.0
+        if abs(trimmedRatio - target16_9) + 0.008 < abs(rawRatio - target16_9) {
+            return 28.0
+        }
+        return 0
     }
 }

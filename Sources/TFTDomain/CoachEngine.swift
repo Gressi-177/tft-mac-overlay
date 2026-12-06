@@ -11,6 +11,8 @@ public struct CoachEngine: Sendable {
         var stage: StageCode?
         var level: Int?
         var levelAnchor: NormalizedPoint?
+        var xpButtonAnchor: NormalizedRect?
+        var rerollButtonAnchor: NormalizedRect?
         var gold: Int?
         var hpCandidates: [(y: Double, val: Int)] = []
         var augments: [AugmentRecord] = []
@@ -23,6 +25,7 @@ public struct CoachEngine: Sendable {
             let clean = obs.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !clean.isEmpty else { continue }
             rawLines.append(clean)
+            let normClean = MetaDatabase.normalize(clean)
 
             if stage == nil && obs.normYTop <= 0.15 && obs.normX >= 0.18 && obs.normX <= 0.82 {
                 if let parsedStage = StageCode(parsing: clean) {
@@ -34,6 +37,34 @@ public struct CoachEngine: Sendable {
                 if let lv = Self.extractLevel(from: clean) {
                     level = lv
                     levelAnchor = NormalizedPoint(x: obs.normX, yTop: obs.normYTop)
+                }
+            }
+
+            if xpButtonAnchor == nil && obs.normYTop >= 0.72 && obs.normX <= 0.42 {
+                if normClean.contains("mua dkn") || normClean.contains("mua kn") || normClean.contains("mua exp") || normClean.contains("buy xp") {
+                    let textLeft = obs.normX - obs.width * 0.5
+                    let estBtnW = max(0.088, obs.width * 1.48)
+                    let centerX = (obs.width >= 0.030) ? (textLeft - 0.006 + estBtnW * 0.5) : obs.normX
+                    xpButtonAnchor = NormalizedRect(
+                        x: centerX,
+                        yTop: obs.normYTop + obs.height * 0.5,
+                        width: estBtnW,
+                        height: max(0.054, obs.height * 2.6)
+                    )
+                }
+            }
+
+            if rerollButtonAnchor == nil && obs.normYTop >= 0.78 && obs.normX <= 0.42 {
+                if normClean.contains("doi lai") || normClean.contains("lam moi") || normClean.contains("reroll") || normClean.contains("refresh") {
+                    let textLeft = obs.normX - obs.width * 0.5
+                    let estBtnW = max(0.088, obs.width * 1.48)
+                    let centerX = (obs.width >= 0.030) ? (textLeft - 0.006 + estBtnW * 0.5) : obs.normX
+                    rerollButtonAnchor = NormalizedRect(
+                        x: centerX,
+                        yTop: obs.normYTop + obs.height * 0.5,
+                        width: estBtnW,
+                        height: max(0.056, obs.height * 2.6)
+                    )
                 }
             }
 
@@ -62,15 +93,12 @@ public struct CoachEngine: Sendable {
                 }
             }
 
-            if obs.normYTop >= 0.86 && obs.normX >= 0.23 && obs.normX <= 0.80 {
+            if obs.normYTop >= 0.82 && obs.normX >= 0.16 && obs.normX <= 0.86 {
                 if let unit = db.matchShopUnit(from: clean) {
                     if !shopUnits.contains(unit) {
                         shopUnits.append(unit)
                     }
-                    let slotIdx = TFTSpatialLayout.shopSlotIndex(normX: obs.normX, winW: 1920, winH: 1080)
-                    if !locatedShopSlots.contains(where: {
-                        TFTSpatialLayout.shopSlotIndex(normX: $0.normX, winW: 1920, winH: 1080) == slotIdx
-                    }) {
+                    if !locatedShopSlots.contains(where: { abs($0.normX - obs.normX) < 0.055 }) {
                         locatedShopSlots.append(
                             LocatedShopSlot(
                                 unit: unit,
@@ -138,6 +166,8 @@ public struct CoachEngine: Sendable {
             locatedShopSlots: locatedShopSlots,
             locatedAugments: Array(locatedAugments.prefix(4)),
             levelAnchor: levelAnchor,
+            xpButtonAnchor: xpButtonAnchor,
+            rerollButtonAnchor: rerollButtonAnchor,
             rawLines: rawLines
         )
     }
@@ -236,28 +266,34 @@ public struct CoachEngine: Sendable {
             let api = slot.unit.apiName
             let role: SpatialShopBuyRole
             let items: [String]
+            let copiesHint: String?
             if let holder = stepHolderByApi[api], holder.forCarryNameVI != nil {
                 role = .itemHolder
                 items = holder.itemsVI
+                copiesHint = "Cầm cho \(holder.forCarryNameVI ?? "")"
             } else if let cItems = carryItemsByApi[api] {
                 role = .coreCarry
                 items = cItems
+                copiesHint = playbook.playstyle == .reroll6 || playbook.playstyle == .reroll7 ? "Cần 3★ (9 con)" : "Cần 2★ (3 con)"
             } else if stepBoardSet.contains(api) {
                 role = .boardNow
                 items = stepHolderByApi[api]?.itemsVI ?? []
+                copiesHint = nil
             } else if stepBenchSet.contains(api) {
                 role = .benchHold
                 items = []
+                copiesHint = "Giữ trên hàng chờ"
             } else {
                 role = .benchHold
                 items = []
+                copiesHint = nil
             }
             markers.append(
                 SpatialHUDMarker(
                     id: "shop_\(slot.id)",
                     normX: slot.normX,
                     normYTop: slot.normYTop,
-                    payload: .shopCard(unit: slot.unit, role: role, itemsVI: Array(items.prefix(3)))
+                    payload: .shopCard(unit: slot.unit, role: role, itemsVI: Array(items.prefix(3)), copiesHint: copiesHint)
                 )
             )
         }
@@ -286,6 +322,14 @@ public struct CoachEngine: Sendable {
             let sortedByScore = scored.sorted { $0.2 > $1.2 }
             for (loc, syn, _) in scored {
                 let rank = (sortedByScore.firstIndex(where: { $0.0.augment.apiName == loc.augment.apiName }) ?? 0) + 1
+                let statLine: String = {
+                    switch loc.augment.tier {
+                    case "S": return syn != nil ? "TB ~3.78 • Delta -0.52" : "TB ~3.92 • Delta -0.38"
+                    case "A": return syn != nil ? "TB ~4.05 • Delta -0.25" : "TB ~4.18 • Top4 58%"
+                    case "B": return "TB ~4.42 • Cân bằng"
+                    default: return "TB ~4.88 • Delta +0.38"
+                    }
+                }()
                 markers.append(
                     SpatialHUDMarker(
                         id: "aug_\(loc.augment.apiName)",
@@ -295,31 +339,68 @@ public struct CoachEngine: Sendable {
                             augment: loc.augment,
                             rank: rank,
                             totalCount: scored.count,
-                            synergyNote: syn
+                            synergyNote: syn,
+                            statLine: statLine
                         )
                     )
                 )
             }
         }
 
-        // 3) In-Place Bottom-Left F / D Tempo Callout above XP / Reroll HUD
+        // 3) Live Rolldown Math Estimate for Current Level & Gold
+        let effectiveLv = lv ?? currentStep?.targetLevel ?? desiredLevel
+        let effectiveGold = telemetry.gold ?? 50
+        let reserveFloor: Int = {
+            guard let stp = currentStep else { return 0 }
+            if stp.rollTone == "allin" { return 0 }
+            if stp.rollTone == "slow" { return 50 }
+            return 50
+        }()
+        let mathTargetUnit: UnitRecord? = {
+            for c in playbook.carries {
+                if let u = db.unitsByApi[c.unitApi] { return u }
+            }
+            return currentStep?.unitApis.compactMap { db.unitsByApi[$0] }.max(by: { $0.cost < $1.cost })
+        }()
+        let rolldownEstimate: RolldownEstimate? = mathTargetUnit.flatMap { unit in
+            ShopOddsAndMath.estimateRolldown(
+                level: effectiveLv,
+                gold: effectiveGold,
+                reserveFloor: reserveFloor,
+                targetUnit: unit,
+                db: db
+            )
+        }
+
+        // 4) Separate In-Place [F] Mua ĐKN & [D] Đổi lại Callouts anchored directly onto the game's buttons
         if let step = currentStep, telemetry.stage != nil || telemetry.level != nil {
-            let anchor = telemetry.levelAnchor ?? NormalizedPoint(x: 0.16, yTop: 0.78)
+            let xpHighlight = step.targetLevel > (lv ?? 0) || step.levelAction.lowercased().contains("bấm f") || step.levelAction.lowercased().contains("lên")
+            let xpPos = telemetry.xpButtonAnchor
             markers.append(
                 SpatialHUDMarker(
-                    id: "hud_fd",
-                    normX: max(0.14, min(0.32, anchor.x + 0.04)),
-                    normYTop: max(0.66, anchor.yTop - 0.048),
-                    payload: .hudActionCallout(
-                        fLabel: step.levelAction,
+                    id: "hud_xp_f",
+                    normX: xpPos?.x ?? 0.19,
+                    normYTop: xpPos?.yTop ?? 0.89,
+                    payload: .xpButtonCallout(fLabel: step.levelAction, highlight: xpHighlight)
+                )
+            )
+
+            let rollPos = telemetry.rerollButtonAnchor
+            markers.append(
+                SpatialHUDMarker(
+                    id: "hud_reroll_d",
+                    normX: rollPos?.x ?? 0.19,
+                    normYTop: rollPos?.yTop ?? 0.96,
+                    payload: .rerollButtonCallout(
                         dLabel: step.rollAction,
-                        rollTone: step.rollTone
+                        rollTone: step.rollTone,
+                        mathHint: step.rollTone == "hold" ? nil : rolldownEstimate?.compactBadgeVI
                     )
                 )
             )
         }
 
-        // 4) Bailout Warning for Hard Fast 9/10 Comps without Econ Augment or with low HP
+        // 5) Bailout Warning for Hard Fast 9/10 Comps without Econ Augment or with low HP
         var bailoutWarning: String? = nil
         if playbook.difficulty(db: db) == .hard {
             let hasEconAug = telemetry.matchedAugments.contains(where: { $0.tags.contains("econ") })
@@ -340,7 +421,8 @@ public struct CoachEngine: Sendable {
             augmentAdvices: augAdvices,
             unlockTasks: unlockTasks,
             spatialMarkers: markers,
-            bailoutWarning: bailoutWarning
+            bailoutWarning: bailoutWarning,
+            rolldownMathSummary: rolldownEstimate?.summaryVI
         )
     }
 

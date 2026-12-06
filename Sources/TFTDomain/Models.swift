@@ -476,6 +476,50 @@ public struct NormalizedPoint: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+public struct NormalizedRect: Codable, Equatable, Hashable, Sendable {
+    public var x: Double      // Center X in [0, 1]
+    public var yTop: Double   // Center Y from top in [0, 1]
+    public var width: Double  // Normalized width in [0, 1]
+    public var height: Double // Normalized height in [0, 1]
+
+    public var minX: Double { x - width * 0.5 }
+    public var maxX: Double { x + width * 0.5 }
+    public var minYTop: Double { yTop - height * 0.5 }
+    public var maxYTop: Double { yTop + height * 0.5 }
+
+    public init(x: Double, yTop: Double, width: Double, height: Double) {
+        self.x = x
+        self.yTop = yTop
+        self.width = width
+        self.height = height
+    }
+}
+
+public struct DetectedShopGridBounds: Codable, Equatable, Sendable {
+    public let firstSlotCenterNormX: Double
+    public let slotStrideNormX: Double
+    public let cardWidthNorm: Double
+    public let cardTopNormY: Double
+    public let cardBottomNormY: Double
+    public let confidence: Double
+
+    public init(
+        firstSlotCenterNormX: Double,
+        slotStrideNormX: Double,
+        cardWidthNorm: Double,
+        cardTopNormY: Double,
+        cardBottomNormY: Double,
+        confidence: Double
+    ) {
+        self.firstSlotCenterNormX = firstSlotCenterNormX
+        self.slotStrideNormX = slotStrideNormX
+        self.cardWidthNorm = cardWidthNorm
+        self.cardTopNormY = cardTopNormY
+        self.cardBottomNormY = cardBottomNormY
+        self.confidence = confidence
+    }
+}
+
 public struct LocatedShopSlot: Identifiable, Equatable, Sendable {
     public let id: String
     public let unit: UnitRecord
@@ -515,9 +559,10 @@ public enum SpatialShopBuyRole: String, Equatable, Sendable {
 }
 
 public enum SpatialMarkerPayload: Equatable, Sendable {
-    case shopCard(unit: UnitRecord, role: SpatialShopBuyRole, itemsVI: [String])
-    case augmentCard(augment: AugmentRecord, rank: Int, totalCount: Int, synergyNote: String?)
-    case hudActionCallout(fLabel: String, dLabel: String, rollTone: String)
+    case shopCard(unit: UnitRecord, role: SpatialShopBuyRole, itemsVI: [String], copiesHint: String?)
+    case augmentCard(augment: AugmentRecord, rank: Int, totalCount: Int, synergyNote: String?, statLine: String?)
+    case xpButtonCallout(fLabel: String, highlight: Bool)
+    case rerollButtonCallout(dLabel: String, rollTone: String, mathHint: String?)
 }
 
 public struct SpatialHUDMarker: Identifiable, Equatable, Sendable {
@@ -564,6 +609,9 @@ public struct GameTelemetry: Equatable, Sendable {
     public var locatedShopSlots: [LocatedShopSlot]
     public var locatedAugments: [LocatedAugmentCard]
     public var levelAnchor: NormalizedPoint?
+    public var xpButtonAnchor: NormalizedRect?
+    public var rerollButtonAnchor: NormalizedRect?
+    public var detectedShopBounds: DetectedShopGridBounds?
     public var rawLines: [String]
     public var updatedAt: Date
 
@@ -573,6 +621,9 @@ public struct GameTelemetry: Equatable, Sendable {
         matchedAugments: [AugmentRecord] = [], shopUnits: [UnitRecord] = [],
         locatedShopSlots: [LocatedShopSlot] = [], locatedAugments: [LocatedAugmentCard] = [],
         levelAnchor: NormalizedPoint? = nil,
+        xpButtonAnchor: NormalizedRect? = nil,
+        rerollButtonAnchor: NormalizedRect? = nil,
+        detectedShopBounds: DetectedShopGridBounds? = nil,
         rawLines: [String] = [], updatedAt: Date = Date()
     ) {
         self.sourceName = sourceName; self.stage = stage; self.playerHP = playerHP
@@ -581,6 +632,9 @@ public struct GameTelemetry: Equatable, Sendable {
         self.locatedShopSlots = locatedShopSlots
         self.locatedAugments = locatedAugments
         self.levelAnchor = levelAnchor
+        self.xpButtonAnchor = xpButtonAnchor
+        self.rerollButtonAnchor = rerollButtonAnchor
+        self.detectedShopBounds = detectedShopBounds
         self.rawLines = rawLines; self.updatedAt = updatedAt
     }
 }
@@ -612,6 +666,33 @@ public struct CoachRecommendation: Equatable, Sendable {
     public let unlockTasks: [UnlockQuestTask]
     public let spatialMarkers: [SpatialHUDMarker]
     public let bailoutWarning: String?
+    public let rolldownMathSummary: String?
+
+    public init(
+        phaseTitle: String,
+        tempoSignal: TempoSignal,
+        tempoHeadline: String,
+        actionBullets: [String],
+        recommendedStageIndex: Int,
+        highlightedShopUnits: [UnitRecord],
+        augmentAdvices: [MatchedAugmentAdvice],
+        unlockTasks: [UnlockQuestTask],
+        spatialMarkers: [SpatialHUDMarker],
+        bailoutWarning: String?,
+        rolldownMathSummary: String? = nil
+    ) {
+        self.phaseTitle = phaseTitle
+        self.tempoSignal = tempoSignal
+        self.tempoHeadline = tempoHeadline
+        self.actionBullets = actionBullets
+        self.recommendedStageIndex = recommendedStageIndex
+        self.highlightedShopUnits = highlightedShopUnits
+        self.augmentAdvices = augmentAdvices
+        self.unlockTasks = unlockTasks
+        self.spatialMarkers = spatialMarkers
+        self.bailoutWarning = bailoutWarning
+        self.rolldownMathSummary = rolldownMathSummary
+    }
 }
 
 public enum QuickSearchEntry: Identifiable, Equatable, Sendable {

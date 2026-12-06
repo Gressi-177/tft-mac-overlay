@@ -40,14 +40,12 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
 
             let fitted = host.fittingSize
             let screenRect = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-            let w = max(388, fitted.width)
-            let h = max(280, fitted.height)
-            let initialRect = NSRect(
-                x: screenRect.maxX - w - 16,
-                y: screenRect.maxY - h - 16,
-                width: w,
-                height: h
-            )
+            let isTopDock = stateStore.layoutStyle == 0
+            let w = max(isTopDock ? 786 : 388, fitted.width)
+            let h = max(isTopDock ? 88 : 280, fitted.height)
+            let initialX = isTopDock ? (screenRect.midX - w * 0.5) : (screenRect.maxX - w - 16)
+            let initialY = isTopDock ? (screenRect.maxY - h - 42) : (screenRect.maxY - h - 16)
+            let initialRect = NSRect(x: initialX, y: initialY, width: w, height: h)
 
             let overlayPanel = FloatingOverlayPanel(contentRect: initialRect)
             overlayPanel.contentView = host
@@ -78,12 +76,33 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
 
+            stateStore.onGhostModeChanged = { [weak self] enabled in
+                self?.panel?.setGhostMode(enabled)
+            }
+
+            stateStore.onCalibrationModeChanged = { [weak self] calibrating in
+                guard let self else { return }
+                self.spatialPanel?.setInteractive(calibrating)
+                if calibrating {
+                    let frame = stateStore.targetGameCocoaFrame ?? NSScreen.main?.frame
+                    if let frame {
+                        self.spatialPanel?.setFrame(frame, display: true, animate: false)
+                        self.spatialPanel?.orderFrontRegardless()
+                    }
+                }
+            }
+
             let resizeToFit: @MainActor () -> Void = { [weak self] in
-                guard let self, let panel = self.panel, let host = self.hostingView else { return }
+                guard let self, let panel = self.panel, let host = self.hostingView, let st = self.store else { return }
                 host.layoutSubtreeIfNeeded()
                 let target = host.fittingSize
                 if target.width > 50 && target.height > 30 {
-                    panel.updateSizePreservingTopRight(width: target.width, height: target.height, animated: false)
+                    panel.updateSizePreservingTopEdge(
+                        width: target.width,
+                        height: target.height,
+                        anchorCenter: st.layoutStyle == 0,
+                        animated: false
+                    )
                 }
             }
 
@@ -124,6 +143,12 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
                 },
                 onOpenHub: { [weak stateStore] in
                     stateStore?.openHub(section: 1)
+                },
+                onToggleGhost: { [weak stateStore] in
+                    stateStore?.toggleGhostMode()
+                },
+                onToggleCalib: { [weak stateStore] in
+                    stateStore?.toggleCalibrationMode()
                 }
             )
 
@@ -146,8 +171,14 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
         item.button?.title = "♟ TFT"
         let menu = NSMenu()
         menu.addItem(withTitle: "Ẩn / Thu gọn Overlay (⌥T)", action: #selector(menuToggleOverlay), keyEquivalent: "")
-        menu.addItem(withTitle: "Bật / Tắt Đè Khung Lên Shop & Lõi", action: #selector(menuToggleSpatial), keyEquivalent: "")
+        menu.addItem(withTitle: "Bật / Tắt Xuyên chuột Panel (⌥G)", action: #selector(menuToggleGhost), keyEquivalent: "")
+        menu.addItem(withTitle: "Căn Khung Shop & Nút Roll (⌥C)", action: #selector(menuToggleCalib), keyEquivalent: "")
+        menu.addItem(withTitle: "Bật / Tắt Đè Khung Lên Game", action: #selector(menuToggleSpatial), keyEquivalent: "")
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Mở Kho Đội Hình Meta & Bài Tủ (⌥M)", action: #selector(menuOpenHub), keyEquivalent: "")
+        menu.addItem(withTitle: "AI Gợi Bài Theo Đồ 2-1 (Flex)", action: #selector(menuOpenFlex), keyEquivalent: "")
+        menu.addItem(withTitle: "Chấm Điểm Ván Đấu Sau Trận", action: #selector(menuOpenPostGame), keyEquivalent: "")
+        menu.addItem(withTitle: "🔑 Bản Quyền Pro & Trang Web", action: #selector(menuOpenProLicense), keyEquivalent: "")
         menu.addItem(withTitle: "Cập Nhật Dữ Liệu Meta Mới Nhất", action: #selector(menuSyncMeta), keyEquivalent: "")
         menu.addItem(withTitle: "Mở Cửa Sổ Test Vision OCR", action: #selector(menuToggleDemo), keyEquivalent: "")
         menu.addItem(.separator())
@@ -163,6 +194,9 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
         else { store.toggleCollapsed() }
     }
 
+    @objc private func menuToggleGhost() { store?.toggleGhostMode() }
+    @objc private func menuToggleCalib() { store?.toggleCalibrationMode() }
+
     @objc private func menuToggleSpatial() {
         guard let store else { return }
         store.enableSpatialOverlay.toggle()
@@ -170,6 +204,12 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func menuOpenHub() { store?.openHub(section: 1) }
+    @objc private func menuOpenFlex() { store?.openHub(section: 5) }
+    @objc private func menuOpenPostGame() {
+        store?.reloadPostGameStatsFromDisk(silent: true)
+        store?.openHub(section: 6)
+    }
+    @objc private func menuOpenProLicense() { store?.openHub(section: 7) }
     @objc private func menuSyncMeta() { Task { await store?.syncLatestMetaNow(silent: false) } }
     @objc private func menuToggleDemo() {
         guard let store else { return }
@@ -186,12 +226,10 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
     ) {
         Task { @MainActor in
             stateStore.demoController.showWindow()
-
-            // Open Hub early so remote champion & item portraits fetch & cache to disk!
             stateStore.openHub(section: 1)
             stateStore.activatePlaybook(id: stateStore.playbooks[0].id)
 
-            // Early game check (2-1: capture both In-Place Augment + Shop Spatial AR Composite AND right-side GPS panel)
+            // Early game check (2-1)
             stateStore.demoController.activeScenarioIndex = 0
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             await stateStore.performSingleScan()
@@ -205,13 +243,14 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
             }
             if let eIdx = args.firstIndex(of: "--early-screenshot"), eIdx + 1 < args.count {
                 stateStore.dismissedAugmentsForStage = "2-1"
+                stateStore.activeDrawer = 1 // Show Top-Dock + 4x7 Context Drawer cleanly
                 try? await Task.sleep(nanoseconds: 350_000_000)
                 resizeToFit()
                 try? await Task.sleep(nanoseconds: 250_000_000)
                 Self.saveViewPNG(view: overlayPanel.contentView, to: args[eIdx + 1])
             }
 
-            // Mid-late pivot check (4-5 Lv.9 Smeech 9-trait unlock + transition out/in diff)
+            // Mid-late pivot check (4-5)
             if let mIdx = args.firstIndex(of: "--mid-screenshot"), mIdx + 1 < args.count {
                 stateStore.demoController.activeScenarioIndex = 2
                 try? await Task.sleep(nanoseconds: 900_000_000)
@@ -222,7 +261,7 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
                 Self.saveViewPNG(view: overlayPanel.contentView, to: args[mIdx + 1])
             }
 
-            // Final Exodia check (5-1 Lv.10 with Smeech/Sona/Rakan in shop!)
+            // Final Exodia check (5-1 Lv.10)
             stateStore.demoController.activeScenarioIndex = 3
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             await stateStore.performSingleScan()
@@ -323,6 +362,12 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
                           let baseImg = simRenderer.nsImage else { continue }
 
                     let parsed = try store.visionService.recognizeHUD(from: cgImg, sourceName: "Headless2K")
+                    store.calibrationProfile = HUDGeometryResolver.refine(
+                        profile: HUDCalibrationProfile.unrealDefault(winW: size.width, winH: size.height, uiScale: 1.0),
+                        telemetry: parsed,
+                        winW: size.width,
+                        winH: size.height
+                    )
                     store.telemetry = parsed
                     store.recommendation = store.engine.evaluate(telemetry: parsed, playbook: store.activePlaybook)
 

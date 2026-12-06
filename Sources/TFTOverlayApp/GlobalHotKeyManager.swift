@@ -6,11 +6,15 @@ public final class GlobalHotKeyManager {
     private var hotKeyToggleRef: EventHotKeyRef?
     private var hotKeyScanRef: EventHotKeyRef?
     private var hotKeyHubRef: EventHotKeyRef?
+    private var hotKeyGhostRef: EventHotKeyRef?
+    private var hotKeyCalibRef: EventHotKeyRef?
     private var eventHandlerRef: EventHandlerRef?
 
     private var onToggle: (() -> Void)?
     private var onScan: (() -> Void)?
     private var onOpenHub: (() -> Void)?
+    private var onToggleGhost: (() -> Void)?
+    private var onToggleCalib: (() -> Void)?
 
     public static let shared = GlobalHotKeyManager()
 
@@ -19,11 +23,15 @@ public final class GlobalHotKeyManager {
     public func register(
         onToggle: @escaping @MainActor () -> Void,
         onScan: @escaping @MainActor () -> Void,
-        onOpenHub: @escaping @MainActor () -> Void
+        onOpenHub: @escaping @MainActor () -> Void,
+        onToggleGhost: (@MainActor () -> Void)? = nil,
+        onToggleCalib: (@MainActor () -> Void)? = nil
     ) {
         self.onToggle = onToggle
         self.onScan = onScan
         self.onOpenHub = onOpenHub
+        self.onToggleGhost = onToggleGhost
+        self.onToggleCalib = onToggleCalib
 
         var eventType = EventTypeSpec(
             eventClass: OSType(kEventClassKeyboard),
@@ -49,6 +57,8 @@ public final class GlobalHotKeyManager {
                     case 1: GlobalHotKeyManager.shared.onToggle?()
                     case 2: GlobalHotKeyManager.shared.onScan?()
                     case 3: GlobalHotKeyManager.shared.onOpenHub?()
+                    case 4: GlobalHotKeyManager.shared.onToggleGhost?()
+                    case 5: GlobalHotKeyManager.shared.onToggleCalib?()
                     default: break
                     }
                 }
@@ -69,5 +79,13 @@ public final class GlobalHotKeyManager {
         // Option + M -> Open Meta Hub & Playbook Studio
         let hubID = EventHotKeyID(signature: OSType(0x54465433), id: 3)
         RegisterEventHotKey(UInt32(kVK_ANSI_M), UInt32(optionKey), hubID, GetApplicationEventTarget(), 0, &hotKeyHubRef)
+
+        // Option + G -> Toggle Ghost Mode (Click-Through Panel)
+        let ghostID = EventHotKeyID(signature: OSType(0x54465434), id: 4)
+        RegisterEventHotKey(UInt32(kVK_ANSI_G), UInt32(optionKey), ghostID, GetApplicationEventTarget(), 0, &hotKeyGhostRef)
+
+        // Option + C -> Toggle Interactive HUD Calibrator
+        let calibID = EventHotKeyID(signature: OSType(0x54465435), id: 5)
+        RegisterEventHotKey(UInt32(kVK_ANSI_C), UInt32(optionKey), calibID, GetApplicationEventTarget(), 0, &hotKeyCalibRef)
     }
 }

@@ -5,39 +5,56 @@ import TFTDomain
 public actor DiskImageCache {
     public static let shared = DiskImageCache()
 
-    private let memCache = NSCache<NSString, NSImage>()
-    private let cacheDir: URL
+    // NSCache is documented thread-safe for concurrent reads/writes across actors and MainActor UI init.
+    private nonisolated(unsafe) static let syncMemCache: NSCache<NSString, NSImage> = {
+        let c = NSCache<NSString, NSImage>()
+        c.countLimit = 600
+        return c
+    }()
+
+    private static var cacheDirectory: URL {
+        let dir = MetaDatabase.appSupportDirectory.appendingPathComponent("img_cache", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
     private let session: URLSession
     private var inFlight: [String: Task<NSImage?, Never>] = [:]
 
     private init() {
-        let dir = MetaDatabase.appSupportDirectory.appendingPathComponent("img_cache", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        self.cacheDir = dir
-
         let cfg = URLSessionConfiguration.default
         cfg.timeoutIntervalForRequest = 12
         self.session = URLSession(configuration: cfg)
-        self.memCache.countLimit = 600
     }
 
-    public func image(for url: URL) async -> NSImage? {
+    public static func cachedImageSync(for url: URL) -> NSImage? {
         let key = url.absoluteString
-        if let cached = memCache.object(forKey: key as NSString) {
-            return cached
+        if let mem = syncMemCache.object(forKey: key as NSString) {
+            return mem
         }
-
         let safeFile = key
             .replacingOccurrences(of: "https://cdn.metatft.com/file/metatft/", with: "")
             .replacingOccurrences(of: "/", with: "_")
-        let diskURL = cacheDir.appendingPathComponent(safeFile)
-
+        let diskURL = cacheDirectory.appendingPathComponent(safeFile)
         if FileManager.default.fileExists(atPath: diskURL.path),
            let data = try? Data(contentsOf: diskURL),
            let img = NSImage(data: data) {
-            memCache.setObject(img, forKey: key as NSString)
+            syncMemCache.setObject(img, forKey: key as NSString)
             return img
         }
+        return nil
+    }
+
+    public func image(for url: URL) async -> NSImage? {
+        if let hit = Self.cachedImageSync(for: url) {
+            return hit
+        }
+
+        let key = url.absoluteString
+        let safeFile = key
+            .replacingOccurrences(of: "https://cdn.metatft.com/file/metatft/", with: "")
+            .replacingOccurrences(of: "/", with: "_")
+        let diskURL = Self.cacheDirectory.appendingPathComponent(safeFile)
 
         if let existingTask = inFlight[key] {
             return await existingTask.value
@@ -57,7 +74,7 @@ public actor DiskImageCache {
         let fetched = await task.value
         inFlight[key] = nil
         if let fetched {
-            memCache.setObject(fetched, forKey: key as NSString)
+            Self.syncMemCache.setObject(fetched, forKey: key as NSString)
         }
         return fetched
     }
@@ -70,7 +87,7 @@ public struct CachedRemoteImage: View {
     public let size: CGFloat
     public let cornerRadius: CGFloat
 
-    @State private var loadedImage: NSImage? = nil
+    @State private var loadedImage: NSImage?
 
     public init(
         url: URL?,
@@ -84,6 +101,11 @@ public struct CachedRemoteImage: View {
         self.fallbackColor = fallbackColor
         self.size = size
         self.cornerRadius = cornerRadius
+        if let url {
+            _loadedImage = State(initialValue: DiskImageCache.cachedImageSync(for: url))
+        } else {
+            _loadedImage = State(initialValue: nil)
+        }
     }
 
     public var body: some View {

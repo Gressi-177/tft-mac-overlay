@@ -1,0 +1,15 @@
+{
+  "name": "tft-overlay-web",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "TFTOverlay macOS Commercial Portal, Download Hub, VietQR Billing & Device Licensing Server",
+  "scripts": {
+    "start": "node --no-warnings server/index.mjs",
+    "dev": "node --no-warnings --watch server/index.mjs",
+    "test": "node --no-warnings --test tests/api.test.mjs"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}

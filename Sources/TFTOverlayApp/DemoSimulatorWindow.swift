@@ -180,7 +180,7 @@ struct DemoSimulatorView: View {
                 .cornerRadius(8 * scale)
                 .position(x: winW - 92 * scale, y: winH * 0.48)
 
-                // Exact Riot UMG Level, Gold & 5 Left-Aligned Shop Cards
+                // Exact Riot UMG Level, Buy XP [F], Reroll [D], Gold & 5 Left-Aligned Shop Cards
                 Text("Lv. \(current.level)")
                     .font(.system(size: 22 * scale, weight: .bold))
                     .foregroundColor(.white)
@@ -189,6 +189,40 @@ struct DemoSimulatorView: View {
                     .background(Color.black.opacity(0.7))
                     .cornerRadius(7 * scale)
                     .position(x: winW * 0.5 - 596 * scale, y: winH - 182 * scale)
+
+                let xpBox = TFTSpatialLayout.xpButtonBox(winW: Double(winW), winH: Double(winH))
+                HStack {
+                    Text("Mua ĐKN [F]")
+                        .font(.system(size: 16 * scale, weight: .bold))
+                        .foregroundColor(.white)
+                    Spacer()
+                    Text("4v")
+                        .font(.system(size: 15 * scale, weight: .heavy))
+                        .foregroundColor(.cyan)
+                }
+                .padding(.horizontal, 12 * scale)
+                .frame(width: xpBox.frameWidth, height: xpBox.frameHeight)
+                .background(Color(red: 0.11, green: 0.19, blue: 0.34))
+                .overlay(RoundedRectangle(cornerRadius: 7 * scale).stroke(Color.blue.opacity(0.6), lineWidth: 1.5))
+                .cornerRadius(7 * scale)
+                .position(x: xpBox.frameCenterX, y: xpBox.frameCenterY)
+
+                let rollBox = TFTSpatialLayout.rerollButtonBox(winW: Double(winW), winH: Double(winH))
+                HStack {
+                    Text("Đổi lại [D]")
+                        .font(.system(size: 16 * scale, weight: .bold))
+                        .foregroundColor(Color(red: 1.0, green: 0.88, blue: 0.45))
+                    Spacer()
+                    Text("2v")
+                        .font(.system(size: 15 * scale, weight: .heavy))
+                        .foregroundColor(.yellow)
+                }
+                .padding(.horizontal, 12 * scale)
+                .frame(width: rollBox.frameWidth, height: rollBox.frameHeight)
+                .background(Color(red: 0.25, green: 0.17, blue: 0.08))
+                .overlay(RoundedRectangle(cornerRadius: 7 * scale).stroke(Color.orange.opacity(0.65), lineWidth: 1.5))
+                .cornerRadius(7 * scale)
+                .position(x: rollBox.frameCenterX, y: rollBox.frameCenterY)
 
                 Text("\(current.gold)")
                     .font(.system(size: 26 * scale, weight: .heavy))
