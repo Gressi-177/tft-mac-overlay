@@ -54,6 +54,9 @@ test('TFTOverlay Web Portal API: auth, VietQR checkout, signed webhook, device l
   assert.ok(fullDb.encounters.length >= 15, 'Should return Set 19 encounters');
   assert.ok(fullDb.cashoutTables.length >= 5, 'Should return Set 19 mechanic cashout tables');
   assert.ok(fullDb.earlyOpeners.length >= 5, 'Should return Set 19 Stage 2 early openers');
+  assert.ok(Array.isArray(fullDb.earlyOpeners[0].slammableItems) && fullDb.earlyOpeners[0].slammableItems.length >= 1, 'Openers should include slammableItems for TFTFlow');
+  assert.ok(fullDb.earlyOpeners.some((op) => (op.pivotComps || []).length >= 2), 'Openers should branch to 2+ pivotComps');
+  assert.ok(fullDb.units.some((u) => Array.isArray(u.itemDeltas) && u.itemDeltas.length >= 1), 'Units should expose conditional itemDeltas');
   assert.ok(Array.isArray(fullDb.comps[0].componentCounts) && fullDb.comps[0].componentCounts.length >= 1, 'Comps should include componentCounts');
   assert.ok(typeof fullDb.units[0].code === 'string' && fullDb.units[0].code.length >= 1, 'Units should include team builder code');
   assert.ok(typeof fullDb.comps[0].splashUrl === 'string' && fullDb.comps[0].splashUrl.includes('championsplashes'), 'Comps should include hero splash art URL');
@@ -183,7 +186,10 @@ test('TFTOverlay Web Portal API: auth, VietQR checkout, signed webhook, device l
   });
   assert.equal(retryThird.status, 200);
 
-  // 5. Release .zip download & download counter
+  // 5. Release .zip HEAD + GET download & download counter
+  const headLocalRes = await fetch(`${baseUrl}/api/releases/download`, { method: 'HEAD' });
+  assert.equal(headLocalRes.status, 200);
+
   const dlRes = await fetch(`${baseUrl}/api/releases/download`);
   assert.equal(dlRes.status, 200);
   const dlBuf = Buffer.from(await dlRes.arrayBuffer());
@@ -192,14 +198,16 @@ test('TFTOverlay Web Portal API: auth, VietQR checkout, signed webhook, device l
   const relMeta = await (await fetch(`${baseUrl}/api/releases/latest`)).json();
   assert.equal(relMeta.downloadCount, 1);
 
-  // Docker/Cloud fallback: when no local zip exists, /api/releases/download responds with 302 to GitHub Release
+  // Docker/Cloud fallback: when no local zip exists, HEAD & GET /api/releases/download respond with 302 to GitHub Release
   process.env.RELEASE_ZIP_PATH = path.join(dir, 'missing_docker_zip.zip');
   const cloudMeta = await (await fetch(`${baseUrl}/api/releases/latest`)).json();
   assert.equal(cloudMeta.available, true);
-  assert.ok(cloudMeta.externalRedirectUrl && cloudMeta.externalRedirectUrl.includes('releases/download/v3.4.0'));
+  assert.ok(cloudMeta.externalRedirectUrl && cloudMeta.externalRedirectUrl.includes('releases/download/v4.0.0'));
+  const headRedirect = await fetch(`${baseUrl}/api/releases/download`, { method: 'HEAD', redirect: 'manual' });
+  assert.equal(headRedirect.status, 302);
   const redirectRes = await fetch(`${baseUrl}/api/releases/download`, { redirect: 'manual' });
   assert.equal(redirectRes.status, 302);
-  assert.ok((redirectRes.headers.get('location') || '').includes('TFTOverlay-macOS-arm64-v3.4.0.zip'));
+  assert.ok((redirectRes.headers.get('location') || '').includes('TFTOverlay-macOS-arm64-v4.0.0.zip'));
   process.env.RELEASE_ZIP_PATH = fakeZip;
 
   // 6. Admin Console isolation & Direct Grant
@@ -250,4 +258,41 @@ test('TFTOverlay Web Portal API: auth, VietQR checkout, signed webhook, device l
   assert.equal(delCompRes.status, 200);
   const listAfterDel = await (await fetch(`${baseUrl}/api/user-comps`, { headers: { Authorization: `Bearer ${token}` } })).json();
   assert.equal(listAfterDel.comps.length, 0);
+
+  // 8. Synced 5-Axis GPI + 8-Player EoG Forensics Report (/api/v1/client/gpi-reports)
+  const gpiPost = await fetch(`${baseUrl}/api/v1/client/gpi-reports`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      playerName: 'TestMacVN#19',
+      profile: {
+        gamesCount: 5,
+        avgPlacement: 3.2,
+        top4Rate: 80.0,
+        winRate: 20.0,
+        avgGPI: { overall: 86, economy: 88, tempo: 84, itemization: 90, upgrade: 85, survivability: 83 },
+        topPlaybookTitle: 'Cổ Điển Jhin & Vladimir',
+        primaryLeakVI: 'Ổn định các trục chính.'
+      },
+      report: {
+        id: '990042',
+        placement: 2,
+        playerName: 'TestMacVN#19',
+        coachInsightsVI: ['🏆 Top #2 • Giữ lãi tốt Stage 3.'],
+        lobbyStandings: [
+          { placement: 1, playerName: 'Opp1', isMe: false, units: [{ apiName: 'DA_19_Ahri', nameVI: 'Ahri', starLevel: 2 }], contestedUnitsVI: [], contestedCopiesCount: 0 },
+          { placement: 2, playerName: 'TestMacVN#19', isMe: true, units: [{ apiName: 'DA_Jhin19', nameVI: 'Jhin', starLevel: 2 }], contestedUnitsVI: [], contestedCopiesCount: 0 }
+        ]
+      }
+    })
+  });
+  assert.equal(gpiPost.status, 201);
+  const gpiPosted = await gpiPost.json();
+  assert.ok(gpiPosted.id && gpiPosted.id.startsWith('gpi_'));
+
+  const gpiFetch = await fetch(`${baseUrl}/api/v1/client/gpi-reports/${gpiPosted.id}`);
+  assert.equal(gpiFetch.status, 200);
+  const gpiBody = await gpiFetch.json();
+  assert.equal(gpiBody.playerName, 'TestMacVN#19');
+  assert.equal(gpiBody.report.lobbyStandings.length, 2);
 });

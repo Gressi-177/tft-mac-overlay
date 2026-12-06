@@ -81,6 +81,60 @@ public struct PostGameGPIScores: Codable, Equatable, Sendable {
     }
 }
 
+public struct EoGLobbyOpponent: Codable, Equatable, Sendable, Identifiable {
+    public var id: String { "\(placement)_\(playerName)" }
+    public let placement: Int
+    public let playerName: String
+    public let isMe: Bool
+    public let units: [EoGBoardUnit]
+    public let contestedUnitsVI: [String]
+    public let contestedCopiesCount: Int
+
+    public init(
+        placement: Int,
+        playerName: String,
+        isMe: Bool,
+        units: [EoGBoardUnit],
+        contestedUnitsVI: [String] = [],
+        contestedCopiesCount: Int = 0
+    ) {
+        self.placement = placement
+        self.playerName = playerName
+        self.isMe = isMe
+        self.units = units
+        self.contestedUnitsVI = contestedUnitsVI
+        self.contestedCopiesCount = contestedCopiesCount
+    }
+}
+
+public struct PersonalStatsProfile: Codable, Equatable, Sendable {
+    public let gamesCount: Int
+    public let avgPlacement: Double
+    public let top4Rate: Double
+    public let winRate: Double
+    public let avgGPI: PostGameGPIScores
+    public let topPlaybookTitle: String?
+    public let primaryLeakVI: String
+
+    public init(
+        gamesCount: Int,
+        avgPlacement: Double,
+        top4Rate: Double,
+        winRate: Double,
+        avgGPI: PostGameGPIScores,
+        topPlaybookTitle: String?,
+        primaryLeakVI: String
+    ) {
+        self.gamesCount = gamesCount
+        self.avgPlacement = avgPlacement
+        self.top4Rate = top4Rate
+        self.winRate = winRate
+        self.avgGPI = avgGPI
+        self.topPlaybookTitle = topPlaybookTitle
+        self.primaryLeakVI = primaryLeakVI
+    }
+}
+
 public struct PostGameReport: Codable, Equatable, Sendable, Identifiable {
     public let id: String
     public let playedAt: Date
@@ -94,6 +148,7 @@ public struct PostGameReport: Codable, Equatable, Sendable, Identifiable {
     public let roundTimeline: [MatchRoundSample]
     public let coachInsightsVI: [String]
     public let gpi: PostGameGPIScores?
+    public let lobbyStandings: [EoGLobbyOpponent]
 
     public init(
         id: String,
@@ -107,7 +162,8 @@ public struct PostGameReport: Codable, Equatable, Sendable, Identifiable {
         boardUnits: [EoGBoardUnit],
         roundTimeline: [MatchRoundSample],
         coachInsightsVI: [String],
-        gpi: PostGameGPIScores? = nil
+        gpi: PostGameGPIScores? = nil,
+        lobbyStandings: [EoGLobbyOpponent] = []
     ) {
         self.id = id
         self.playedAt = playedAt
@@ -121,6 +177,7 @@ public struct PostGameReport: Codable, Equatable, Sendable, Identifiable {
         self.roundTimeline = roundTimeline
         self.coachInsightsVI = coachInsightsVI
         self.gpi = gpi
+        self.lobbyStandings = lobbyStandings
     }
 
     public init(from decoder: Decoder) throws {
@@ -137,6 +194,7 @@ public struct PostGameReport: Codable, Equatable, Sendable, Identifiable {
         roundTimeline = (try? c.decode([MatchRoundSample].self, forKey: .roundTimeline)) ?? []
         coachInsightsVI = (try? c.decode([String].self, forKey: .coachInsightsVI)) ?? []
         gpi = try? c.decodeIfPresent(PostGameGPIScores.self, forKey: .gpi)
+        lobbyStandings = (try? c.decodeIfPresent([EoGLobbyOpponent].self, forKey: .lobbyStandings)) ?? []
     }
 }
 
@@ -146,30 +204,74 @@ public struct OpponentScoutEntry: Identifiable, Codable, Equatable, Sendable {
     public var lastFoughtRoundOrder: Int
     public var lastFoughtStage: String?
     public var isEliminated: Bool
+    public var taggedCompId: String?
 
-    public init(id: Int, name: String, lastFoughtRoundOrder: Int = 0, lastFoughtStage: String? = nil, isEliminated: Bool = false) {
+    public init(
+        id: Int,
+        name: String,
+        lastFoughtRoundOrder: Int = 0,
+        lastFoughtStage: String? = nil,
+        isEliminated: Bool = false,
+        taggedCompId: String? = nil
+    ) {
         self.id = id
         self.name = name
         self.lastFoughtRoundOrder = lastFoughtRoundOrder
         self.lastFoughtStage = lastFoughtStage
         self.isEliminated = isEliminated
+        self.taggedCompId = taggedCompId
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        lastFoughtRoundOrder = (try? c.decode(Int.self, forKey: .lastFoughtRoundOrder)) ?? 0
+        lastFoughtStage = try? c.decodeIfPresent(String.self, forKey: .lastFoughtStage)
+        isEliminated = (try? c.decode(Bool.self, forKey: .isEliminated)) ?? false
+        taggedCompId = try? c.decodeIfPresent(String.self, forKey: .taggedCompId)
     }
 
     public static func defaultLobby() -> [OpponentScoutEntry] {
         (1...7).map { OpponentScoutEntry(id: $0, name: "Nhà \($0)") }
     }
 
-    /// Returns the IDs of the 3 alive opponents who have waited longest since last fighting you (standard TFT matchmaking pool).
+    /// Returns eligible next opponents using Riot's dynamic matchmaking exclusion window:
+    /// 8 alive -> exclude last 4 fought; 7 -> exclude 3; 6 -> exclude 2; 5 -> exclude 2; 4 -> exclude 1; <=3 -> all alive.
     public static func nextLikelyOpponentIds(from entries: [OpponentScoutEntry]) -> Set<Int> {
         let alive = entries.filter { !$0.isEliminated }
         guard !alive.isEmpty else { return [] }
-        let sorted = alive.sorted {
-            if $0.lastFoughtRoundOrder != $1.lastFoughtRoundOrder {
-                return $0.lastFoughtRoundOrder < $1.lastFoughtRoundOrder
-            }
-            return $0.id < $1.id
+        if alive.count <= 2 {
+            return Set(alive.map(\.id))
         }
-        return Set(sorted.prefix(3).map(\.id))
+
+        let lobbyAlivePlayers = alive.count + 1
+        let rawExcludeCount: Int
+        switch lobbyAlivePlayers {
+        case 8...: rawExcludeCount = 4
+        case 7: rawExcludeCount = 3
+        case 6: rawExcludeCount = 2
+        case 5: rawExcludeCount = 2
+        case 4: rawExcludeCount = 1
+        default: rawExcludeCount = 0
+        }
+
+        let maxAllowedExclude = max(0, alive.count - 1)
+        let excludeLimit = min(rawExcludeCount, maxAllowedExclude)
+        let recentFoughtIds = alive
+            .filter { $0.lastFoughtRoundOrder > 0 }
+            .sorted {
+                if $0.lastFoughtRoundOrder != $1.lastFoughtRoundOrder {
+                    return $0.lastFoughtRoundOrder > $1.lastFoughtRoundOrder
+                }
+                return $0.id > $1.id
+            }
+            .prefix(excludeLimit)
+            .map(\.id)
+
+        let excludedSet = Set(recentFoughtIds)
+        let eligible = alive.filter { !excludedSet.contains($0.id) }
+        return Set(eligible.map(\.id))
     }
 }
 
@@ -272,23 +374,72 @@ public enum PostGameAnalyzer {
         }()
 
         let itemsByNormalizedKey = buildItemLookup(db: db)
-        let units: [EoGBoardUnit] = (chosenPlayer.boardPieces ?? []).compactMap { p in
-            guard let api = p.championName, !api.isEmpty else { return nil }
-            let rec = db.unitsByApi[api] ?? resolveUnitFallback(api: api, db: db)
-            let displayName = rec?.nameVI ?? cleanFallbackToken(api)
-            let rawItems = p.itemNames ?? []
-            let resolvedItemsVI = rawItems.map { resolveItemNameVI(rawApi: $0, byKey: itemsByNormalizedKey, db: db) }
-            return EoGBoardUnit(
-                apiName: rec?.apiName ?? api,
-                nameVI: displayName,
-                cost: rec?.cost ?? (p.price ?? 1),
-                starLevel: max(1, p.starLevel ?? 1),
-                itemCount: rawItems.count,
-                itemApis: rawItems,
-                itemsVI: resolvedItemsVI
+        let decodeBoardPieces: (RawEoGPlayer) -> [EoGBoardUnit] = { p in
+            (p.boardPieces ?? []).compactMap { piece -> EoGBoardUnit? in
+                guard let api = piece.championName, !api.isEmpty else { return nil }
+                let rec = db.unitsByApi[api] ?? resolveUnitFallback(api: api, db: db)
+                let displayName = rec?.nameVI ?? cleanFallbackToken(api)
+                let rawItems = piece.itemNames ?? []
+                let resolvedItemsVI = rawItems.map { resolveItemNameVI(rawApi: $0, byKey: itemsByNormalizedKey, db: db) }
+                return EoGBoardUnit(
+                    apiName: rec?.apiName ?? api,
+                    nameVI: displayName,
+                    cost: rec?.cost ?? (piece.price ?? 1),
+                    starLevel: max(1, piece.starLevel ?? 1),
+                    itemCount: rawItems.count,
+                    itemApis: rawItems,
+                    itemsVI: resolvedItemsVI
+                )
+            }
+            .sorted { ($0.itemCount, $0.cost, $0.starLevel) > ($1.itemCount, $1.cost, $1.starLevel) }
+        }
+
+        let units = decodeBoardPieces(chosenPlayer)
+        let watchCarryApis: Set<String> = {
+            var s = Set(activePlaybook.carries.map(\.unitApi))
+            for u in units where u.itemCount >= 2 || u.cost >= 4 {
+                s.insert(u.apiName)
+            }
+            return s
+        }()
+
+        var opponentCopiesByUnit: [String: (nameVI: String, copies: Int)] = [:]
+        var lobbyStandings: [EoGLobbyOpponent] = []
+        let sortedPlayers = players.sorted { ($0.ffaStanding ?? 8) < ($1.ffaStanding ?? 8) }
+        for (idx, p) in sortedPlayers.enumerated() {
+            let pStanding = min(8, max(1, p.ffaStanding ?? (idx + 1)))
+            let pName: String = {
+                let g = p.riotIdGameName ?? ""
+                let tag = p.riotIdTagLine ?? ""
+                if !g.isEmpty { return tag.isEmpty ? g : "\(g)#\(tag)" }
+                return p.summonerName ?? "Nhà #\(pStanding)"
+            }()
+            let isMe = (p.ffaStanding == chosenPlayer.ffaStanding && pName == playerName)
+            let pUnits = isMe ? units : decodeBoardPieces(p)
+            var contestedNames: [String] = []
+            var contestedCount = 0
+            if !isMe {
+                for u in pUnits where watchCarryApis.contains(u.apiName) {
+                    let copies = u.starLevel >= 3 ? 9 : (u.starLevel == 2 ? 3 : 1)
+                    contestedCount += copies
+                    if !contestedNames.contains(u.nameVI) {
+                        contestedNames.append(u.nameVI)
+                    }
+                    let prev = opponentCopiesByUnit[u.apiName]
+                    opponentCopiesByUnit[u.apiName] = (u.nameVI, (prev?.copies ?? 0) + copies)
+                }
+            }
+            lobbyStandings.append(
+                EoGLobbyOpponent(
+                    placement: pStanding,
+                    playerName: pName,
+                    isMe: isMe,
+                    units: pUnits,
+                    contestedUnitsVI: contestedNames,
+                    contestedCopiesCount: contestedCount
+                )
             )
         }
-        .sorted { ($0.itemCount, $0.cost, $0.starLevel) > ($1.itemCount, $1.cost, $1.starLevel) }
 
         let grade: String = {
             switch placement {
@@ -299,7 +450,7 @@ public enum PostGameAnalyzer {
             }
         }()
 
-        let (gpi, insights) = analyzeGPIAndForensics(
+        var (gpi, insights) = analyzeGPIAndForensics(
             placement: placement,
             durationMinutes: durationMinutes,
             units: units,
@@ -307,6 +458,11 @@ public enum PostGameAnalyzer {
             playbook: activePlaybook,
             db: db
         )
+
+        if let topContested = opponentCopiesByUnit.values.max(by: { $0.copies < $1.copies }),
+           topContested.copies >= 4 {
+            insights.append("🔍 Soi bể 8 nhà: Các nhà khác trong phòng giữ \(topContested.copies) bản sao \(topContested.nameVI) — bể tướng bị tranh mạnh, nên rẽ nhánh phụ sớm ở 4-1.")
+        }
 
         return PostGameReport(
             id: raw.gameId.map(String.init) ?? UUID().uuidString,
@@ -320,7 +476,80 @@ public enum PostGameAnalyzer {
             boardUnits: units,
             roundTimeline: timeline,
             coachInsightsVI: insights,
-            gpi: gpi
+            gpi: gpi,
+            lobbyStandings: lobbyStandings
+        )
+    }
+
+    public static func personalProfile(from history: [PostGameReport], limit: Int = 20) -> PersonalStatsProfile {
+        let slice = Array(history.prefix(limit))
+        guard !slice.isEmpty else {
+            return PersonalStatsProfile(
+                gamesCount: 0,
+                avgPlacement: 4.5,
+                top4Rate: 0,
+                winRate: 0,
+                avgGPI: PostGameGPIScores(overall: 0, economy: 0, tempo: 0, itemization: 0, upgrade: 0, survivability: 0),
+                topPlaybookTitle: nil,
+                primaryLeakVI: "Chưa có trận nào được ghi nhận từ TFTEoGStats.json."
+            )
+        }
+
+        let n = Double(slice.count)
+        let avgP = ((slice.map { Double($0.placement) }.reduce(0, +) / n) * 100.0).rounded() / 100.0
+        let top4 = ((Double(slice.filter { $0.placement <= 4 }.count) / n) * 1000.0).rounded() / 10.0
+        let win = ((Double(slice.filter { $0.placement == 1 }.count) / n) * 1000.0).rounded() / 10.0
+
+        let gpis = slice.compactMap(\.gpi)
+        let avgGpi: PostGameGPIScores = {
+            guard !gpis.isEmpty else {
+                return PostGameGPIScores(overall: 70, economy: 70, tempo: 70, itemization: 70, upgrade: 70, survivability: 70)
+            }
+            let c = gpis.count
+            return PostGameGPIScores(
+                overall: gpis.map(\.overall).reduce(0, +) / c,
+                economy: gpis.map(\.economy).reduce(0, +) / c,
+                tempo: gpis.map(\.tempo).reduce(0, +) / c,
+                itemization: gpis.map(\.itemization).reduce(0, +) / c,
+                upgrade: gpis.map(\.upgrade).reduce(0, +) / c,
+                survivability: gpis.map(\.survivability).reduce(0, +) / c
+            )
+        }()
+
+        var pbStats: [String: (sum: Int, count: Int)] = [:]
+        for r in slice where !r.playbookTitle.isEmpty {
+            let cur = pbStats[r.playbookTitle] ?? (0, 0)
+            pbStats[r.playbookTitle] = (cur.sum + r.placement, cur.count + 1)
+        }
+        let bestPB = pbStats
+            .sorted {
+                let aAvg = Double($0.value.sum) / Double($0.value.count)
+                let bAvg = Double($1.value.sum) / Double($1.value.count)
+                if $0.value.count >= 2 && $1.value.count < 2 { return true }
+                if $1.value.count >= 2 && $0.value.count < 2 { return false }
+                return aAvg < bAvg
+            }
+            .first?.key
+
+        let axes: [(String, Int)] = [
+            ("Kinh tế giữ mốc lãi", avgGpi.economy),
+            ("Nhịp lên cấp (4-2/5-1)", avgGpi.tempo),
+            ("Độ chuẩn trang bị", avgGpi.itemization),
+            ("Nâng sao chủ lực 2★", avgGpi.upgrade),
+            ("Giữ máu đầu/giữa trận", avgGpi.survivability)
+        ]
+        let weakest = axes.min { $0.1 < $1.1 }
+        let leakMsg = weakest.map { "Điểm yếu cần cải thiện nhất trong \(slice.count) trận: \($0.0) (\($0.1)/100)." }
+            ?? "Phong độ các chỉ số đang cân bằng."
+
+        return PersonalStatsProfile(
+            gamesCount: slice.count,
+            avgPlacement: avgP,
+            top4Rate: top4,
+            winRate: win,
+            avgGPI: avgGpi,
+            topPlaybookTitle: bestPB,
+            primaryLeakVI: leakMsg
         )
     }
 

@@ -100,6 +100,23 @@ public actor LiveMetaSyncService {
             }
         }
 
+        // Extract per-unit 3-item Trios from comp_builds
+        var unitTriosMap: [String: [[String]]] = [:]
+        for (_, cbObj) in compBuildsDict {
+            if let builds = cbObj["builds"] as? [[String: Any]] {
+                for b in builds {
+                    guard let uApi = b["unit"] as? String,
+                          let bNames = b["buildName"] as? [String],
+                          bNames.count == 3,
+                          ((b["count"] as? Int) ?? 0) >= 80 else { continue }
+                    let namesVI = bNames.compactMap { viItemsMap[$0]?["name"] as? String }
+                    if namesVI.count == 3 && !(unitTriosMap[uApi] ?? []).contains(namesVI) {
+                        unitTriosMap[uApi, default: []].append(namesVI)
+                    }
+                }
+            }
+        }
+
         // 1. Units
         let maxUnitMatches = max(1, (uStatMap.values.map(\.count).max() ?? 1) * 2)
         var unitsOut: [UnitRecord] = []
@@ -112,10 +129,37 @@ public actor LiveMetaSyncService {
             let st = uStatMap[api] ?? (4.5, 12.5, 50.0, 0)
             let uiObj = uItemsDict[api] ?? [:]
             let pickVal = (uiObj["pick"] as? Double) ?? (Double(st.count) / Double(maxUnitMatches))
-            let bestItems = ((uiObj["items"] as? [[String: Any]]) ?? []).compactMap { entry -> String? in
+            let rawItemsArr = (uiObj["items"] as? [[String: Any]]) ?? []
+            let bestItems = rawItemsArr.compactMap { entry -> String? in
                 guard let itApi = entry["itemName"] as? String else { return nil }
                 return viItemsMap[itApi]?["name"] as? String
             }
+
+            var itemDeltas: [UnitItemDelta] = []
+            for entry in rawItemsArr.prefix(10) {
+                guard let itApi = entry["itemName"] as? String,
+                      let itNameVI = viItemsMap[itApi]?["name"] as? String,
+                      !itApi.lowercased().contains("radiant") else { continue }
+                let pls = entry["places"] as? [Int]
+                let itemAvg: Double
+                let rawDelta: Double
+                if let pls, let calc = Self.calcPlaces(pls) as (avg: Double, win: Double, top4: Double, count: Int)?, calc.count >= 50 {
+                    itemAvg = calc.avg
+                    rawDelta = ((itemAvg - st.avg) * 100.0).rounded() / 100.0
+                } else if let avgV = entry["avg"] as? Double {
+                    itemAvg = (avgV * 100.0).rounded() / 100.0
+                    rawDelta = ((itemAvg - st.avg) * 100.0).rounded() / 100.0
+                } else {
+                    continue
+                }
+                itemDeltas.append(UnitItemDelta(
+                    nameVI: itNameVI,
+                    avgPlacement: itemAvg,
+                    delta: rawDelta,
+                    isSlammableEarly: Set19KnowledgeBase.isSlammableEarlyItem(itNameVI)
+                ))
+            }
+            itemDeltas.sort { $0.delta < $1.delta }
 
             var unlockText: String? = nil
             var unlockLv: Int? = nil
@@ -145,7 +189,9 @@ public actor LiveMetaSyncService {
                     top4Rate: st.top4,
                     pickRate: (pickVal * 1000).rounded() / 10.0,
                     gamesCount: st.count,
-                    bestItemsVI: Array(bestItems.prefix(5))
+                    bestItemsVI: Array(bestItems.prefix(5)),
+                    itemDeltas: Array(itemDeltas.prefix(8)),
+                    itemTrios: Array((unitTriosMap[api] ?? []).prefix(3))
                 )
             )
         }
@@ -360,7 +406,7 @@ public actor LiveMetaSyncService {
             } else {
                 let cheapest = orderedApis
                 stepsForComp = [
-                    CompStepPlan(targetLevel: 4, title: "Cấp 4", stageHint: "2-1 → 2-4", levelAction: "Bấm F lên Cấp 4 ở 2-1", rollAction: "🚫 CẤM ROLL • Tích 10v", rollTone: "hold", unitApis: Array(cheapest.prefix(4)), checklist: ["Ghép đồ sớm giữ máu đầu trận."]),
+                    CompStepPlan(targetLevel: 4, title: "Cấp 4", stageHint: "2-1 → 2-4", levelAction: "Đẩy lên Cấp 4 ở 2-1", rollAction: "🚫 CẤM ROLL • Tích 10v", rollTone: "hold", unitApis: Array(cheapest.prefix(4)), checklist: ["Ghép đồ sớm giữ máu đầu trận."]),
                     CompStepPlan(targetLevel: 6, title: "Cấp 6", stageHint: "3-2 → 3-6", levelAction: "3-2 lên Cấp 6", rollAction: style == "Reroll Cấp 6" ? "♻️ Slow-roll trên 50v kiếm 3★" : "🚫 CẤM ROLL • Giữ ≥ 50v", rollTone: style == "Reroll Cấp 6" ? "slow" : "hold", unitApis: Array(cheapest.prefix(6)), checklist: ["Giữ lợi tức 50 vàng."]),
                     CompStepPlan(targetLevel: 8, title: "Cấp 8", stageHint: "4-2+", levelAction: "4-2 lên Cấp 8", rollAction: "🔥 Xả vàng roll nâng chủ lực 2★", rollTone: "allin", unitApis: orderedApis, checklist: ["Hoàn thiện khung chủ lực lên 2★."])
                 ]

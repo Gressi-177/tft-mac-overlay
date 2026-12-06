@@ -4,14 +4,14 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { REPO_ROOT } from './db.mjs';
 
-export const RELEASE_VERSION = '3.4.0';
+export const RELEASE_VERSION = '4.0.0';
 const ZIP_NAME = `TFTOverlay-macOS-arm64-v${RELEASE_VERSION}.zip`;
 export const FALLBACK_RELEASE_URL =
   process.env.RELEASE_DOWNLOAD_URL ||
   `https://github.com/Gressi-177/tft-mac-overlay/releases/download/v${RELEASE_VERSION}/${ZIP_NAME}`;
 
-const FALLBACK_SIZE_BYTES = 2054510;
-const FALLBACK_SHA256 = '9c37c433ca507c3ad144fdb6a13595f895416d7499138dca7031bf4a8b2e0312';
+const FALLBACK_SIZE_BYTES = 2325869;
+const FALLBACK_SHA256 = 'e8ab39029cf666d67c041613e5aa9884a8d35d00aa6b401aa3160f6a7df1e625';
 
 export function resolveReleaseZipPath() {
   if (process.env.RELEASE_ZIP_PATH) {

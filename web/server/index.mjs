@@ -25,6 +25,7 @@ import {
 } from './licensing.mjs';
 import { getMetaSummary, getFullMetaDatabase, getCuratedPlaybooks } from './metaService.mjs';
 import { getLatestReleaseMetadata, resolveReleaseZipPath, RELEASE_VERSION, FALLBACK_RELEASE_URL } from './releaseService.mjs';
+import { syncLiveMetaToDisk, startBackgroundMetaSync } from './liveMetaWorker.mjs';
 
 const PUBLIC_DIR = path.join(WEB_ROOT, 'public');
 const SCREENSHOTS_DIR = path.join(REPO_ROOT, 'docs', 'screenshots');
@@ -269,16 +270,18 @@ export function createAppServer({ dbPath } = {}) {
         return sendJSON(res, 200, getLatestReleaseMetadata(db));
       }
 
-      if (method === 'GET' && pathname === '/api/releases/download') {
+      if ((method === 'GET' || method === 'HEAD') && pathname === '/api/releases/download') {
         const zipPath = resolveReleaseZipPath();
-        const rawIp = req.socket.remoteAddress || 'unknown';
-        const ipHash = crypto.createHash('sha256').update(rawIp).digest('hex').slice(0, 16);
-        db.prepare('INSERT INTO download_events (version, platform, ip_hash, created_at) VALUES (?, ?, ?, ?)').run(
-          RELEASE_VERSION,
-          'macos-arm64',
-          ipHash,
-          new Date().toISOString()
-        );
+        if (method === 'GET') {
+          const rawIp = req.socket.remoteAddress || 'unknown';
+          const ipHash = crypto.createHash('sha256').update(rawIp).digest('hex').slice(0, 16);
+          db.prepare('INSERT INTO download_events (version, platform, ip_hash, created_at) VALUES (?, ?, ?, ?)').run(
+            RELEASE_VERSION,
+            'macos-arm64',
+            ipHash,
+            new Date().toISOString()
+          );
+        }
         if (!zipPath || !fs.existsSync(zipPath)) {
           res.writeHead(302, {
             Location: FALLBACK_RELEASE_URL,
@@ -294,6 +297,10 @@ export function createAppServer({ dbPath } = {}) {
           'Content-Disposition': `attachment; filename="TFTOverlay-macOS-v${RELEASE_VERSION}.zip"`,
           'Cache-Control': 'no-store'
         });
+        if (method === 'HEAD') {
+          res.end();
+          return;
+        }
         fs.createReadStream(zipPath).pipe(res);
         return;
       }
@@ -521,6 +528,43 @@ export function createAppServer({ dbPath } = {}) {
         });
       }
 
+      // Synced 5-Axis GPI + 8-Player EoG Forensics Reports
+      if (method === 'POST' && pathname === '/api/v1/client/gpi-reports') {
+        const body = safeParseJSON(await readBody(req, 524_288));
+        if (!body || typeof body !== 'object') {
+          return sendJSON(res, 400, { error: 'Payload GPI không hợp lệ.' });
+        }
+        const playerName = String(body.playerName || body.report?.playerName || 'Tactician').trim().slice(0, 64) || 'Tactician';
+        const gpiId = `gpi_${crypto.randomBytes(5).toString('hex')}`;
+        const nowIso = new Date().toISOString();
+        const storedPayload = {
+          id: gpiId,
+          playerName,
+          profile: body.profile || null,
+          report: body.report || null,
+          createdAt: nowIso
+        };
+        db.prepare('INSERT INTO gpi_reports (id, player_name, payload_json, created_at) VALUES (?, ?, ?, ?)').run(
+          gpiId,
+          playerName,
+          JSON.stringify(storedPayload),
+          nowIso
+        );
+        db.prepare(`
+          DELETE FROM gpi_reports WHERE id NOT IN (
+            SELECT id FROM gpi_reports ORDER BY created_at DESC LIMIT 500
+          )
+        `).run();
+        return sendJSON(res, 201, { ok: true, id: gpiId });
+      }
+
+      const gpiGetMatch = method === 'GET' ? pathname.match(/^\/api\/v1\/client\/gpi-reports\/([A-Za-z0-9_-]{4,64})$/) : null;
+      if (gpiGetMatch) {
+        const row = db.prepare('SELECT payload_json FROM gpi_reports WHERE id = ?').get(gpiGetMatch[1]);
+        if (!row) return sendJSON(res, 404, { error: 'Không tìm thấy báo cáo GPI này.' });
+        return sendJSON(res, 200, JSON.parse(row.payload_json));
+      }
+
       // 6. Admin Console Endpoints
       if (method === 'GET' && pathname === '/api/admin/overview') {
         const user = getAuthenticatedUser(db, req);
@@ -591,6 +635,17 @@ export function createAppServer({ dbPath } = {}) {
         return sendJSON(res, 200, { ok: true, updatedAt: nowIso });
       }
 
+      if (method === 'POST' && pathname === '/api/admin/meta-sync') {
+        const user = getAuthenticatedUser(db, req);
+        if (!user || user.role !== 'admin') return sendJSON(res, 403, { error: 'Yêu cầu quyền Quản trị viên.' });
+        try {
+          const result = await syncLiveMetaToDisk(db);
+          return sendJSON(res, 200, result);
+        } catch (err) {
+          return sendJSON(res, 502, { error: err?.message || 'Lỗi đồng bộ MetaTFT' });
+        }
+      }
+
       // 7. Static Assets & Screenshots
       if (method === 'GET' && pathname.startsWith('/media/screenshots/')) {
         const fileName = path.basename(pathname);
@@ -635,6 +690,7 @@ if (isDirectRun) {
   const port = Number(process.env.VERIFY_PORT || process.env.PORT || 4310);
   const host = process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
   const server = createAppServer();
+  startBackgroundMetaSync(server.db);
   server.listen(port, host, () => {
     console.log(`TFTOverlay Commercial Web Server listening at http://${host}:${port}`);
   });

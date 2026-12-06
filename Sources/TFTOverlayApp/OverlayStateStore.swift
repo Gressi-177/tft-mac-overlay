@@ -32,11 +32,18 @@ public final class OverlayStateStore: ObservableObject {
     @Published public var ownedUnitApis: Set<String> = []
     @Published public var craftedItemKeys: Set<String> = []
     @Published public var showHexBoardInPinned: Bool = true
+    @Published public var isBoardMirrored: Bool = false
+    @Published public var isQuickSearchVisible: Bool = false
     @Published public var isGhostMode: Bool = false
     @Published public var isCalibratingHUD: Bool = false
     @Published public var calibrationProfile: HUDCalibrationProfile
     @Published public var autoDimInCombat: Bool = true
     @Published public var autoCollapseInCombat: Bool = false
+    @Published public var enableMatchFoundAlert: Bool {
+        didSet {
+            UserDefaults.standard.set(enableMatchFoundAlert, forKey: "tft.overlay.matchFoundAlert")
+        }
+    }
     @Published public var isCombatPhaseLikely: Bool = false
     @Published public var hasScreenPermission: Bool
     @Published public var allowFullScreenFallback: Bool = false
@@ -54,6 +61,7 @@ public final class OverlayStateStore: ObservableObject {
     @Published public var licenseStatus: LicenseStatus? = nil
     @Published public var cloudServerURL: String = "http://tftoverlay.189.31.41.118.sslip.io"
     @Published public var isActivatingLicense: Bool = false
+    @Published public var isSyncingWebGPI: Bool = false
     @Published public var proTrialState: DailyProTrialState
     @Published public var ownedCarryCopies: Int = 0
     @Published public var contestedCarryCopies: Int = 0
@@ -68,6 +76,7 @@ public final class OverlayStateStore: ObservableObject {
     public var onSpatialFrameChanged: ((CGRect?) -> Void)?
     public var onGhostModeChanged: ((Bool) -> Void)?
     public var onCalibrationModeChanged: ((Bool) -> Void)?
+    public var onQuickSearchVisibilityChanged: ((Bool) -> Void)?
     public var onSnapCornerRequested: ((Bool) -> Void)?
 
     private var pollingTask: Task<Void, Never>?
@@ -131,6 +140,11 @@ public final class OverlayStateStore: ObservableObject {
         self.telemetry = initialTelemetry
         self.recommendation = engine.evaluate(telemetry: initialTelemetry, playbook: loadedPlaybooks[0])
         self.hasScreenPermission = ScreenVisionService.hasScreenCapturePermission()
+        if UserDefaults.standard.object(forKey: "tft.overlay.matchFoundAlert") != nil {
+            self.enableMatchFoundAlert = UserDefaults.standard.bool(forKey: "tft.overlay.matchFoundAlert")
+        } else {
+            self.enableMatchFoundAlert = true
+        }
         self.syncStatusText = Self.formatSyncSummary(snapshot: db.snapshot)
     }
 
@@ -186,12 +200,7 @@ public final class OverlayStateStore: ObservableObject {
             self.visionService = ScreenVisionService(engine: self.engine)
             self.demoController.rebuildScenarios(snapshot: freshSnapshot)
             self.visionScanState = VisionScanState()
-            self.recommendation = self.engine.evaluate(
-                telemetry: self.telemetry,
-                playbook: self.activePlaybook,
-                ownedCarryCopies: self.ownedCarryCopies,
-                contestedCarryCopies: self.contestedCarryCopies
-            )
+            self.reEvaluateCoach()
             self.syncStatusText = Self.formatSyncSummary(snapshot: freshSnapshot)
             if !silent {
                 showToast("Đã cập nhật \(freshSnapshot.comps.count) đội hình & \(freshSnapshot.augments.count) lõi!")
@@ -205,7 +214,93 @@ public final class OverlayStateStore: ObservableObject {
         isSyncingMeta = false
     }
 
-    // MARK: - Playbook Management
+    // MARK: - Contested Pool & Evaluation Helpers
+
+    public var effectiveContestedCompIds: Set<String> {
+        Set(opponentEntries.filter { !$0.isEliminated }.compactMap(\.taggedCompId))
+    }
+
+    public var autoScoutContestedCarryCopies: Int {
+        let activeLinked = activePlaybook.linkedCompId
+        let activeId = activePlaybook.id
+        let primaryCarryApi = activePlaybook.carries.first?.unitApi
+        var contestingOpponents = 0
+        for opp in opponentEntries where !opp.isEliminated {
+            guard let tagId = opp.taggedCompId else { continue }
+            if tagId == activeId || tagId == activeLinked {
+                contestingOpponents += 1
+            } else if let primaryCarryApi,
+                      let taggedComp = db.snapshot.comps.first(where: { $0.id == tagId }),
+                      taggedComp.carries.contains(where: { $0.unitApi == primaryCarryApi }) {
+                contestingOpponents += 1
+            }
+        }
+        return contestingOpponents * 3
+    }
+
+    public var effectiveContestedCarryCopies: Int {
+        max(contestedCarryCopies, autoScoutContestedCarryCopies)
+    }
+
+    private func reEvaluateCoach() {
+        recommendation = engine.evaluate(
+            telemetry: telemetry,
+            playbook: activePlaybook,
+            ownedCarryCopies: ownedCarryCopies,
+            contestedCarryCopies: effectiveContestedCarryCopies
+        )
+    }
+
+    // MARK: - Playbook & Deep Link Sync Management
+
+    public func pinCompByIdOrPlaybook(_ id: String, alsoCopyCode: Bool = true) {
+        if let pb = playbooks.first(where: { $0.id == id || $0.linkedCompId == id }) {
+            activatePlaybook(id: pb.id, alsoCopyCode: alsoCopyCode)
+            return
+        }
+        if let curated = db.curatedPlaybooks.first(where: { $0.id == id || $0.linkedCompId == id }) {
+            var copy = curated
+            copy.updatedAt = Date()
+            savePlaybook(copy, activate: true)
+            if alsoCopyCode, let stg = copy.stages.last {
+                copyTeamCode(for: stg)
+            }
+            return
+        }
+        if let meta = db.snapshot.comps.first(where: { $0.id == id }) {
+            useMetaCompImmediately(meta)
+        } else {
+            showToast("Không tìm thấy bài \(id) trong dữ liệu mùa hiện tại")
+        }
+    }
+
+    @discardableResult
+    public func handleDeepLink(_ url: URL) -> Bool {
+        guard let action = DeepLinkCodec.parse(url, snapshot: db.snapshot) else {
+            return false
+        }
+        if isCollapsed {
+            isCollapsed = false
+            onCollapseChanged?(false)
+        }
+        switch action {
+        case .pinComp(let id):
+            pinCompByIdOrPlaybook(id, alsoCopyCode: true)
+            showToast("⚡ Đã đẩy đội hình từ Web vào Overlay!")
+            return true
+        case .importPlaybook(let pb):
+            savePlaybook(pb, activate: true)
+            if let stg = pb.stages.last {
+                let code = TeamCodeCodec.encode(unitApis: stg.unitApis, snapshot: db.snapshot)
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(code, forType: .string)
+            }
+            showToast("⚡ Đã đồng bộ từ Web Builder: \(pb.title)")
+            return true
+        case .importTeamCode(let title, let code, let style):
+            return importPlaybookFromCode(title: title, code: code, playstyle: style, note: "Đồng bộ qua liên kết Web")
+        }
+    }
 
     public func activatePlaybook(id: String, alsoCopyCode: Bool = false) {
         guard playbooks.contains(where: { $0.id == id }) else { return }
@@ -215,7 +310,7 @@ public final class OverlayStateStore: ObservableObject {
         contestedCarryCopies = 0
         ownedUnitApis.removeAll()
         completedUnlockApis.removeAll()
-        recommendation = engine.evaluate(telemetry: telemetry, playbook: activePlaybook, ownedCarryCopies: 0, contestedCarryCopies: 0)
+        reEvaluateCoach()
         selectedStageBoardIndex = recommendation.recommendedStageIndex
         refreshSpatialOverlayVisibility()
         if alsoCopyCode, let stg = activePlaybook.stages.indices.contains(selectedStageBoardIndex) ? activePlaybook.stages[selectedStageBoardIndex] : activePlaybook.stages.first {
@@ -300,6 +395,16 @@ public final class OverlayStateStore: ObservableObject {
     public func toggleCollapsed() {
         isCollapsed.toggle()
         onCollapseChanged?(isCollapsed)
+    }
+
+    public func toggleBoardMirrored() {
+        isBoardMirrored.toggle()
+        showToast(isBoardMirrored ? "⇄ Đã lật gương bàn cờ (Trái ↔ Phải)" : "⇄ Đã trả bàn cờ về hướng gốc")
+    }
+
+    public func toggleQuickSearch() {
+        isQuickSearchVisible.toggle()
+        onQuickSearchVisibilityChanged?(isQuickSearchVisible)
     }
 
     public func selectOverlayTab(_ tab: Int) {
@@ -430,12 +535,7 @@ public final class OverlayStateStore: ObservableObject {
         }
         if let updated = ProTrialQuotaStore.startFreeMatchSession() {
             proTrialState = updated
-            recommendation = engine.evaluate(
-                telemetry: telemetry,
-                playbook: activePlaybook,
-                ownedCarryCopies: ownedCarryCopies,
-                contestedCarryCopies: contestedCarryCopies
-            )
+            reEvaluateCoach()
             let rem = ProTrialQuotaStore.remainingSessions(state: updated)
             showToast("Đã bật Pro 40 phút cho ván này (Còn \(rem)/3 lượt)")
         } else {
@@ -446,22 +546,12 @@ public final class OverlayStateStore: ObservableObject {
 
     public func adjustOwnedCarryCopies(_ delta: Int) {
         ownedCarryCopies = max(0, min(9, ownedCarryCopies + delta))
-        recommendation = engine.evaluate(
-            telemetry: telemetry,
-            playbook: activePlaybook,
-            ownedCarryCopies: ownedCarryCopies,
-            contestedCarryCopies: contestedCarryCopies
-        )
+        reEvaluateCoach()
     }
 
     public func setContestedCarryCopies(_ count: Int) {
         contestedCarryCopies = max(0, min(15, count))
-        recommendation = engine.evaluate(
-            telemetry: telemetry,
-            playbook: activePlaybook,
-            ownedCarryCopies: ownedCarryCopies,
-            contestedCarryCopies: contestedCarryCopies
-        )
+        reEvaluateCoach()
     }
 
     public func addFlexComponent(_ compNameVI: String) {
@@ -487,13 +577,84 @@ public final class OverlayStateStore: ObservableObject {
     public func toggleOpponentEliminated(_ slotId: Int) {
         if let idx = opponentEntries.firstIndex(where: { $0.id == slotId }) {
             opponentEntries[idx].isEliminated.toggle()
+            reEvaluateCoach()
         }
+    }
+
+    public func tagOpponentComp(slotId: Int, compId: String?) {
+        if let idx = opponentEntries.firstIndex(where: { $0.id == slotId }) {
+            opponentEntries[idx].taggedCompId = compId
+            reEvaluateCoach()
+        }
+    }
+
+    public func resetOpponentPoolKeepTags() {
+        matchRoundCounter = 0
+        for i in opponentEntries.indices {
+            opponentEntries[i].lastFoughtRoundOrder = 0
+            opponentEntries[i].lastFoughtStage = nil
+        }
+        showToast("Đã reset lịch sử vòng đấu (giữ nguyên tag bài địch)")
     }
 
     public func resetLobbyTracker() {
         matchRoundCounter = 0
         opponentEntries = OpponentScoutEntry.defaultLobby()
+        reEvaluateCoach()
         showToast("Đã làm mới danh sách 7 đối thủ")
+    }
+
+    public func pushPostGameProfileToWeb(report: PostGameReport? = nil) async {
+        guard !isSyncingWebGPI else { return }
+        isSyncingWebGPI = true
+        defer { isSyncingWebGPI = false }
+
+        let targetReport = report ?? postGameHistory.first
+        let profile = PostGameAnalyzer.personalProfile(from: postGameHistory, limit: 20)
+        let cleanBase = cloudServerURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "http://tftoverlay.189.31.41.118.sslip.io"
+            : cloudServerURL.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard let endpoint = URL(string: "\(cleanBase)/api/v1/client/gpi-reports") else {
+            showToast("URL máy chủ Web không hợp lệ")
+            return
+        }
+
+        struct UploadPayload: Encodable {
+            let playerName: String
+            let profile: PersonalStatsProfile
+            let report: PostGameReport?
+        }
+        struct UploadResp: Decodable {
+            let ok: Bool?
+            let id: String?
+            let error: String?
+        }
+
+        do {
+            var req = URLRequest(url: endpoint)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.timeoutInterval = 12
+            let enc = JSONEncoder()
+            enc.dateEncodingStrategy = .iso8601
+            let pName = targetReport?.playerName ?? (preferredRiotName.isEmpty ? "Tactician" : preferredRiotName)
+            req.httpBody = try enc.encode(UploadPayload(playerName: pName, profile: profile, report: targetReport))
+
+            let (data, response) = try await URLSession.shared.data(for: req)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+                  let parsed = try? JSONDecoder().decode(UploadResp.self, from: data),
+                  let repId = parsed.id else {
+                showToast("Không đồng bộ được hồ sơ GPI lên Web")
+                return
+            }
+            if let openURL = URL(string: "\(cleanBase)/#gpi/\(repId)") {
+                NSWorkspace.shared.open(openURL)
+                showToast("✓ Đã đồng bộ hồ sơ GPI lên Web!")
+            }
+        } catch {
+            showToast("Lỗi kết nối Web GPI: \(error.localizedDescription)")
+        }
     }
 
     public func reloadPostGameStatsFromDisk(silent: Bool = false) {
@@ -729,7 +890,18 @@ public final class OverlayStateStore: ObservableObject {
         if merged.stage != prevStage {
             dismissedAugmentsForStage = nil
             if let st = merged.stage {
-                if st.label == "1-1" || st.label == "1-2" || (st.major == 2 && st.minor == 1 && (prevStage?.major ?? 0) >= 4) {
+                let enteringStageOne = (st.label == "1-1" || st.label == "1-2") && (prevStage?.major != 1)
+                if enteringStageOne {
+                    currentMatchTimeline.removeAll()
+                    ownedCarryCopies = 0
+                    contestedCarryCopies = 0
+                    ownedUnitApis.removeAll()
+                    resetLobbyTracker()
+                    if enableMatchFoundAlert {
+                        NSSound(named: NSSound.Name("Glass"))?.play()
+                        showToast("🔔 Đã vào trận ĐTCL (\(st.label)) — Chúc bạn Top 1!")
+                    }
+                } else if st.major == 2 && st.minor == 1 && (prevStage?.major ?? 0) >= 4 {
                     currentMatchTimeline.removeAll()
                     ownedCarryCopies = 0
                     contestedCarryCopies = 0
@@ -759,7 +931,7 @@ public final class OverlayStateStore: ObservableObject {
             telemetry: merged,
             playbook: activePlaybook,
             ownedCarryCopies: ownedCarryCopies,
-            contestedCarryCopies: contestedCarryCopies
+            contestedCarryCopies: effectiveContestedCarryCopies
         )
         self.recommendation = rec
         updateSpatialTargetFrame(targetFrame)

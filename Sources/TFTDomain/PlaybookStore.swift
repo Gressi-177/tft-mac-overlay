@@ -44,7 +44,7 @@ public final class PlaybookStore: Sendable {
             : [
                 CompStepPlan(
                     targetLevel: 4, title: "Cấp 4", stageHint: "2-1 → 2-4",
-                    levelAction: "2-1 bấm F lên Cấp 4", rollAction: "🚫 CẤM ROLL • Tích 10v", rollTone: "hold",
+                    levelAction: "2-1 đẩy lên Cấp 4", rollAction: "🚫 CẤM ROLL • Tích 10v", rollTone: "hold",
                     unitApis: Array(comp.unitApis.prefix(4)),
                     checklist: ["Ghép đồ sớm cho tướng rẻ cầm hộ để giữ máu."]
                 ),
@@ -101,7 +101,7 @@ public final class PlaybookStore: Sendable {
         let stages: [CompStepPlan] = [
             CompStepPlan(
                 targetLevel: 4, title: "Cấp 4", stageHint: "2-1 → 2-4",
-                levelAction: "2-1 bấm F lên Cấp 4", rollAction: "🚫 CẤM ROLL • Tích 10v", rollTone: "hold",
+                levelAction: "2-1 đẩy lên Cấp 4", rollAction: "🚫 CẤM ROLL • Tích 10v", rollTone: "hold",
                 unitApis: b4,
                 positions: UserPlaybook.autoPositions(for: b4, db: db),
                 checklist: ["Ra các tướng rẻ nhất của bài trước, ghép đồ cho tướng 1-2v cầm hộ giữ máu."]

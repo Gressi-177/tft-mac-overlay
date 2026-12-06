@@ -29,7 +29,8 @@ const state = {
   recDrawerOpen: false,
   recComponents: [],
   myComps: [],
-  guideState: { compId: null, stepIdx: null, itemTab: 'carries' },
+  guideState: { compId: null, stepIdx: null, itemTab: 'carries', mirrored: false },
+  openerCondition: 'all',
   unitFilters: { query: '', cost: 'all', tier: 'all', sort: 'avg' },
   itemFilters: { query: '', component: 'all', category: 'all', mode: 'list' },
   augmentFilters: { query: '', rarity: 'all', round: 'all' },
@@ -661,6 +662,7 @@ function renderCompsList() {
             </div>
             <div class="drawer-cta-cluster">
               <button class="btn btn-gold btn-sm open-guide-btn" data-comp-id="${esc(c.id)}">Xem Giáo Án Chi Tiết</button>
+              <button class="btn btn-primary btn-sm push-mac-comp-btn" data-comp-id="${esc(c.id)}">Đẩy sang App Mac</button>
               <button class="btn btn-dark btn-sm send-to-builder-btn" data-comp-id="${esc(c.id)}">Sửa trong Builder</button>
               <button class="btn btn-dark btn-sm copy-comp-code-btn" data-code="${esc(c.teamCode)}" data-title="${esc(c.title)}">Chép mã 02...</button>
             </div>
@@ -767,6 +769,13 @@ function renderCompsList() {
       e.stopPropagation();
       navigator.clipboard?.writeText(btn.dataset.code);
       showToast(`Đã chép mã đội hình ${btn.dataset.title}!`);
+    });
+  });
+  el.querySelectorAll('.push-mac-comp-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const comp = findCompOrPlaybookById(btn.dataset.compId);
+      if (comp) pushCompToMacApp({ kind: 'comp', comp });
     });
   });
   el.querySelectorAll('.open-guide-btn, [data-open-guide]').forEach((btn) => {
@@ -1051,6 +1060,9 @@ function renderCompGuideView() {
   const steps = c.steps || [];
   const stepIdx = Math.min(state.guideState.stepIdx ?? Math.max(0, steps.length - 1), Math.max(0, steps.length - 1));
   const activeStep = steps[stepIdx] || { targetLevel: 8, title: 'Đội hình đích', positions: [], itemHolders: [] };
+  const displayedPositions = (activeStep.positions || []).map((p) =>
+    state.guideState.mirrored ? { ...p, col: Math.max(0, Math.min(6, 6 - Number(p.col || 0))) } : p
+  );
 
   const itemMap = new Map();
   for (const cr of c.carries || []) itemMap.set(cr.unitApi, cr.items || []);
@@ -1101,6 +1113,7 @@ function renderCompGuideView() {
       <div class="guide-back-row">
         <button class="btn btn-dark btn-sm" id="btn-guide-back">← Quay lại Đội Hình Meta</button>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" id="btn-guide-push-mac">Đẩy sang App Mac</button>
           <button class="btn btn-dark btn-sm" id="btn-guide-builder">Sửa trong Team Builder</button>
           <button class="btn btn-gold btn-sm" id="btn-guide-copy">Chép mã 02...TFTSet19</button>
         </div>
@@ -1130,15 +1143,18 @@ function renderCompGuideView() {
         <!-- Formation 4x7 Card -->
         <div class="moba-card">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-            <div class="micro-label" style="margin:0;">SƠ ĐỒ ĐỘI HÌNH LỤC GIÁC 4×7 · ${esc(activeStep.title)}</div>
-            <div class="filter-pills">
-              ${steps.map((s, idx) => `
-                <button class="pill guide-step-btn ${idx === stepIdx ? 'active' : ''}" data-gstep="${idx}">Lv.${s.targetLevel} · ${esc(s.stageHint || '')}</button>
-              `).join('')}
+            <div class="micro-label" style="margin:0;">SƠ ĐỒ ĐỘI HÌNH LỤC GIÁC 4×7 · ${esc(activeStep.title)} ${state.guideState.mirrored ? '· (Lật Gương)' : ''}</div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <button class="btn ${state.guideState.mirrored ? 'btn-gold' : 'btn-dark'} btn-xs" id="btn-guide-mirror">⇄ Lật bên</button>
+              <div class="filter-pills">
+                ${steps.map((s, idx) => `
+                  <button class="pill guide-step-btn ${idx === stepIdx ? 'active' : ''}" data-gstep="${idx}">Lv.${s.targetLevel} · ${esc(s.stageHint || '')}</button>
+                `).join('')}
+              </div>
             </div>
           </div>
           <p class="muted" style="font-size:13px;margin:0 0 12px;">${esc(guide.generalNote || `Đội hình xoay quanh ${(c.topTraits || []).slice(0, 3).join(', ')}. Bấm từng mốc cấp để xem cách chuyển giao giữ máu.`)}</p>
-          ${renderHoneycombBoard(activeStep.positions, compUnitMap, { unitItemsMap: itemMap, threeStarSet: starSet, coreSet: carrySet })}
+          ${renderHoneycombBoard(displayedPositions, compUnitMap, { unitItemsMap: itemMap, threeStarSet: starSet, coreSet: carrySet })}
           ${renderLevelTimelineHTML(c)}
         </div>
 
@@ -1245,6 +1261,11 @@ function renderCompGuideView() {
   `;
 
   root.querySelector('#btn-guide-back').addEventListener('click', () => switchView('comps'));
+  root.querySelector('#btn-guide-push-mac').addEventListener('click', () => pushCompToMacApp({ kind: 'comp', comp: c }));
+  root.querySelector('#btn-guide-mirror').addEventListener('click', () => {
+    state.guideState.mirrored = !state.guideState.mirrored;
+    renderCompGuideView();
+  });
   root.querySelector('#btn-guide-copy').addEventListener('click', () => {
     navigator.clipboard?.writeText(c.teamCode);
     showToast(`Đã chép mã ${c.title}!`);
@@ -1354,6 +1375,7 @@ function renderMyCompsList() {
             ${previewUnits.map((u) => renderCircularUnit(u, u.items, { stars: u.star, showUnlock: true })).join('') || '<span class="muted">Bàn cờ trống</span>'}
           </div>
           <div class="comp-row-actions">
+            <button class="btn btn-primary btn-xs mc-push-btn" data-mc-id="${esc(mc.id)}">App Mac</button>
             <button class="btn btn-dark btn-xs mc-edit-btn" data-mc-id="${esc(mc.id)}">Sửa trong Builder</button>
             <button class="btn btn-dark btn-xs mc-copy-btn" data-code="${esc(mc.teamCode || '')}" data-title="${esc(mc.title)}">Chép mã</button>
             <button class="btn btn-danger-outline btn-xs mc-del-btn" data-mc-id="${esc(mc.id)}">Xóa</button>
@@ -1363,6 +1385,10 @@ function renderMyCompsList() {
     `;
   }).join('');
 
+  container.querySelectorAll('.mc-push-btn').forEach((b) => b.addEventListener('click', () => {
+    const mc = state.myComps.find((x) => x.id === b.dataset.mcId);
+    if (mc) pushCompToMacApp({ kind: 'custom', custom: mc });
+  }));
   container.querySelectorAll('.mc-edit-btn').forEach((b) => b.addEventListener('click', () => {
     const mc = state.myComps.find((x) => x.id === b.dataset.mcId);
     if (!mc) return;
@@ -1410,6 +1436,68 @@ document.getElementById('btn-new-my-comp').addEventListener('click', () => {
 // =========================================================================
 function getCurrentBuilderBoard() {
   return state.builder.stages[state.builder.activeStage];
+}
+
+function encodeBase64UrlUTF8(obj) {
+  const bytes = new TextEncoder().encode(JSON.stringify(obj));
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+}
+
+function pushCompToMacApp(spec) {
+  if (!spec) return;
+  let deepLink = '';
+  let label = '';
+  let fallbackCode = '';
+  if (spec.kind === 'comp' && spec.comp) {
+    const c = spec.comp;
+    const pinId = c.linkedCompId || c.id;
+    label = c.title;
+    fallbackCode = c.teamCode || '';
+    if (pinId && !String(pinId).startsWith('ucomp_')) {
+      deepLink = `tftoverlay://pin?comp=${encodeURIComponent(pinId)}`;
+    } else {
+      const lastStep = (c.steps || [])[Math.max(0, (c.steps || []).length - 1)] || {};
+      const slots = (lastStep.positions || []).map((p) => [p.row, p.col, p.unitApi, 2, 1, []]);
+      deepLink = `tftoverlay://import?payload=${encodeURIComponent(encodeBase64UrlUTF8({ id: c.id, t: c.title, p: c.style, u: slots }))}`;
+    }
+  } else if (spec.kind === 'custom' && spec.custom) {
+    const mc = spec.custom;
+    label = mc.title;
+    fallbackCode = mc.teamCode || '';
+    deepLink = `tftoverlay://import?payload=${encodeURIComponent(encodeBase64UrlUTF8({
+      id: mc.id,
+      t: mc.title,
+      p: mc.playstyle || 'Fast 8',
+      n: mc.notes || '',
+      slots: mc.slots || [],
+      stages: mc.stages || undefined
+    }))}`;
+  } else if (spec.kind === 'builder') {
+    const finalSlots = serializeStageCells(state.builder.stages.final);
+    if (!finalSlots.length) {
+      showToast('Hãy đặt ít nhất 1 tướng trên Đội hình đích trước!');
+      return;
+    }
+    label = state.builder.title || 'Đội Hình Tự Tạo';
+    fallbackCode = encodeTeamCode(finalSlots.map((s) => s.apiName));
+    deepLink = `tftoverlay://import?payload=${encodeURIComponent(encodeBase64UrlUTF8({
+      id: state.builder.editingId || `web_${Date.now().toString(36)}`,
+      t: label,
+      p: state.builder.playstyle || 'Fast 8',
+      n: state.builder.notes || '',
+      slots: finalSlots,
+      stages: {
+        early: serializeStageCells(state.builder.stages.early),
+        mid: serializeStageCells(state.builder.stages.mid)
+      }
+    }))}`;
+  }
+  if (!deepLink) return;
+  if (fallbackCode) navigator.clipboard?.writeText(fallbackCode).catch(() => {});
+  window.location.href = deepLink;
+  showToast(`⚡ Đang đẩy "${label}" sang app TFTOverlay macOS!`);
 }
 
 function encodeTeamCode(unitApis) {
@@ -1816,6 +1904,20 @@ document.getElementById('btn-builder-share').addEventListener('click', () => {
   showToast('Đã chép liên kết chia sẻ đội hình!');
 });
 
+document.getElementById('btn-builder-push-mac').addEventListener('click', () => pushCompToMacApp({ kind: 'builder' }));
+document.getElementById('btn-builder-mirror').addEventListener('click', () => {
+  const board = getCurrentBuilderBoard();
+  const flipped = new Map();
+  for (const [k, entry] of board.entries()) {
+    const [r, c] = k.split('-').map(Number);
+    flipped.set(`${r}-${Math.max(0, Math.min(6, 6 - c))}`, entry);
+  }
+  state.builder.stages[state.builder.activeStage] = flipped;
+  state.builder.selectedCellKey = null;
+  renderBuilderView();
+  showToast('⇄ Đã lật gương trái ↔ phải bàn cờ 4×7!');
+});
+
 document.getElementById('btn-builder-save').addEventListener('click', async () => {
   const finalSlots = serializeStageCells(state.builder.stages.final);
   if (!finalSlots.length) { showToast('Hãy đặt ít nhất 1 tướng trên Đội hình đích để lưu!'); return; }
@@ -1881,7 +1983,10 @@ document.getElementById('btn-builder-import').addEventListener('click', () => {
 function renderOpenersView() {
   const unitMap = new Map(state.db.units.map((u) => [u.apiName, u]));
   const el = document.getElementById('openers-grid');
-  el.innerHTML = (state.db.earlyOpeners || []).map((op) => {
+  const filtered = (state.db.earlyOpeners || []).filter((op) =>
+    state.openerCondition === 'all' || op.conditionCategory === state.openerCondition
+  );
+  el.innerHTML = filtered.map((op) => {
     const localMap = new Map(unitMap);
     for (const u of op.units || []) localMap.set(u.apiName, { ...(unitMap.get(u.apiName) || {}), ...u });
     return `
@@ -1897,19 +2002,48 @@ function renderOpenersView() {
             </div>
           </div>
         </div>
+        <div class="opener-flow-strip">
+          <span class="opener-flow-tag">${esc(op.conditionLabel || op.streakStyle)}</span>
+          ${(op.recommendedComponents || []).map((cp) => `
+            <span class="recipe-pill" title="Mảnh ưu tiên: ${esc(cp.nameVI)}">
+              <img src="${esc(cp.iconUrl || '')}" alt=""/>${esc(cp.shortLabel)}
+            </span>
+          `).join('')}
+          ${(op.slammableItems || []).length ? `
+            <span class="muted" style="font-size:11px;">➔ Slam:</span>
+            ${(op.slammableItems || []).map((sl) => `
+              <span class="recipe-pill" data-tip-item="${esc(sl.nameVI)}">
+                ${sl.iconUrl ? `<img src="${esc(sl.iconUrl)}" alt=""/>` : ''}${esc(sl.nameVI)}
+              </span>
+            `).join('')}
+          ` : ''}
+        </div>
         <div class="muted" style="font-size:12px;">${esc(op.holderNote)}</div>
         ${renderHoneycombBoard(op.positions, localMap, { size: 'mini' })}
-        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-          <span class="muted" style="font-size:11px;font-weight:700;">Xoay sang:</span>
-          ${(op.pivotComps || []).map((pc) => `
-            <button class="btn btn-dark btn-xs jump-comp-btn" data-comp-id="${esc(pc.id)}">[${esc(pc.tier)}] ${esc(pc.title)}</button>
-          `).join('')}
+        <div>
+          <div class="micro-label" style="margin-bottom:6px;">Xoay sang ${(op.pivotComps || []).length} hướng Meta dùng chung đồ</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            ${(op.pivotComps || []).map((pc) => `
+              <button class="pivot-branch-btn jump-comp-btn" data-comp-id="${esc(pc.id)}">
+                <span class="moba-tier ${esc(pc.tier)}" style="width:18px;height:20px;font-size:10px;">${esc(pc.tier)}</span>
+                <span><strong>${esc(pc.title)}</strong> <small class="muted">· ${esc(pc.sharedReason || pc.style)}</small></span>
+              </button>
+            `).join('')}
+          </div>
         </div>
       </div>
     `;
-  }).join('');
+  }).join('') || `<div class="moba-card muted">Không có nhánh mở bài khớp điều kiện đang chọn.</div>`;
   el.querySelectorAll('.jump-comp-btn').forEach((btn) => btn.addEventListener('click', () => openCompGuide(btn.dataset.compId)));
 }
+
+document.getElementById('openers-condition-pills').addEventListener('click', (e) => {
+  const p = e.target.closest('.pill'); if (!p) return;
+  document.querySelectorAll('#openers-condition-pills .pill').forEach((x) => x.classList.remove('active'));
+  p.classList.add('active');
+  state.openerCondition = p.dataset.opcond;
+  renderOpenersView();
+});
 
 function renderFlexView() {
   const picker = document.getElementById('flex-component-picker');
@@ -2028,6 +2162,7 @@ function renderFlexResults() {
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;">
         <strong>[${esc(c.tier)}] ${esc(c.title)}</strong>
         <div style="display:flex;gap:5px;">
+          <button class="btn btn-primary btn-xs push-flex-mac" data-id="${esc(c.id)}">App Mac</button>
           <button class="btn btn-dark btn-xs open-flex-guide" data-id="${esc(c.id)}">Giáo Án</button>
           <button class="btn btn-gold btn-xs copy-flex-code" data-code="${esc(c.teamCode)}">Chép mã</button>
         </div>
@@ -2039,6 +2174,7 @@ function renderFlexResults() {
         ${(c.carouselPriority || []).map((cp, i) => `${i > 0 ? '<span class="priority-arrow">›</span>' : ''}<span class="car-item-box" data-tip-item="${esc(cp.nameVI)}"><img src="${esc(cp.iconUrl || '')}" alt=""/></span>`).join('')}
       </div>
     `;
+    prevEl.querySelector('.push-flex-mac')?.addEventListener('click', () => pushCompToMacApp({ kind: 'comp', comp: c }));
     prevEl.querySelector('.copy-flex-code')?.addEventListener('click', (b) => { navigator.clipboard?.writeText(b.target.dataset.code); showToast(`Đã chép mã ${c.title}!`); });
     prevEl.querySelector('.open-flex-guide')?.addEventListener('click', (b) => openCompGuide(b.target.dataset.id));
   }
@@ -2277,6 +2413,39 @@ function renderGPIView(customData = null) {
     </div>
   `).join('');
   document.getElementById('gpi-insights-list').innerHTML = preset.insights.map((txt) => `<div class="insight-pill">${esc(txt)}</div>`).join('');
+
+  const lobbyBox = document.getElementById('gpi-lobby-forensics');
+  if (lobbyBox) {
+    const standings = customData?.standings || [];
+    if (!standings.length) {
+      lobbyBox.classList.add('hidden');
+      lobbyBox.innerHTML = '';
+    } else {
+      const unitMap = new Map(state.db.units.map((u) => [u.apiName, u]));
+      lobbyBox.classList.remove('hidden');
+      lobbyBox.innerHTML = `
+        <div class="micro-label" style="margin-bottom:10px;">SOI BỂ CẢ 8 NHÀ TRONG PHÒNG (${esc(customData.headerLabel || 'TFTEoGStats.json')})</div>
+        <div>
+          ${standings.map((p) => `
+            <div class="lobby-eog-row ${p.isMe ? 'me' : ''}">
+              <strong style="color:${p.isMe ? 'var(--gold)' : (p.placement <= 4 ? 'var(--emerald)' : 'var(--muted)')};font-family:'JetBrains Mono',monospace;">#${p.placement}</strong>
+              <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(p.playerName)}${p.isMe ? ' (Bạn)' : ''}</strong>
+              <div class="item-icons-row">
+                ${(p.units || []).slice(0, 8).map((u) => {
+                  const uRec = unitMap.get(u.apiName) || {};
+                  const starStr = '★'.repeat(Math.max(1, u.starLevel || 1));
+                  return `<img src="${esc(uRec.iconUrl || unitIconFallback(u.apiName))}" data-tip-unit="${esc(u.apiName)}" title="${esc(starStr + ' ' + (u.nameVI || u.apiName))}" style="border-radius:999px;border:1px solid ${u.starLevel >= 3 ? 'var(--gold)' : 'var(--border)'};" alt=""/>`;
+                }).join('')}
+              </div>
+              <div>
+                ${(p.contestedUnitsVI || []).length ? `<span class="delta-pill trap">Tranh: ${esc(p.contestedUnitsVI.slice(0, 2).join(', '))} (${p.contestedCopiesCount})</span>` : '<span class="muted" style="font-size:11px;">Không trùng carry</span>'}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+  }
 }
 document.getElementById('gpi-preset-pills').addEventListener('click', (e) => {
   const p = e.target.closest('.pill'); if (!p) return;
@@ -2287,17 +2456,67 @@ document.getElementById('gpi-file-input').addEventListener('change', async (e) =
   const file = e.target.files?.[0]; if (!file) return;
   try {
     const json = JSON.parse(await file.text());
-    const me = (json?.statsBlock?.players || [])[0];
+    const players = (json?.statsBlock?.players || []).slice().sort((a, b) => (a.ffaStanding || 8) - (b.ffaStanding || 8));
+    const me = players[0];
     if (!me) { showToast('Không đọc được players từ file JSON'); return; }
     const standing = me.ffaStanding || 4;
-    const twoStars = (me.boardPieces || []).filter((p) => (p.starLevel || 1) >= 2).length;
-    const totalPieces = Math.max(1, (me.boardPieces || []).length);
-    const itemsEquipped = (me.boardPieces || []).reduce((acc, p) => acc + (p.itemNames?.length || 0), 0);
+    const unitMap = new Map(state.db.units.map((u) => [u.apiName, u]));
+    const myUnits = me.boardPieces || [];
+    const twoStars = myUnits.filter((p) => (p.starLevel || 1) >= 2).length;
+    const totalPieces = Math.max(1, myUnits.length);
+    const itemsEquipped = myUnits.reduce((acc, p) => acc + (p.itemNames?.length || 0), 0);
+
+    const resolveUnitApi = (rawApi) => {
+      if (unitMap.has(rawApi)) return rawApi;
+      const clean = String(rawApi || '').replace(/^TFT19_/, '').replace(/^DA_/, '').replace(/19$/, '').toLowerCase();
+      return state.db.units.find((u) => norm(u.apiName).includes(clean) || norm(u.nameEN) === clean)?.apiName || rawApi;
+    };
+    const myCarryApis = new Set(myUnits.filter((p) => (p.itemNames?.length || 0) >= 2 || (p.price || 1) >= 4).map((p) => resolveUnitApi(p.championName)));
+    const contestedTotals = new Map();
+    const standings = players.map((pl, idx) => {
+      const pStanding = pl.ffaStanding || (idx + 1);
+      const isMe = pl === me;
+      const pName = pl.riotIdGameName ? (pl.riotIdTagLine ? `${pl.riotIdGameName}#${pl.riotIdTagLine}` : pl.riotIdGameName) : (pl.summonerName || `Nhà #${pStanding}`);
+      const mappedUnits = (pl.boardPieces || []).map((bp) => {
+        const apiName = resolveUnitApi(bp.championName);
+        const uObj = unitMap.get(apiName);
+        return { apiName, nameVI: uObj?.nameVI || apiName, starLevel: bp.starLevel || 1 };
+      });
+      const contestedUnitsVI = [];
+      let contestedCopiesCount = 0;
+      if (!isMe) {
+        for (const u of mappedUnits) {
+          if (myCarryApis.has(u.apiName)) {
+            const copies = u.starLevel >= 3 ? 9 : (u.starLevel === 2 ? 3 : 1);
+            contestedCopiesCount += copies;
+            if (!contestedUnitsVI.includes(u.nameVI)) contestedUnitsVI.push(u.nameVI);
+            contestedTotals.set(u.nameVI, (contestedTotals.get(u.nameVI) || 0) + copies);
+          }
+        }
+      }
+      return { placement: pStanding, playerName: pName, isMe, units: mappedUnits, contestedUnitsVI, contestedCopiesCount };
+    });
+
+    const insights = [
+      `Trận vừa đọc: Top #${standing} · ${totalPieces} tướng trên bàn (${twoStars} tướng ≥ 2★).`,
+      `Tổng trang bị gắn trên bàn: ${itemsEquipped} món.`,
+      standing <= 4 ? 'Phong độ vào Top 4 ổn định — tiếp tục giữ mốc lợi tức đầu Stage 3.' : 'Cần nâng tỉ lệ 2★ sớm trước Stage 5 để hạn chế mất máu sâu.'
+    ];
+    let topContested = null;
+    for (const [nm, copies] of contestedTotals.entries()) {
+      if (copies >= 4 && (!topContested || copies > topContested.copies)) topContested = { nm, copies };
+    }
+    if (topContested) {
+      insights.push(`🔍 Soi bể 8 nhà: Đối thủ trong phòng giữ ${topContested.copies} bản sao ${topContested.nm} — bể bị tranh mạnh.`);
+    }
+
     renderGPIView({
       scores: [Math.min(98, Math.max(45, 92 - (standing - 1) * 6)), Math.min(96, 55 + totalPieces * 4), Math.min(98, 45 + itemsEquipped * 5), Math.min(95, Math.round(50 + (twoStars / totalPieces) * 45)), Math.min(98, Math.max(40, 95 - (standing - 1) * 7))],
-      insights: [`Trận vừa đọc: Top ${standing} · ${totalPieces} tướng trên bàn (${twoStars} tướng ≥ 2★).`, `Tổng trang bị gắn trên bàn: ${itemsEquipped} món.`, standing <= 4 ? 'Phong độ vào Top 4 ổn định — tiếp tục giữ mốc lợi tức đầu Stage 3.' : 'Cần nâng tỉ lệ 2★ sớm trước Stage 5 để hạn chế mất máu sâu.']
+      insights,
+      standings,
+      headerLabel: `${standings[0]?.playerName || 'Lobby'} · Top #${standing}`
     });
-    showToast(`Đã phân tích TFTEoGStats.json (Top ${standing})!`);
+    showToast(`Đã phân tích đủ 8 nhà từ TFTEoGStats.json (Top #${standing})!`);
   } catch { showToast('File không đúng chuẩn TFTEoGStats.json'); }
 });
 
@@ -2324,18 +2543,128 @@ function renderUnitsTable() {
     return a.avgPlacement - b.avgPlacement;
   });
 
-  document.getElementById('units-tbody').innerHTML = filtered.map((u, idx) => `
-    <tr>
-      <td class="muted">${idx + 1}</td>
-      <td><div class="unit-cell">${renderCircularUnit(u, [], {})}<div>${u.unlockVI ? `<div style="font-size:11px;color:var(--gold);font-weight:500;">Mở khóa: ${esc(u.unlockVI)}</div>` : ''}</div></div></td>
-      <td><div class="synergy-hex-grid">${(u.traitObjs || []).map((t) => `<span class="style-pill" data-tip-trait="${esc(t.nameVI)}">${t.iconUrl ? `<img src="${esc(t.iconUrl)}" style="width:12px;height:12px;vertical-align:middle;margin-right:3px;" alt=""/>` : ''}${esc(t.nameVI)}</span>`).join('')}</div></td>
-      <td><span class="moba-tier ${esc(u.tier)}" style="width:24px;height:27px;font-size:12px;">${esc(u.tier)}</span></td>
-      <td class="${u.avgPlacement <= 4.0 ? 'metric-good' : ''}">${Number(u.avgPlacement).toFixed(2)}</td>
-      <td><div>${Math.round(u.top4Rate)}%</div><div class="metric-bar-track" style="width:64px;"><div class="metric-bar-fill" style="width:${Math.round(u.top4Rate)}%"></div></div></td>
-      <td>${Number(u.winRate).toFixed(1)}%</td>
-      <td><div class="item-icons-row">${(u.bestItems || []).slice(0, 3).map((i) => `<img src="${esc(i.iconUrl || '')}" alt="" data-tip-item="${esc(i.nameVI)}" />`).join('')}</div></td>
-    </tr>
-  `).join('');
+  document.getElementById('units-tbody').innerHTML = filtered.map((u, idx) => {
+    const bestDelta = (u.itemDeltas || [])[0];
+    const deltaChip = bestDelta
+      ? `<span class="delta-pill ${bestDelta.delta <= 0 ? 'good' : 'trap'}" title="${esc(bestDelta.nameVI)}: TB ${Number(bestDelta.avgPlacement).toFixed(2)}">Δ ${bestDelta.delta <= 0 ? '' : '+'}${Number(bestDelta.delta).toFixed(2)}</span>`
+      : '';
+    return `
+      <tr>
+        <td class="muted">${idx + 1}</td>
+        <td><div class="unit-cell">${renderCircularUnit(u, [], {})}<div>${u.unlockVI ? `<div style="font-size:11px;color:var(--gold);font-weight:500;">Mở khóa: ${esc(u.unlockVI)}</div>` : ''}</div></div></td>
+        <td><div class="synergy-hex-grid">${(u.traitObjs || []).map((t) => `<span class="style-pill" data-tip-trait="${esc(t.nameVI)}">${t.iconUrl ? `<img src="${esc(t.iconUrl)}" style="width:12px;height:12px;vertical-align:middle;margin-right:3px;" alt=""/>` : ''}${esc(t.nameVI)}</span>`).join('')}</div></td>
+        <td><span class="moba-tier ${esc(u.tier)}" style="width:24px;height:27px;font-size:12px;">${esc(u.tier)}</span></td>
+        <td class="${u.avgPlacement <= 4.0 ? 'metric-good' : ''}">${Number(u.avgPlacement).toFixed(2)}</td>
+        <td><div>${Math.round(u.top4Rate)}%</div><div class="metric-bar-track" style="width:64px;"><div class="metric-bar-fill" style="width:${Math.round(u.top4Rate)}%"></div></div></td>
+        <td>${Number(u.winRate).toFixed(1)}%</td>
+        <td>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <div class="item-icons-row">${(u.bestItems || []).slice(0, 3).map((i) => `<img src="${esc(i.iconUrl || '')}" alt="" data-tip-item="${esc(i.nameVI)}" />`).join('')}</div>
+            ${deltaChip}
+          </div>
+        </td>
+        <td><button type="button" class="btn btn-dark btn-xs open-delta-btn" data-unit-api="${esc(u.apiName)}">Soi Δ</button></td>
+      </tr>
+    `;
+  }).join('');
+
+  document.querySelectorAll('.open-delta-btn').forEach((btn) => btn.addEventListener('click', () => {
+    openUnitDeltaExplorer(btn.dataset.unitApi);
+  }));
+}
+
+function openUnitDeltaExplorer(unitApi) {
+  const u = (state.db.units || []).find((x) => x.apiName === unitApi);
+  if (!u) return;
+  const titleEl = document.getElementById('delta-modal-title');
+  const bodyEl = document.getElementById('delta-modal-body');
+
+  titleEl.innerHTML = `
+    <div class="champ-circle-frame cost-${esc(u.cost)}" style="width:38px;height:38px;"><img src="${esc(u.iconUrl)}" alt="${esc(u.nameVI)}"/></div>
+    <div>
+      <strong style="font-size:15px;">Conditional Delta (Δ) · ${esc(u.nameVI)} (${u.cost}v)</strong>
+      <div class="muted" style="font-size:11.5px;">TB #${Number(u.avgPlacement).toFixed(2)} · Top4 ${Math.round(u.top4Rate)}% · Thắng ${Number(u.winRate).toFixed(1)}%</div>
+    </div>
+  `;
+
+  const deltas = u.itemDeltas || [];
+  const trios = u.itemTrios || [];
+  const matchingComps = (state.db.comps || []).filter((c) => (c.units || []).some((cu) => cu.apiName === u.apiName)).slice(0, 4);
+
+  bodyEl.innerHTML = `
+    ${u.unlockVI ? `<div class="insight-pill" style="margin-bottom:10px;"><strong style="color:var(--gold);">Điều kiện mở khóa:</strong> ${esc(u.unlockVI)}</div>` : ''}
+    <div class="delta-explorer-grid">
+      <div>
+        <div class="micro-label">ĐỘ CHÊNH HẠNG THỰC TẾ (Δ) KHI GHÉP ĐỒ LÊN ${esc(u.nameVI)}</div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          ${deltas.length ? deltas.map((d) => `
+            <div class="delta-item-row" data-tip-item="${esc(d.nameVI)}">
+              <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                ${d.iconUrl ? `<img src="${esc(d.iconUrl)}" style="width:26px;height:26px;border-radius:4px;border:1px solid var(--border);" alt=""/>` : ''}
+                <div>
+                  <div style="font-weight:600;font-size:12.5px;">${esc(d.nameVI)}</div>
+                  <div style="display:flex;gap:4px;margin-top:2px;">
+                    ${d.isSlammableEarly ? `<span class="style-pill" style="color:var(--cyan);font-size:10px;">Slam sớm giữ máu</span>` : ''}
+                    ${d.isTrap ? `<span class="style-pill" style="color:var(--crimson);font-size:10px;">Bẫy stat</span>` : ''}
+                  </div>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="muted" style="font-size:11.5px;">TB ${Number(d.avgPlacement).toFixed(2)}</span>
+                <span class="delta-pill ${d.delta <= -0.25 ? 'good' : (d.delta > 0.15 ? 'trap' : 'mid')}">
+                  ${d.delta <= 0 ? '' : '+'}${Number(d.delta).toFixed(2)}
+                </span>
+              </div>
+            </div>
+          `).join('') : `<div class="muted" style="font-size:12px;">Tướng phụ / hỗ trợ — dùng chung đồ chuẩn theo đội hình (${esc((u.bestItems || []).map((x) => x.nameVI).join(', ') || 'linh hoạt')}).</div>`}
+        </div>
+      </div>
+
+      <div>
+        <div class="micro-label">BỘ 3 ĐỒ CHUẨN CHỨNG THỰC (TRIOS)</div>
+        <div style="display:flex;flex-direction:column;gap:7px;margin-bottom:14px;">
+          ${trios.length ? trios.map((tr, idx) => `
+            <div class="delta-trio-card">
+              <div>
+                <div style="font-size:11.5px;font-weight:700;color:var(--gold);margin-bottom:4px;">#${idx + 1} · ${esc(tr.compTitle)}</div>
+                <div class="item-icons-row">
+                  ${(tr.items || []).map((it) => `<img src="${esc(it.iconUrl || '')}" data-tip-item="${esc(it.nameVI)}" alt="${esc(it.nameVI)}"/>`).join('')}
+                </div>
+              </div>
+              <button type="button" class="btn btn-dark btn-xs delta-open-guide" data-id="${esc(tr.compId)}">Giáo Án</button>
+            </div>
+          `).join('') : `<div class="muted" style="font-size:12px;">Chưa có trio cố định.</div>`}
+        </div>
+
+        <div class="micro-label">ĐỘI HÌNH SỬ DỤNG ${esc(u.nameVI)}</div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          ${matchingComps.map((c) => `
+            <div class="delta-trio-card">
+              <div style="min-width:0;">
+                <span class="moba-tier ${esc(c.tier)}" style="width:20px;height:22px;font-size:10px;margin-right:6px;">${esc(c.tier)}</span>
+                <strong style="font-size:12px;">${esc(c.title)}</strong>
+              </div>
+              <div style="display:flex;gap:4px;">
+                <button type="button" class="btn btn-primary btn-xs delta-push-mac" data-id="${esc(c.id)}">App Mac</button>
+                <button type="button" class="btn btn-dark btn-xs delta-open-guide" data-id="${esc(c.id)}">Xem</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    </div>
+  `;
+
+  bodyEl.querySelectorAll('.delta-open-guide').forEach((b) => b.addEventListener('click', () => {
+    document.getElementById('delta-explorer-modal').classList.add('hidden');
+    openCompGuide(b.dataset.id);
+  }));
+  bodyEl.querySelectorAll('.delta-push-mac').forEach((b) => b.addEventListener('click', () => {
+    const c = findCompOrPlaybookById(b.dataset.id);
+    if (c) pushCompToMacApp({ kind: 'comp', comp: c });
+  }));
+
+  document.getElementById('delta-explorer-modal').classList.remove('hidden');
 }
 document.getElementById('units-search').addEventListener('input', (e) => { state.unitFilters.query = e.target.value; renderUnitsTable(); });
 document.getElementById('units-cost-filters').addEventListener('click', (e) => {
@@ -2702,6 +3031,28 @@ function applyHashRoute() {
       loadCompIntoBuilder([], [], new Map(), { title: compact.t || 'Đội Hình Chia Sẻ', playstyle: compact.p || 'Fast 8', emblems: compact.e || 0, slots });
       return;
     } catch { /* ignore invalid share hash */ }
+  }
+  if (hash.startsWith('#gpi/')) {
+    const gpiId = decodeURIComponent(hash.slice(5));
+    switchView('gpi', { updateHash: false });
+    if (gpiId) {
+      api(`/api/v1/client/gpi-reports/${encodeURIComponent(gpiId)}`)
+        .then((payload) => {
+          const avgGpi = payload.profile?.avgGPI || payload.report?.gpi || {};
+          const rep = payload.report || null;
+          const insights = [...(rep?.coachInsightsVI || [])];
+          if (payload.profile?.primaryLeakVI) insights.unshift(payload.profile.primaryLeakVI);
+          if (payload.profile?.topPlaybookTitle) insights.unshift(`👑 Bài tủ ổn định nhất: ${payload.profile.topPlaybookTitle} (Hạng TB #${Number(payload.profile.avgPlacement || 4).toFixed(2)})`);
+          renderGPIView({
+            scores: [avgGpi.economy || 75, avgGpi.tempo || 75, avgGpi.itemization || 75, avgGpi.upgrade || 75, avgGpi.survivability || 75],
+            insights: insights.length ? insights : ['Đã đồng bộ dữ liệu GPI từ TFTOverlay macOS.'],
+            standings: rep?.lobbyStandings || [],
+            headerLabel: `Đồng bộ macOS · ${payload.playerName || 'Tactician'}`
+          });
+        })
+        .catch(() => showToast('Không tải được báo cáo GPI từ Cloud'));
+    }
+    return;
   }
   const cleanView = hash.replace(/^#/, '');
   if (cleanView && VIEW_LABELS[cleanView] && cleanView !== 'comp-guide') {

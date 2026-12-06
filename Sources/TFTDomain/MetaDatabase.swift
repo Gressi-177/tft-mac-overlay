@@ -38,7 +38,33 @@ public final class MetaDatabase: Sendable {
     ]
 
     public init(snapshot: MetaSnapshot, curatedPlaybooks: [UserPlaybook]? = nil) {
-        self.snapshot = snapshot
+        let kb = Set19KnowledgeBase.shared
+        var triosByUnit: [String: [[String]]] = [:]
+        for comp in snapshot.comps {
+            for cr in comp.carries where !cr.itemsVI.isEmpty {
+                let trio = Array(cr.itemsVI.prefix(3))
+                if !(triosByUnit[cr.unitApi] ?? []).contains(trio) {
+                    triosByUnit[cr.unitApi, default: []].append(trio)
+                }
+            }
+        }
+        let hydratedUnits = snapshot.units.map { u in
+            let kbDeltas = u.itemDeltas.isEmpty ? (kb.deltasByUnitApi[u.apiName] ?? []) : u.itemDeltas
+            let trios = u.itemTrios.isEmpty ? Array((triosByUnit[u.apiName] ?? []).prefix(3)) : u.itemTrios
+            if kbDeltas.isEmpty && trios.isEmpty { return u }
+            return u.withEnrichedItemData(deltas: kbDeltas, trios: trios)
+        }
+        let hydratedSnapshot = MetaSnapshot(
+            tftSet: snapshot.tftSet,
+            syncedAtISO: snapshot.syncedAtISO,
+            totalMatchesAnalyzed: snapshot.totalMatchesAnalyzed,
+            units: hydratedUnits,
+            items: snapshot.items,
+            augments: snapshot.augments,
+            traits: snapshot.traits,
+            comps: snapshot.comps
+        )
+        self.snapshot = hydratedSnapshot
         let loadedCurated = curatedPlaybooks ?? {
             let dbList = TFTLocalDatabase.shared.loadCuratedPlaybooks()
             return dbList.isEmpty ? TFTLocalDatabase.loadBundledCuratedPlaybooks() : dbList
@@ -51,8 +77,8 @@ public final class MetaDatabase: Sendable {
             }
         }
         self.curatedPlaybooksByCompId = curatedMap
-        self.unitsByApi = Dictionary(uniqueKeysWithValues: snapshot.units.map { ($0.apiName, $0) })
-        self.unitsByNameVI = Dictionary(snapshot.units.map { ($0.nameVI, $0) }, uniquingKeysWith: { a, _ in a })
+        self.unitsByApi = Dictionary(uniqueKeysWithValues: hydratedUnits.map { ($0.apiName, $0) })
+        self.unitsByNameVI = Dictionary(hydratedUnits.map { ($0.nameVI, $0) }, uniquingKeysWith: { a, _ in a })
 
         var itMap: [String: String] = [:]
         var itRecMap: [String: ItemRecord] = [:]
@@ -60,7 +86,7 @@ public final class MetaDatabase: Sendable {
             itMap[nm] = api
         }
         // Prefer standard craftable/emblem item over Radiant duplicate names
-        for it in snapshot.items {
+        for it in hydratedSnapshot.items {
             if itMap[it.nameVI] == nil || !it.apiName.lowercased().contains("radiant") {
                 itMap[it.nameVI] = it.apiName
                 itRecMap[it.nameVI] = it
@@ -68,12 +94,12 @@ public final class MetaDatabase: Sendable {
         }
         self.itemApiByNameVI = itMap
         self.itemByNameVI = itRecMap
-        self.traitsByNameVI = Dictionary(snapshot.traits.map { ($0.nameVI, $0) }, uniquingKeysWith: { a, _ in a })
+        self.traitsByNameVI = Dictionary(hydratedSnapshot.traits.map { ($0.nameVI, $0) }, uniquingKeysWith: { a, _ in a })
 
         var exactUnitMap: [String: UnitRecord] = [:]
         var uIdx: [(normVI: String, normEN: String, utf8VI: [UInt8], utf8EN: [UInt8], record: UnitRecord)] = []
-        uIdx.reserveCapacity(snapshot.units.count)
-        for u in snapshot.units {
+        uIdx.reserveCapacity(hydratedUnits.count)
+        for u in hydratedUnits {
             let nVI = Self.normalize(u.nameVI)
             let nEN = Self.normalize(u.nameEN)
             if !nVI.isEmpty, exactUnitMap[nVI] == nil { exactUnitMap[nVI] = u }
@@ -84,8 +110,8 @@ public final class MetaDatabase: Sendable {
         var exactAugMap: [String: AugmentRecord] = [:]
         var augIdx: [(normVI: String, normEN: String, utf8VI: [UInt8], utf8EN: [UInt8], record: AugmentRecord)] = []
         var triMap: [UInt32: [Int]] = [:]
-        augIdx.reserveCapacity(snapshot.augments.count)
-        for (idx, a) in snapshot.augments.enumerated() {
+        augIdx.reserveCapacity(hydratedSnapshot.augments.count)
+        for (idx, a) in hydratedSnapshot.augments.enumerated() {
             let nVI = Self.normalize(a.nameVI)
             let nEN = Self.normalize(a.nameEN)
             if !nVI.isEmpty, exactAugMap[nVI] == nil { exactAugMap[nVI] = a }
@@ -102,7 +128,7 @@ public final class MetaDatabase: Sendable {
         self.augmentTrigramIndex = triMap
         self.normalizedAugmentIndex = augIdx
         self.normalizedUnitIndex = uIdx
-        self.normalizedItemIndex = snapshot.items.map { (Self.normalize($0.nameVI), Self.normalize($0.nameEN), $0) }
+        self.normalizedItemIndex = hydratedSnapshot.items.map { (Self.normalize($0.nameVI), Self.normalize($0.nameEN), $0) }
     }
 
     public func itemIconURL(forNameVI name: String) -> URL? {

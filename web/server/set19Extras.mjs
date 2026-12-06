@@ -84,9 +84,68 @@ export function loadSet19ExtrasFile() {
   }
 }
 
+const COMPONENT_META_BY_NAME = {
+  'Kiếm B.F.': { apiName: 'DA_Component_BFSword', shortLabel: 'Kiếm' },
+  'Cung Gỗ': { apiName: 'DA_Component_RecurveBow', shortLabel: 'Cung' },
+  'Gậy Quá Khổ': { apiName: 'DA_Component_NeedlesslyLargeRod', shortLabel: 'Gậy' },
+  'Nước Mắt Nữ Thần': { apiName: 'DA_Component_TearOfTheGoddess', shortLabel: 'Nước Mắt' },
+  'Giáp Lưới': { apiName: 'DA_Component_ChainVest', shortLabel: 'Giáp' },
+  'Áo Choàng Bạc': { apiName: 'DA_Component_NegatronCloak', shortLabel: 'Áo Choàng' },
+  'Đai Khổng Lồ': { apiName: 'DA_Component_GiantsBelt', shortLabel: 'Đai' },
+  'Găng Đấu Tập': { apiName: 'DA_Component_SparringGloves', shortLabel: 'Găng' }
+};
+
+function openerConditionMeta(comp, compCounts) {
+  const dmg = String(comp.damageType || '');
+  const style = String(comp.style || '').toLowerCase();
+  const topCompNames = (compCounts || []).slice(0, 3).map((x) => x.nameVI);
+
+  if (style.includes('reroll') || comp.title.toLowerCase().includes('kobuko') || comp.title.toLowerCase().includes('malzahar')) {
+    return {
+      category: 'econ',
+      label: 'Chuỗi / Reroll Tích Vốn',
+      fallbackComponents: ['Đai Khổng Lồ', 'Nước Mắt Nữ Thần', 'Găng Đấu Tập']
+    };
+  }
+  if (dmg === 'AD') {
+    return {
+      category: 'ad',
+      label: 'Kiếm / Cung (STVL)',
+      fallbackComponents: ['Kiếm B.F.', 'Cung Gỗ', 'Găng Đấu Tập']
+    };
+  }
+  if (dmg === 'AP') {
+    return {
+      category: 'ap',
+      label: 'Nước Mắt / Gậy (Phép)',
+      fallbackComponents: ['Nước Mắt Nữ Thần', 'Gậy Quá Khổ', 'Đai Khổng Lồ']
+    };
+  }
+  const hasTankHeavy = topCompNames.includes('Giáp Lưới') && topCompNames.includes('Đai Khổng Lồ');
+  if (hasTankHeavy) {
+    return {
+      category: 'tank',
+      label: 'Đai / Giáp (Đấu Sĩ · Dễ Flex)',
+      fallbackComponents: ['Đai Khổng Lồ', 'Giáp Lưới', 'Áo Choàng Bạc']
+    };
+  }
+  return {
+    category: 'flex',
+    label: 'Linh Hoạt (AD / AP)',
+    fallbackComponents: ['Đai Khổng Lồ', 'Kiếm B.F.', 'Gậy Quá Khổ']
+  };
+}
+
 export function buildEarlyOpeners(comps, unitByApi, itemByNameVI) {
   const seenKeys = new Set();
   const openers = [];
+  const slammableFallbacks = {
+    ad: ['Vô Cực Kiếm', 'Cung Xanh', 'Ngọn Giáo Shojin'],
+    ap: ['Bùa Xanh', 'Găng Bảo Thạch', 'Ngọn Giáo Shojin'],
+    tank: ['Giáp Máu Warmog', 'Thú Tượng Thạch Giáp', 'Áo Choàng Lửa'],
+    econ: ['Thú Tượng Thạch Giáp', 'Nỏ Sét', 'Áo Choàng Lửa'],
+    flex: ['Áo Choàng Lửa', 'Giáp Máu Warmog', 'Ngọn Giáo Shojin']
+  };
 
   for (const comp of comps) {
     if (!Array.isArray(comp.steps) || comp.steps.length === 0) continue;
@@ -103,7 +162,7 @@ export function buildEarlyOpeners(comps, unitByApi, itemByNameVI) {
     const holder = (chosenStep.itemHolders && chosenStep.itemHolders[0]) || null;
     const units = unitApis.map((api) => {
       const u = unitByApi.get(api);
-      const holderItems = holder && holder.holderApi === api ? holder.itemsVI : [];
+      const holderItems = holder && holder.holderApi === api ? (holder.itemsVI || (holder.items || []).map((x) => x.nameVI || x)) : [];
       return {
         apiName: api,
         nameVI: u?.nameVI || api.replace(/^DA_/, '').replace(/19$/, ''),
@@ -120,7 +179,6 @@ export function buildEarlyOpeners(comps, unitByApi, itemByNameVI) {
       };
     });
 
-    // Find top traits active on this opener
     const tMap = new Map();
     for (const u of units) {
       for (const t of u.traitsVI || []) {
@@ -132,6 +190,62 @@ export function buildEarlyOpeners(comps, unitByApi, itemByNameVI) {
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3)
       .map(([n, c]) => `${c} ${n}`);
+
+    const cond = openerConditionMeta(comp, comp.componentCounts);
+    const openerCompNames = Array.from(new Set([
+      ...(comp.componentCounts || []).slice(0, 3).map((x) => x.nameVI),
+      ...cond.fallbackComponents
+    ])).filter((nm) => COMPONENT_META_BY_NAME[nm]).slice(0, 3);
+
+    const recommendedComponents = openerCompNames.map((nm) => ({
+      nameVI: nm,
+      shortLabel: COMPONENT_META_BY_NAME[nm].shortLabel,
+      apiName: COMPONENT_META_BY_NAME[nm].apiName,
+      iconUrl: `https://cdn.metatft.com/file/metatft/items/${COMPONENT_META_BY_NAME[nm].apiName.toLowerCase()}.png`
+    }));
+
+    const slamNames = Array.from(new Set([
+      ...((holder?.items || []).map((x) => x.nameVI || x)),
+      ...((holder?.itemsVI) || []),
+      ...(slammableFallbacks[cond.category] || [])
+    ])).filter(Boolean).slice(0, 2);
+
+    const slammableItems = slamNames.map((nm) => {
+      const it = itemByNameVI.get(nm);
+      return {
+        nameVI: nm,
+        iconUrl: it ? `https://cdn.metatft.com/file/metatft/items/${String(it.apiName).toLowerCase()}.png` : null
+      };
+    });
+
+    // TFTFlow Multi-Branch Pivot Matching: find 2-3 late-game comps sharing early units OR slammed component lines
+    const openerUnitSet = new Set(unitApis);
+    const openerCompSet = new Set(openerCompNames);
+    const pivotCandidates = comps
+      .filter((cand) => cand.id === comp.id || (cand.tier === 'S' || cand.tier === 'A'))
+      .map((cand) => {
+        const candUnits = new Set((cand.units || []).map((u) => u.apiName));
+        let unitOverlap = 0;
+        for (const a of openerUnitSet) if (candUnits.has(a)) unitOverlap++;
+        const candComps = new Set((cand.componentCounts || []).slice(0, 4).map((x) => x.nameVI));
+        let compOverlap = 0;
+        for (const cn of openerCompSet) if (candComps.has(cn)) compOverlap++;
+        const sameDmg = cand.damageType === comp.damageType ? 1 : 0;
+        const score = (cand.id === comp.id ? 50 : 0) + unitOverlap * 8 + compOverlap * 7 + sameDmg * 5 + (cand.tier === 'S' ? 4 : 0);
+        return { cand, unitOverlap, compOverlap, score };
+      })
+      .filter((x) => x.cand.id === comp.id || x.unitOverlap >= 1 || x.compOverlap >= 2)
+      .sort((a, b) => b.score - a.score || a.cand.avgPlacement - b.cand.avgPlacement)
+      .slice(0, 3)
+      .map(({ cand, compOverlap }) => ({
+        id: cand.id,
+        title: cand.title,
+        tier: cand.tier,
+        avgPlacement: cand.avgPlacement,
+        style: cand.style,
+        damageType: cand.damageType,
+        sharedReason: cand.id === comp.id ? 'Nhánh chính' : (compOverlap >= 2 ? 'Chung đồ chuẩn' : 'Chung khung sớm')
+      }));
 
     const damageTag = comp.damageType || 'AD / AP';
     const positions = (chosenStep.positions && chosenStep.positions.length)
@@ -145,6 +259,10 @@ export function buildEarlyOpeners(comps, unitByApi, itemByNameVI) {
     openers.push({
       id: `opener_${openers.length + 1}`,
       title: activeTraits.length ? `Khung ${activeTraits.slice(0, 2).join(' · ')}` : `Mở bài ${comp.title}`,
+      conditionCategory: cond.category,
+      conditionLabel: cond.label,
+      recommendedComponents,
+      slammableItems,
       level: chosenStep.targetLevel || 4,
       stageHint: chosenStep.stageHint || '2-1 → 2-5',
       streakStyle: damageTag.includes('AP') && !damageTag.includes('AD') ? 'Phép giữ máu' : (damageTag === 'AD' ? 'STVL Đè Vòng' : 'Linh Hoạt'),
@@ -153,18 +271,10 @@ export function buildEarlyOpeners(comps, unitByApi, itemByNameVI) {
         : `Dùng tướng 2★ sớm cầm đồ đa dụng giữ máu`,
       units,
       positions,
-      pivotComps: [
-        {
-          id: comp.id,
-          title: comp.title,
-          tier: comp.tier,
-          avgPlacement: comp.avgPlacement,
-          style: comp.style
-        }
-      ]
+      pivotComps: pivotCandidates
     });
 
-    if (openers.length >= 9) break;
+    if (openers.length >= 12) break;
   }
 
   return openers;

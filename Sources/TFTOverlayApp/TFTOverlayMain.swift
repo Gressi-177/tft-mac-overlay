@@ -8,10 +8,24 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
     private var hostingView: NSHostingView<OverlayRootView>?
     private var spatialPanel: SpatialOverlayPanel?
     private var spatialHostingView: NSHostingView<SpatialOverlayRootView>?
+    private var quickPaletteController: QuickCommandPaletteController?
     private var hubController: MetaHubWindowController?
     private var statusItem: NSStatusItem?
     private var store: OverlayStateStore?
     private var panelMoveObserver: Any?
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let store else { return }
+        var handledAny = false
+        for url in urls {
+            if store.handleDeepLink(url) {
+                handledAny = true
+            }
+        }
+        if handledAny {
+            panel?.orderFrontRegardless()
+        }
+    }
 
     private static let savedOriginXKey = "tft.overlay.savedOriginX"
     private static let savedOriginYKey = "tft.overlay.savedOriginY"
@@ -37,6 +51,12 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
 
             let hub = MetaHubWindowController(store: stateStore)
             self.hubController = hub
+
+            let quickPalette = QuickCommandPaletteController(store: stateStore)
+            self.quickPaletteController = quickPalette
+            stateStore.onQuickSearchVisibilityChanged = { [weak quickPalette] visible in
+                quickPalette?.setVisible(visible)
+            }
 
             let host = NSHostingView(rootView: OverlayRootView(store: stateStore))
             host.sizingOptions = [.intrinsicContentSize]
@@ -187,6 +207,9 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
                     },
                     onToggleCalib: { [weak stateStore] in
                         stateStore?.toggleCalibrationMode()
+                    },
+                    onToggleQuickSearch: { [weak stateStore] in
+                        stateStore?.toggleQuickSearch()
                     }
                 )
             }
@@ -212,6 +235,7 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
         item.button?.imagePosition = .imageLeading
         item.button?.title = " TFT"
         let menu = NSMenu()
+        menu.addItem(withTitle: "Tra Nhanh Tướng / Đồ / Nổ Hũ (⌥K)", action: #selector(menuToggleQuickSearch), keyEquivalent: "")
         menu.addItem(withTitle: "Ẩn / Thu gọn Overlay (⌥T)", action: #selector(menuToggleOverlay), keyEquivalent: "")
         menu.addItem(withTitle: "Bật / Tắt Xuyên chuột Panel (⌥G)", action: #selector(menuToggleGhost), keyEquivalent: "")
         menu.addItem(withTitle: "Căn Khung Shop & Lõi (⌥C)", action: #selector(menuToggleCalib), keyEquivalent: "")
@@ -229,6 +253,8 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
         item.menu = menu
         self.statusItem = item
     }
+
+    @objc private func menuToggleQuickSearch() { store?.toggleQuickSearch() }
 
     @objc private func menuToggleOverlay() {
         guard let panel, let store else { return }

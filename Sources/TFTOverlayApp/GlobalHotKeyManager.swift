@@ -8,6 +8,7 @@ public final class GlobalHotKeyManager {
     private var hotKeyHubRef: EventHotKeyRef?
     private var hotKeyGhostRef: EventHotKeyRef?
     private var hotKeyCalibRef: EventHotKeyRef?
+    private var hotKeyQuickSearchRef: EventHotKeyRef?
     private var eventHandlerRef: EventHandlerRef?
 
     private var onToggle: (() -> Void)?
@@ -15,6 +16,7 @@ public final class GlobalHotKeyManager {
     private var onOpenHub: (() -> Void)?
     private var onToggleGhost: (() -> Void)?
     private var onToggleCalib: (() -> Void)?
+    private var onToggleQuickSearch: (() -> Void)?
 
     public static let shared = GlobalHotKeyManager()
 
@@ -25,13 +27,15 @@ public final class GlobalHotKeyManager {
         onScan: @escaping @MainActor () -> Void,
         onOpenHub: @escaping @MainActor () -> Void,
         onToggleGhost: (@MainActor () -> Void)? = nil,
-        onToggleCalib: (@MainActor () -> Void)? = nil
+        onToggleCalib: (@MainActor () -> Void)? = nil,
+        onToggleQuickSearch: (@MainActor () -> Void)? = nil
     ) {
         self.onToggle = onToggle
         self.onScan = onScan
         self.onOpenHub = onOpenHub
         self.onToggleGhost = onToggleGhost
         self.onToggleCalib = onToggleCalib
+        self.onToggleQuickSearch = onToggleQuickSearch
 
         var eventType = EventTypeSpec(
             eventClass: OSType(kEventClassKeyboard),
@@ -59,6 +63,7 @@ public final class GlobalHotKeyManager {
                     case 3: GlobalHotKeyManager.shared.onOpenHub?()
                     case 4: GlobalHotKeyManager.shared.onToggleGhost?()
                     case 5: GlobalHotKeyManager.shared.onToggleCalib?()
+                    case 6: GlobalHotKeyManager.shared.onToggleQuickSearch?()
                     default: break
                     }
                 }
@@ -87,5 +92,9 @@ public final class GlobalHotKeyManager {
         // Option + C -> Toggle Interactive HUD Calibrator
         let calibID = EventHotKeyID(signature: OSType(0x54465435), id: 5)
         RegisterEventHotKey(UInt32(kVK_ANSI_C), UInt32(optionKey), calibID, GetApplicationEventTarget(), 0, &hotKeyCalibRef)
+
+        // Option + K -> Toggle In-Game Quick Command Palette
+        let quickID = EventHotKeyID(signature: OSType(0x54465436), id: 6)
+        RegisterEventHotKey(UInt32(kVK_ANSI_K), UInt32(optionKey), quickID, GetApplicationEventTarget(), 0, &hotKeyQuickSearchRef)
     }
 }

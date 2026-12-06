@@ -23,6 +23,11 @@ let cachedBundleHash = null;
 let cachedBundlePayload = null;
 const seededDbHashes = new WeakMap();
 
+export function invalidateMetaBundleCache() {
+  cachedBundleHash = null;
+  cachedBundlePayload = null;
+}
+
 function unitIconUrl(apiName) {
   return `https://cdn.metatft.com/file/metatft/champions/${String(apiName).toLowerCase()}.png`;
 }
@@ -43,7 +48,14 @@ function augmentIconUrl(apiName) {
   return `https://cdn.metatft.com/file/metatft/augments/${String(apiName).toLowerCase()}.png`;
 }
 
-function loadRawSnapshot() {
+function loadRawSnapshot(db = null) {
+  const livePath = db?.liveSnapshotPath;
+  if (livePath && fs.existsSync(livePath)) {
+    try {
+      const liveText = fs.readFileSync(livePath, 'utf8');
+      if (liveText.length > 1000) return liveText;
+    } catch { /* fallback to seed snapshot */ }
+  }
   const snapPath = path.join(REPO_ROOT, 'Sources', 'TFTDomain', 'Resources', 'seed_snapshot.json');
   if (!fs.existsSync(snapPath)) return null;
   return fs.readFileSync(snapPath, 'utf8');
@@ -450,7 +462,9 @@ function mapCompRecord(comp, lookups, extras, allAugments = [], { includeSteps =
   const carries = (comp.carries || []).map((c) => {
     const u = unitByApi.get(c.unitApi);
     const primaryNames = new Set(c.itemsVI || []);
-    const liveAlts = (altMapForComp[c.unitApi] || []).map((a) => a.nameVI);
+    const liveDeltaEntries = altMapForComp[c.unitApi] || [];
+    const deltaByName = new Map(liveDeltaEntries.map((a) => [a.nameVI, a.delta]));
+    const liveAlts = liveDeltaEntries.map((a) => a.nameVI);
     const fallbackAlts = (u?.bestItemsVI || []).filter((nm) => !primaryNames.has(nm));
     const mergedAltNames = Array.from(new Set([...liveAlts, ...fallbackAlts])).slice(0, 3);
 
@@ -466,7 +480,8 @@ function mapCompRecord(comp, lookups, extras, allAugments = [], { includeSteps =
           nameVI: itemName,
           descVI: it?.descVI || '',
           iconUrl: it ? itemIconUrl(it.apiName) : null,
-          recipe: resolveRecipe(it, itemByNameVI)
+          recipe: resolveRecipe(it, itemByNameVI),
+          delta: deltaByName.get(itemName) ?? null
         };
       }),
       altItems: mergedAltNames.map((itemName) => {
@@ -475,7 +490,8 @@ function mapCompRecord(comp, lookups, extras, allAugments = [], { includeSteps =
           nameVI: itemName,
           descVI: it?.descVI || '',
           iconUrl: it ? itemIconUrl(it.apiName) : null,
-          recipe: resolveRecipe(it, itemByNameVI)
+          recipe: resolveRecipe(it, itemByNameVI),
+          delta: deltaByName.get(itemName) ?? null
         };
       })
     };
@@ -648,7 +664,7 @@ export function getFullMetaDatabase(db = null) {
 }
 
 function buildOrLoadBundle(db = null) {
-  const rawStr = loadRawSnapshot();
+  const rawStr = loadRawSnapshot(db);
   if (!rawStr) {
     return {
       tftSet: 'TFTSet19',
@@ -719,42 +735,117 @@ function buildOrLoadBundle(db = null) {
       };
     });
 
+    // Aggregate per-unit Conditional Item Deltas (Tactics.tools style) & 3-item Trios across all comps
+    const earlySlamNorms = new Set([
+      'giap mau warmog', 'thu tuong thach giap', 'ao choang lua', 'ngon giao shojin',
+      'bua do', 'vo cuc kiem', 'mong vuot sterak', 'quyen nang khong lo', 'no set',
+      'giap tam linh', 'loi the ho ve', 'dao dien statikk', 'bua xanh', 'gang bao thach',
+      'kiem sung hextech', 'cung xanh', 'cuong dao guinsoo', 'vuong mien hoang gia'
+    ]);
+    const unitDeltaAccum = new Map();
+    for (const compMap of Object.values(extras.unitAltItemsByComp || {})) {
+      for (const [uApi, rows] of Object.entries(compMap || {})) {
+        if (!unitDeltaAccum.has(uApi)) unitDeltaAccum.set(uApi, new Map());
+        const itemMap = unitDeltaAccum.get(uApi);
+        for (const r of rows || []) {
+          const prev = itemMap.get(r.nameVI) || { sumAvg: 0, sumDelta: 0, count: 0 };
+          prev.sumAvg += Number(r.avg || 4.2);
+          prev.sumDelta += Number(r.delta || 0);
+          prev.count += 1;
+          itemMap.set(r.nameVI, prev);
+        }
+      }
+    }
+    const unitTriosMap = new Map();
+    for (const c of comps) {
+      for (const cr of c.carries || []) {
+        const trioNames = (cr.items || []).map((x) => x.nameVI).filter(Boolean).slice(0, 3);
+        if (trioNames.length < 2) continue;
+        if (!unitTriosMap.has(cr.unitApi)) unitTriosMap.set(cr.unitApi, []);
+        const list = unitTriosMap.get(cr.unitApi);
+        const key = trioNames.join('|');
+        if (!list.some((x) => x.key === key)) {
+          list.push({
+            key,
+            compId: c.id,
+            compTitle: c.title,
+            items: cr.items.slice(0, 3)
+          });
+        }
+      }
+    }
+
     const units = (raw.units || [])
       .slice()
       .sort((a, b) => (a.avgPlacement || 9) - (b.avgPlacement || 9))
-      .map((u) => ({
-        apiName: u.apiName,
-        nameVI: u.nameVI,
-        nameEN: u.nameEN || u.nameVI,
-        cost: u.cost || 1,
-        code: u.code || '',
-        role: u.role || 'caster',
-        tier: u.tier || 'B',
-        traitsVI: u.traitsVI || [],
-        unlockVI: u.unlockVI || null,
-        avgPlacement: u.avgPlacement || 4.5,
-        winRate: u.winRate || 12.0,
-        top4Rate: u.top4Rate || 50.0,
-        pickRate: u.pickRate || 1.0,
-        gamesCount: u.gamesCount || 0,
-        iconUrl: unitIconUrl(u.apiName),
-        splashUrl: unitSplashUrl(u.apiName, 520),
-        traitObjs: (u.traitsVI || []).map((nm) => {
-          const t = lookups.traitByNameVI.get(nm);
-          return {
-            nameVI: nm,
-            apiName: t?.apiName || '',
-            iconUrl: t ? traitIconUrl(t.apiName) : null
-          };
-        }),
-        bestItems: (u.bestItemsVI || []).slice(0, 4).map((name) => {
-          const it = lookups.itemByNameVI.get(name);
-          return {
-            nameVI: name,
-            iconUrl: it ? itemIconUrl(it.apiName) : null
-          };
-        })
-      }));
+      .map((u) => {
+        const dMap = unitDeltaAccum.get(u.apiName);
+        const aggregatedDeltas = dMap
+          ? Array.from(dMap.entries()).map(([nm, agg]) => {
+              const avgP = Number((agg.sumAvg / agg.count).toFixed(2));
+              const dVal = Number((agg.sumDelta / agg.count).toFixed(2));
+              const it = lookups.itemByNameVI.get(nm);
+              return {
+                nameVI: nm,
+                iconUrl: it ? itemIconUrl(it.apiName) : null,
+                avgPlacement: avgP,
+                delta: dVal,
+                isTrap: dVal > 0.15,
+                isSlammableEarly: earlySlamNorms.has(normStr(nm))
+              };
+            }).sort((a, b) => a.delta - b.delta).slice(0, 8)
+          : [];
+
+        const rawUnitDeltas = Array.isArray(u.itemDeltas) && u.itemDeltas.length
+          ? u.itemDeltas.map((d) => {
+              const it = lookups.itemByNameVI.get(d.nameVI);
+              return {
+                nameVI: d.nameVI,
+                iconUrl: it ? itemIconUrl(it.apiName) : null,
+                avgPlacement: Number(d.avgPlacement || u.avgPlacement || 4.2),
+                delta: Number(d.delta || 0),
+                isTrap: Number(d.delta || 0) > 0.15,
+                isSlammableEarly: Boolean(d.isSlammableEarly) || earlySlamNorms.has(normStr(d.nameVI))
+              };
+            })
+          : aggregatedDeltas;
+
+        return {
+          apiName: u.apiName,
+          nameVI: u.nameVI,
+          nameEN: u.nameEN || u.nameVI,
+          cost: u.cost || 1,
+          code: u.code || '',
+          role: u.role || 'caster',
+          tier: u.tier || 'B',
+          traitsVI: u.traitsVI || [],
+          unlockVI: u.unlockVI || null,
+          avgPlacement: u.avgPlacement || 4.5,
+          winRate: u.winRate || 12.0,
+          top4Rate: u.top4Rate || 50.0,
+          pickRate: u.pickRate || 1.0,
+          gamesCount: u.gamesCount || 0,
+          iconUrl: unitIconUrl(u.apiName),
+          splashUrl: unitSplashUrl(u.apiName, 520),
+          traitObjs: (u.traitsVI || []).map((nm) => {
+            const t = lookups.traitByNameVI.get(nm);
+            return {
+              nameVI: nm,
+              apiName: t?.apiName || '',
+              iconUrl: t ? traitIconUrl(t.apiName) : null
+            };
+          }),
+          bestItems: (u.bestItemsVI || []).slice(0, 4).map((name) => {
+            const it = lookups.itemByNameVI.get(name);
+            return {
+              nameVI: name,
+              iconUrl: it ? itemIconUrl(it.apiName) : null
+            };
+          }),
+          itemDeltas: rawUnitDeltas,
+          itemTrios: (unitTriosMap.get(u.apiName) || []).slice(0, 3)
+        };
+      });
 
     const items = (raw.items || [])
       .filter((it) => !String(it.apiName || '').toLowerCase().includes('radiant'))

@@ -1110,6 +1110,7 @@ struct VisualUnitsTab: View {
     @State private var costFilter: Int = 0
     @State private var onlyUnlockable: Bool = false
     @State private var search: String = ""
+    @State private var expandedUnitApi: String? = nil
 
     var filtered: [UnitRecord] {
         store.db.snapshot.units.filter { u in
@@ -1141,64 +1142,98 @@ struct VisualUnitsTab: View {
             ScrollView {
                 LazyVStack(spacing: 7) {
                     ForEach(filtered) { u in
-                        HStack(spacing: 12) {
-                            TierBadgeView(tier: u.tier, size: 28)
+                        let isExpanded = expandedUnitApi == u.apiName
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 12) {
+                                TierBadgeView(tier: u.tier, size: 28)
 
-                            CachedRemoteImage(
-                                url: MetaDatabase.cdnUnitURL(apiName: u.apiName),
-                                fallbackText: u.nameVI,
-                                fallbackColor: UITheme.costColor(u.cost),
-                                size: 46,
-                                cornerRadius: 8
-                            )
-                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UITheme.costColor(u.cost).opacity(0.85), lineWidth: 1.5))
+                                CachedRemoteImage(
+                                    url: MetaDatabase.cdnUnitURL(apiName: u.apiName),
+                                    fallbackText: u.nameVI,
+                                    fallbackColor: UITheme.costColor(u.cost),
+                                    size: 46,
+                                    cornerRadius: 8
+                                )
+                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UITheme.costColor(u.cost).opacity(0.85), lineWidth: 1.5))
 
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 8) {
-                                    Text("\(u.nameVI) (\(u.cost)v)")
-                                        .font(.system(size: 13.5, weight: .semibold))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 8) {
+                                        Text("\(u.nameVI) (\(u.cost)v)")
+                                            .font(.system(size: 13.5, weight: .semibold))
+                                            .foregroundColor(.white)
+                                        Text(u.traitsVI.joined(separator: " · "))
+                                            .font(.system(size: 11))
+                                            .foregroundColor(.white.opacity(0.55))
+                                        if let bestDelta = u.itemDeltas.first {
+                                            let sign = bestDelta.delta <= 0 ? "" : "+"
+                                            Text("Δ \(sign)\(String(format: "%.2f", bestDelta.delta))")
+                                                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                                .padding(.horizontal, 5).padding(.vertical, 1.5)
+                                                .background((bestDelta.delta <= 0 ? UITheme.emerald : UITheme.crimson).opacity(0.16))
+                                                .foregroundColor(bestDelta.delta <= 0 ? UITheme.emerald : UITheme.crimson)
+                                                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                        }
+                                    }
+                                    if let cond = u.unlockVI, !cond.isEmpty {
+                                        Label("Mở khóa\(u.unlockLevel != nil ? " (Cấp \(u.unlockLevel!)+)" : ""): \(cond)", systemImage: "lock.open.fill")
+                                            .font(.system(size: 10.5, weight: .medium))
+                                            .foregroundColor(UITheme.emerald)
+                                    }
+                                }
+
+                                Spacer()
+
+                                HStack(spacing: 5) {
+                                    ForEach(u.bestItemsVI.prefix(5), id: \.self) { itName in
+                                        CachedRemoteImage(
+                                            url: store.db.itemIconURL(forNameVI: itName),
+                                            fallbackText: itName,
+                                            fallbackColor: UITheme.champagne,
+                                            size: 27,
+                                            cornerRadius: 5
+                                        )
+                                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.7))
+                                        .help(itName)
+                                    }
+                                }
+
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    Text("TB \(String(format: "%.2f", u.avgPlacement))")
+                                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
                                         .foregroundColor(.white)
-                                    Text(u.traitsVI.joined(separator: " · "))
-                                        .font(.system(size: 11))
-                                        .foregroundColor(.white.opacity(0.55))
+                                    Text("Top4 \(String(format: "%.0f%%", u.top4Rate)) · Win \(String(format: "%.1f%%", u.winRate))")
+                                        .font(.system(size: 10, design: .monospaced))
+                                        .foregroundColor(.white.opacity(0.52))
                                 }
-                                if let cond = u.unlockVI, !cond.isEmpty {
-                                    Label("Mở khóa\(u.unlockLevel != nil ? " (Cấp \(u.unlockLevel!)+)" : ""): \(cond)", systemImage: "lock.open.fill")
-                                        .font(.system(size: 10.5, weight: .medium))
-                                        .foregroundColor(UITheme.emerald)
-                                }
-                            }
+                                .frame(width: 138, alignment: .trailing)
 
-                            Spacer()
-
-                            HStack(spacing: 5) {
-                                ForEach(u.bestItemsVI.prefix(5), id: \.self) { itName in
-                                    CachedRemoteImage(
-                                        url: store.db.itemIconURL(forNameVI: itName),
-                                        fallbackText: itName,
-                                        fallbackColor: UITheme.champagne,
-                                        size: 27,
-                                        cornerRadius: 5
-                                    )
-                                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.7))
-                                    .help(itName)
+                                if !u.itemDeltas.isEmpty || !u.itemTrios.isEmpty {
+                                    Button(action: {
+                                        expandedUnitApi = isExpanded ? nil : u.apiName
+                                    }) {
+                                        HStack(spacing: 3) {
+                                            Text("Soi Δ")
+                                                .font(.system(size: 10, weight: .semibold))
+                                            Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                                                .font(.system(size: 9))
+                                        }
+                                        .padding(.horizontal, 8).padding(.vertical, 4)
+                                        .background(isExpanded ? UITheme.appleBlue : UITheme.surfaceSubtle)
+                                        .foregroundColor(.white)
+                                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
                                 }
                             }
 
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text("TB \(String(format: "%.2f", u.avgPlacement))")
-                                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                                    .foregroundColor(.white)
-                                Text("Top4 \(String(format: "%.0f%%", u.top4Rate)) · Win \(String(format: "%.1f%%", u.winRate))")
-                                    .font(.system(size: 10, design: .monospaced))
-                                    .foregroundColor(.white.opacity(0.52))
+                            if isExpanded {
+                                UnitConditionalDeltaDrawer(db: store.db, unit: u)
                             }
-                            .frame(width: 138, alignment: .trailing)
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 9)
                         .background(UITheme.cardBg)
-                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
+                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(isExpanded ? UITheme.appleBlue.opacity(0.65) : UITheme.cardBorder, lineWidth: isExpanded ? 0.9 : 0.6))
                         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                     }
                 }
@@ -1462,7 +1497,8 @@ struct VisualFlexFinderTab: View {
             augments: store.telemetry.matchedAugments,
             shopUnits: store.telemetry.shopUnits,
             db: store.db,
-            limit: 8
+            limit: 8,
+            contestedCompIds: store.effectiveContestedCompIds
         )
 
         return VStack(alignment: .leading, spacing: 14) {
@@ -1701,6 +1737,21 @@ struct VisualPostGameCoachTab: View {
                         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
                 .buttonStyle(.plain)
+
+                if !store.postGameHistory.isEmpty {
+                    Button(action: {
+                        Task { await store.pushPostGameProfileToWeb() }
+                    }) {
+                        Label(store.isSyncingWebGPI ? "Đang đồng bộ..." : "Mở trên Web GPI", systemImage: "arrow.up.right.square")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .padding(.horizontal, 11).padding(.vertical, 6)
+                            .background(UITheme.appleBlue)
+                            .foregroundColor(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(store.isSyncingWebGPI)
+                }
             }
             .padding(.horizontal, 18)
             .padding(.top, 14)
@@ -1721,13 +1772,33 @@ struct VisualPostGameCoachTab: View {
             } else {
                 ScrollView {
                     let summary = PostGameAnalyzer.analyticsSummary()
+                    let profile = PostGameAnalyzer.personalProfile(from: store.postGameHistory, limit: 20)
                     LazyVStack(spacing: 10) {
                         if summary.totalGames > 0 {
-                            HStack(spacing: 10) {
-                                sqlMetricTile("Số trận SQLite", "\(summary.totalGames)", UITheme.accentCyan)
-                                sqlMetricTile("Hạng TB", String(format: "%.2f", summary.avgPlacement), summary.avgPlacement <= 4.0 ? UITheme.emerald : UITheme.champagne)
-                                sqlMetricTile("Top 4%", String(format: "%.1f%%", summary.top4Rate), UITheme.emerald)
-                                sqlMetricTile("GPI Trung Bình", String(format: "%.0f / 100", summary.avgGPI), UITheme.indigo)
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(spacing: 10) {
+                                    sqlMetricTile("Số trận (20 gần nhất)", "\(profile.gamesCount)", UITheme.accentCyan)
+                                    sqlMetricTile("Hạng TB", String(format: "%.2f", profile.avgPlacement), profile.avgPlacement <= 4.0 ? UITheme.emerald : UITheme.champagne)
+                                    sqlMetricTile("Top 4%", String(format: "%.1f%%", profile.top4Rate), UITheme.emerald)
+                                    sqlMetricTile("Thắng Top 1%", String(format: "%.1f%%", profile.winRate), UITheme.champagne)
+                                    sqlMetricTile("GPI TB", "\(profile.avgGPI.overall) / 100", UITheme.indigo)
+                                }
+
+                                HStack(spacing: 10) {
+                                    if let bestPB = profile.topPlaybookTitle {
+                                        Label("Bài tủ ổn định: \(bestPB)", systemImage: "crown.fill")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundColor(UITheme.champagne)
+                                    }
+                                    Spacer()
+                                    Text(profile.primaryLeakVI)
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundColor(.white.opacity(0.75))
+                                }
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(UITheme.cardBg)
+                                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
+                                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                             }
                         }
 
@@ -1807,6 +1878,9 @@ struct VisualPostGameCoachTab: View {
                                                 .font(.system(size: 11.5))
                                                 .foregroundColor(.white.opacity(0.86))
                                         }
+                                    }
+                                    if !report.lobbyStandings.isEmpty {
+                                        LobbyStandingsCompactTable(standings: report.lobbyStandings, db: store.db)
                                     }
                                 } else {
                                     HStack(spacing: 10) {
@@ -2048,5 +2122,141 @@ private struct PostGameGPIStripView: View {
             .frame(height: 4.5)
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+private struct UnitConditionalDeltaDrawer: View {
+    let db: MetaDatabase
+    let unit: UnitRecord
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Rectangle().fill(UITheme.cardBorder).frame(height: 1)
+            HStack(alignment: .top, spacing: 14) {
+                if !unit.itemDeltas.isEmpty {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("CHỈ SỐ DELTA (Δ) ĐỒ THEO TƯỚNG · TACTICS.TOOLS")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundColor(.white.opacity(0.6))
+                        ForEach(unit.itemDeltas.prefix(6), id: \.nameVI) { d in
+                            let sign = d.delta <= 0 ? "" : "+"
+                            let col = d.delta <= -0.25 ? UITheme.emerald : (d.delta > 0.15 ? UITheme.crimson : UITheme.champagne)
+                            HStack(spacing: 7) {
+                                CachedRemoteImage(url: db.itemIconURL(forNameVI: d.nameVI), fallbackText: d.nameVI, size: 20, cornerRadius: 4)
+                                Text(d.nameVI)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundColor(.white)
+                                if d.isSlammableEarly {
+                                    Text("Slam sớm")
+                                        .font(.system(size: 8.5, weight: .bold))
+                                        .padding(.horizontal, 4.5).padding(.vertical, 1)
+                                        .background(UITheme.accentCyan.opacity(0.18))
+                                        .foregroundColor(UITheme.accentCyan)
+                                        .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                                } else if d.delta > 0.15 {
+                                    Text("Bẫy")
+                                        .font(.system(size: 8.5, weight: .bold))
+                                        .padding(.horizontal, 4.5).padding(.vertical, 1)
+                                        .background(UITheme.crimson.opacity(0.18))
+                                        .foregroundColor(UITheme.crimson)
+                                        .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                                }
+                                Spacer()
+                                Text("TB \(String(format: "%.2f", d.avgPlacement))")
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundColor(.white.opacity(0.55))
+                                Text("\(sign)\(String(format: "%.2f", d.delta))")
+                                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                    .foregroundColor(col)
+                                    .frame(width: 48, alignment: .trailing)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                if !unit.itemTrios.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("BỘ 3 ĐỒ CHUẨN CHỨNG THỰC (TRIOS)")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundColor(.white.opacity(0.6))
+                        ForEach(Array(unit.itemTrios.enumerated()), id: \.offset) { idx, trio in
+                            HStack(spacing: 6) {
+                                Text("#\(idx + 1)")
+                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                    .foregroundColor(UITheme.champagne)
+                                ForEach(trio, id: \.self) { itName in
+                                    CachedRemoteImage(url: db.itemIconURL(forNameVI: itName), fallbackText: itName, size: 22, cornerRadius: 4.5)
+                                        .help(itName)
+                                }
+                                Text(trio.joined(separator: " + "))
+                                    .font(.system(size: 10.5))
+                                    .foregroundColor(.white.opacity(0.85))
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(UITheme.sidebarBg)
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .padding(.top, 4)
+    }
+}
+
+private struct LobbyStandingsCompactTable: View {
+    let standings: [EoGLobbyOpponent]
+    let db: MetaDatabase
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("SOI BỂ CẢ 8 NHÀ TRONG PHÒNG (TỪ TFTEOGSTATS)")
+                .font(.system(size: 9.5, weight: .bold))
+                .foregroundColor(.white.opacity(0.62))
+
+            ForEach(standings) { opp in
+                HStack(spacing: 8) {
+                    Text("#\(opp.placement)")
+                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(opp.isMe ? UITheme.champagne : (opp.placement <= 4 ? UITheme.emerald : .white.opacity(0.6)))
+                        .frame(width: 24, alignment: .leading)
+
+                    Text(opp.playerName + (opp.isMe ? " (Bạn)" : ""))
+                        .font(.system(size: 10.5, weight: opp.isMe ? .bold : .medium))
+                        .foregroundColor(opp.isMe ? UITheme.champagne : .white)
+                        .frame(width: 145, alignment: .leading)
+                        .lineLimit(1)
+
+                    HStack(spacing: 3) {
+                        ForEach(opp.units.prefix(7)) { u in
+                            CachedRemoteImage(url: MetaDatabase.cdnUnitURL(apiName: u.apiName), fallbackText: u.nameVI, size: 19, cornerRadius: 4)
+                                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(u.starLevel >= 3 ? UITheme.champagne : Color.clear, lineWidth: 1))
+                                .help("\(String(repeating: "★", count: u.starLevel)) \(u.nameVI)")
+                        }
+                    }
+
+                    Spacer()
+
+                    if !opp.contestedUnitsVI.isEmpty {
+                        Text("Tranh: \(opp.contestedUnitsVI.prefix(2).joined(separator: ", ")) (\(opp.contestedCopiesCount))")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(UITheme.crimson.opacity(0.18))
+                            .foregroundColor(UITheme.crimson)
+                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    }
+                }
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(opp.isMe ? UITheme.champagne.opacity(0.08) : UITheme.sidebarBg.opacity(0.75))
+                .clipShape(RoundedRectangle(cornerRadius: 5.5, style: .continuous))
+            }
+        }
+        .padding(9)
+        .background(Color.black.opacity(0.22))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }

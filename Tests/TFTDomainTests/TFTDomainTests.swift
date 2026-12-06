@@ -716,4 +716,104 @@ struct TFTDomainTests {
         )
         #expect(refined.lockedShopBounds == nil)
     }
+
+    @Test("v4.0 Deep Links, Quick Search + KnowledgeBase, Dynamic Riot Lobby Pool & 8-Player EoG Forensics")
+    func testV40CompetitorUpgradesEndToEnd() throws {
+        let db = try MetaDatabase.loadBestAvailable()
+        let playbooks = PlaybookStore.defaultSeedPlaybooks(snapshot: db.snapshot)
+
+        // 1. Set19KnowledgeBase & Unit ItemDeltas hydration
+        let kb = Set19KnowledgeBase.shared
+        #expect(kb.cashoutTables.count >= 6)
+        #expect(kb.encounters.count >= 20)
+        if let jhin = db.unitsByApi["DA_Jhin19"] {
+            #expect(!jhin.itemDeltas.isEmpty)
+        }
+
+        // 2. QuickSearchEngine finds Cashouts, Units (with Deltas/Unlocks), Ornn Artifacts, and Comps diacritic-insensitively
+        let timHits = QuickSearchEngine.search(query: "tim", db: db, playbooks: playbooks)
+        #expect(timHits.contains(where: { $0.category == .cashout && $0.title.contains("Heartsteel") }))
+
+        let baronHits = QuickSearchEngine.search(query: "baron", db: db, playbooks: playbooks)
+        #expect(!baronHits.isEmpty)
+
+        // 3. DeepLinkCodec round-trip for Pin & Web Builder Import payload
+        if let pinUrl = URL(string: "tftoverlay://pin?comp=430001"),
+           case .pinComp(let cid) = DeepLinkCodec.parse(pinUrl, snapshot: db.snapshot) {
+            #expect(cid == "430001")
+        } else {
+            Issue.record("Failed to parse tftoverlay://pin URL")
+        }
+
+        if let samplePB = playbooks.first,
+           let encodedUrl = DeepLinkCodec.encodePlaybookURL(samplePB),
+           case .importPlaybook(let decodedPB) = DeepLinkCodec.parse(encodedUrl, snapshot: db.snapshot) {
+            #expect(decodedPB.title == samplePB.title)
+            #expect(!decodedPB.stages.isEmpty)
+        } else {
+            Issue.record("Failed round-trip DeepLinkCodec.encodePlaybookURL")
+        }
+
+        // 4. PlacedUnit 4x7 mirror symmetry
+        let u0 = PlacedUnit(unitApi: "DA_Jhin19", row: 3, col: 0)
+        #expect(u0.mirrored().col == 6)
+        #expect(u0.mirrored().mirrored().col == 0)
+
+        // 5. Dynamic Riot Matchmaking Exclusion Pool
+        var lobby = OpponentScoutEntry.defaultLobby() // 7 opponents -> 8 alive
+        lobby[0].lastFoughtRoundOrder = 1
+        lobby[1].lastFoughtRoundOrder = 2
+        lobby[2].lastFoughtRoundOrder = 3
+        lobby[3].lastFoughtRoundOrder = 4
+        let next8 = OpponentScoutEntry.nextLikelyOpponentIds(from: lobby)
+        #expect(next8 == Set([5, 6, 7])) // excludes last 4 fought
+
+        // Eliminate 2 opponents -> 5 opponents (6 lobby alive -> excludes last 2 fought -> 3 eligible)
+        lobby[5].isEliminated = true
+        lobby[6].isEliminated = true
+        let next6 = OpponentScoutEntry.nextLikelyOpponentIds(from: lobby)
+        #expect(next6 == Set([1, 2, 5]))
+
+        // 6. Full 8-Player TFTEoGStats Forensics + Contested Carry Detection + 20-Game Personal Profile
+        let eogDict: [String: Any] = [
+            "gameId": 990042,
+            "isRanked": true,
+            "statsBlock": [
+                "gameLengthSeconds": 1920.0,
+                "players": (1...8).map { rank -> [String: Any] in
+                    let isMe = (rank == 6)
+                    let isContester = (rank == 1 || rank == 3)
+                    return [
+                        "ffaStanding": rank,
+                        "riotIdGameName": isMe ? "TestMacPlayer" : "Opponent\(rank)",
+                        "riotIdTagLine": "VN",
+                        "boardPieces": [
+                            [
+                                "championName": isContester || isMe ? "DA_Jhin19" : "DA_Rell19",
+                                "itemNames": isMe ? ["TFT_Item_InfinityEdge", "TFT_Item_LastWhisper"] : [],
+                                "price": 4,
+                                "starLevel": isContester ? 2 : 1
+                            ]
+                        ]
+                    ]
+                }
+            ]
+        ]
+        let eogData = try JSONSerialization.data(withJSONObject: eogDict)
+        let pbJhin = PlaybookStore.defaultSeedPlaybooks(snapshot: db.snapshot).first(where: { $0.title.contains("Jhin") }) ?? playbooks[0]
+        let report = PostGameAnalyzer.parseEoGFile(
+            data: eogData,
+            preferredRiotName: "TestMacPlayer",
+            activePlaybook: pbJhin,
+            timeline: [],
+            db: db
+        )
+        #expect(report != nil)
+        #expect(report?.lobbyStandings.count == 8)
+        #expect(report?.coachInsightsVI.contains(where: { $0.contains("Soi bể 8 nhà") && $0.contains("Jhin") }) == true)
+
+        let profile = PostGameAnalyzer.personalProfile(from: [report!], limit: 20)
+        #expect(profile.gamesCount == 1)
+        #expect(profile.avgPlacement == 6.0)
+    }
 }

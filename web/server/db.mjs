@@ -187,7 +187,19 @@ export function openDatabase(dbPath = resolveDatabasePath()) {
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_user_saved_comps_user ON user_saved_comps(user_id, updated_at DESC);
+
+    CREATE TABLE IF NOT EXISTS gpi_reports (
+      id TEXT PRIMARY KEY,
+      player_name TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_gpi_reports_created ON gpi_reports(created_at DESC);
   `);
+
+  db.liveSnapshotPath = dbPath !== ':memory:'
+    ? path.join(path.dirname(dbPath), 'live_snapshot_cache.json')
+    : null;
 
   const existingOta = db.prepare('SELECT key FROM ota_configs WHERE key = ?').get('hud_layouts_v2');
   if (!existingOta) {

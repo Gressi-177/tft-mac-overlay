@@ -49,6 +49,11 @@ public struct PlacedUnit: Codable, Equatable, Hashable, Sendable {
         self.row = row
         self.col = col
     }
+
+    /// Mirrors horizontal column (`0 <-> 6`) for rapid side swaps against corner threats or Smeech.
+    public func mirrored() -> PlacedUnit {
+        PlacedUnit(unitApi: unitApi, row: row, col: max(0, min(6, 6 - col)))
+    }
 }
 
 public struct AltOpenerBoard: Codable, Equatable, Hashable, Sendable {
@@ -148,6 +153,28 @@ public struct CompStepPlan: Codable, Identifiable, Equatable, Hashable, Sendable
 
 public typealias PlaybookStageBoard = CompStepPlan
 
+public struct UnitItemDelta: Codable, Equatable, Hashable, Sendable {
+    public let nameVI: String
+    public let avgPlacement: Double
+    public let delta: Double
+    public let isSlammableEarly: Bool
+
+    public init(nameVI: String, avgPlacement: Double, delta: Double, isSlammableEarly: Bool = false) {
+        self.nameVI = nameVI
+        self.avgPlacement = avgPlacement
+        self.delta = delta
+        self.isSlammableEarly = isSlammableEarly
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        nameVI = try c.decode(String.self, forKey: .nameVI)
+        avgPlacement = (try? c.decode(Double.self, forKey: .avgPlacement)) ?? 4.5
+        delta = (try? c.decode(Double.self, forKey: .delta)) ?? 0.0
+        isSlammableEarly = (try? c.decode(Bool.self, forKey: .isSlammableEarly)) ?? false
+    }
+}
+
 public struct UnitRecord: Codable, Identifiable, Equatable, Hashable, Sendable {
     public let apiName: String
     public let nameVI: String
@@ -165,6 +192,8 @@ public struct UnitRecord: Codable, Identifiable, Equatable, Hashable, Sendable {
     public let pickRate: Double
     public let gamesCount: Int
     public let bestItemsVI: [String]
+    public let itemDeltas: [UnitItemDelta]
+    public let itemTrios: [[String]]
 
     public var id: String { apiName }
     public var isUnlockable: Bool { unlockVI != nil && !(unlockVI?.isEmpty ?? true) }
@@ -173,13 +202,26 @@ public struct UnitRecord: Codable, Identifiable, Equatable, Hashable, Sendable {
         apiName: String, nameVI: String, nameEN: String, cost: Int, code: String,
         role: String = "caster", traitsVI: [String], unlockVI: String?, unlockLevel: Int?,
         tier: String, avgPlacement: Double, winRate: Double, top4Rate: Double,
-        pickRate: Double, gamesCount: Int, bestItemsVI: [String]
+        pickRate: Double, gamesCount: Int, bestItemsVI: [String],
+        itemDeltas: [UnitItemDelta] = [], itemTrios: [[String]] = []
     ) {
         self.apiName = apiName; self.nameVI = nameVI; self.nameEN = nameEN
         self.cost = cost; self.code = code; self.role = role; self.traitsVI = traitsVI
         self.unlockVI = unlockVI; self.unlockLevel = unlockLevel; self.tier = tier
         self.avgPlacement = avgPlacement; self.winRate = winRate; self.top4Rate = top4Rate
         self.pickRate = pickRate; self.gamesCount = gamesCount; self.bestItemsVI = bestItemsVI
+        self.itemDeltas = itemDeltas; self.itemTrios = itemTrios
+    }
+
+    public func withEnrichedItemData(deltas: [UnitItemDelta], trios: [[String]]) -> UnitRecord {
+        UnitRecord(
+            apiName: apiName, nameVI: nameVI, nameEN: nameEN, cost: cost, code: code,
+            role: role, traitsVI: traitsVI, unlockVI: unlockVI, unlockLevel: unlockLevel,
+            tier: tier, avgPlacement: avgPlacement, winRate: winRate, top4Rate: top4Rate,
+            pickRate: pickRate, gamesCount: gamesCount, bestItemsVI: bestItemsVI,
+            itemDeltas: deltas.isEmpty ? itemDeltas : deltas,
+            itemTrios: trios.isEmpty ? itemTrios : trios
+        )
     }
 
     public init(from decoder: Decoder) throws {
@@ -200,6 +242,8 @@ public struct UnitRecord: Codable, Identifiable, Equatable, Hashable, Sendable {
         pickRate = (try? c.decode(Double.self, forKey: .pickRate)) ?? 1.0
         gamesCount = (try? c.decode(Int.self, forKey: .gamesCount)) ?? 0
         bestItemsVI = (try? c.decode([String].self, forKey: .bestItemsVI)) ?? []
+        itemDeltas = (try? c.decodeIfPresent([UnitItemDelta].self, forKey: .itemDeltas)) ?? []
+        itemTrios = (try? c.decodeIfPresent([[String]].self, forKey: .itemTrios)) ?? []
     }
 }
 

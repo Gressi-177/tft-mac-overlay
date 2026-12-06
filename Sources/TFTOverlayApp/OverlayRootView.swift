@@ -263,6 +263,9 @@ public struct OverlayRootView: View {
             .buttonStyle(.plain)
             .help("Chép mã đội hình Cấp \(step.targetLevel) vào Riot Team Planner")
 
+            MacToolbarIconButton(symbol: "magnifyingglass", helpText: "Tra nhanh Tướng / Đồ / Nổ Hũ (⌥K)") {
+                store.toggleQuickSearch()
+            }
             MacToolbarIconButton(symbol: "globe", helpText: "Mở Web Tra Cứu trực tuyến") {
                 store.openWebPortal()
             }
@@ -1207,48 +1210,81 @@ public struct OverlayRootView: View {
 
     private var lobbyTrackerCompactView: some View {
         let nextIds = OpponentScoutEntry.nextLikelyOpponentIds(from: store.opponentEntries)
+        let activeId = store.activePlaybook.linkedCompId ?? store.activePlaybook.id
+        let quickTagComps = Array(store.db.snapshot.comps.filter { $0.tier == "S" || $0.tier == "A" }.prefix(10))
+
         return VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Label("Dự đoán 3 nhà sắp gặp", systemImage: "person.2")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.9))
+            HStack(spacing: 6) {
+                Label("Soi Lobby (Khả dĩ: \(nextIds.count) nhà)", systemImage: "person.2")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.92))
                 Spacer()
+                Button("Reset vòng") { store.resetOpponentPoolKeepTags() }
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundColor(UITheme.accentCyan)
+                    .buttonStyle(.plain)
+                Text("·").font(.system(size: 9)).foregroundColor(.white.opacity(0.35))
                 Button("Làm mới") { store.resetLobbyTracker() }
-                    .font(.system(size: 9.5, weight: .medium))
+                    .font(.system(size: 9, weight: .medium))
                     .foregroundColor(.white.opacity(0.6))
                     .buttonStyle(.plain)
             }
 
             ForEach(store.opponentEntries) { opp in
                 let isLikelyNext = nextIds.contains(opp.id)
-                HStack(spacing: 6) {
+                let taggedComp = opp.taggedCompId.flatMap { tid in store.db.snapshot.comps.first(where: { $0.id == tid }) }
+                let isContestingUs = opp.taggedCompId != nil && (opp.taggedCompId == activeId || opp.taggedCompId == store.activePlaybook.id)
+
+                HStack(spacing: 5) {
                     Circle()
                         .fill(opp.isEliminated ? Color.gray.opacity(0.4) : (isLikelyNext ? UITheme.crimson : UITheme.emerald.opacity(0.65)))
                         .frame(width: 6, height: 6)
                     Text(opp.name)
-                        .font(.system(size: 10.5, weight: isLikelyNext ? .semibold : .regular))
+                        .font(.system(size: 10, weight: isLikelyNext ? .semibold : .regular))
                         .foregroundColor(opp.isEliminated ? .white.opacity(0.35) : .white)
                         .strikethrough(opp.isEliminated)
 
                     if isLikelyNext && !opp.isEliminated {
                         Text("Sắp gặp")
-                            .font(.system(size: 8.5, weight: .semibold))
-                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .font(.system(size: 8, weight: .semibold))
+                            .padding(.horizontal, 4.5).padding(.vertical, 1)
                             .background(UITheme.crimson.opacity(0.22))
                             .foregroundColor(UITheme.crimson)
                             .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
                     } else if let st = opp.lastFoughtStage {
                         Text("(\(st))")
-                            .font(.system(size: 9, design: .monospaced))
+                            .font(.system(size: 8.5, design: .monospaced))
                             .foregroundColor(.white.opacity(0.5))
                     }
 
-                    Spacer()
+                    Menu {
+                        Button("Bỏ gắn bài") { store.tagOpponentComp(slotId: opp.id, compId: nil) }
+                        Divider()
+                        ForEach(quickTagComps) { cmp in
+                            Button("[\(cmp.tier)] \(cmp.title)") {
+                                store.tagOpponentComp(slotId: opp.id, compId: cmp.id)
+                            }
+                        }
+                    } label: {
+                        Text(taggedComp?.title ?? "+ Gắn bài")
+                            .font(.system(size: 8.5, weight: isContestingUs ? .bold : .medium))
+                            .lineLimit(1)
+                            .frame(maxWidth: 105, alignment: .leading)
+                            .padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(isContestingUs ? UITheme.amber.opacity(0.22) : Color.white.opacity(0.06))
+                            .foregroundColor(isContestingUs ? UITheme.amber : .white.opacity(0.72))
+                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .disabled(opp.isEliminated)
+
+                    Spacer(minLength: 2)
 
                     Button(action: { store.markFoughtOpponent(opp.id) }) {
                         Text("Vừa gặp")
-                            .font(.system(size: 9, weight: .medium))
-                            .padding(.horizontal, 6).padding(.vertical, 2.5)
+                            .font(.system(size: 8.5, weight: .medium))
+                            .padding(.horizontal, 5.5).padding(.vertical, 2.5)
                             .background(Color.white.opacity(0.08))
                             .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                     }
@@ -1262,7 +1298,7 @@ public struct OverlayRootView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 7).padding(.vertical, 4)
+                .padding(.horizontal, 6.5).padding(.vertical, 3.5)
                 .background(isLikelyNext && !opp.isEliminated ? UITheme.crimson.opacity(0.09) : UITheme.sidebarBg.opacity(0.7))
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
@@ -1346,11 +1382,11 @@ private struct RolldownPoolCalculatorView: View {
                 Spacer()
 
                 HStack(spacing: 3.5) {
-                    Text("Bị tranh:")
+                    Text(store.autoScoutContestedCarryCopies > 0 ? "Bị tranh (Soi):" : "Bị tranh:")
                         .font(.system(size: 9.5, weight: .medium))
-                        .foregroundColor(.white.opacity(0.65))
+                        .foregroundColor(store.autoScoutContestedCarryCopies > 0 ? UITheme.amber : .white.opacity(0.65))
                     ForEach([0, 2, 4, 6], id: \.self) { cVal in
-                        let act = store.contestedCarryCopies == cVal
+                        let act = store.effectiveContestedCarryCopies == cVal
                         Button("\(cVal)\(cVal == 6 ? "+" : "")") {
                             store.setContestedCarryCopies(cVal)
                         }
@@ -1450,7 +1486,8 @@ private struct FlexLineFinderInlineView: View {
             augments: store.telemetry.matchedAugments,
             shopUnits: store.telemetry.shopUnits,
             db: store.db,
-            limit: 4
+            limit: 4,
+            contestedCompIds: store.effectiveContestedCompIds
         )
 
         return VStack(alignment: .leading, spacing: 7) {
@@ -1658,8 +1695,9 @@ private struct Board4x7SectionView: View {
 
     var body: some View {
         let data = activeUnitsAndPositions
+        let renderedPositions = store.isBoardMirrored ? data.placed.map { $0.mirrored() } : data.placed
         let cellMap: [Int: PlacedUnit] = Dictionary(
-            data.placed.map { ($0.row * 7 + $0.col, $0) },
+            renderedPositions.map { ($0.row * 7 + $0.col, $0) },
             uniquingKeysWith: { first, _ in first }
         )
         let holderItemsMap: [String: [String]] = Dictionary(
@@ -1672,8 +1710,8 @@ private struct Board4x7SectionView: View {
         let cellW: CGFloat = 46
 
         return VStack(alignment: .leading, spacing: 5) {
-            if !step.altOpeners.isEmpty {
-                HStack(spacing: 4) {
+            HStack(spacing: 4) {
+                if !step.altOpeners.isEmpty {
                     Text("Khung:")
                         .font(.system(size: 9, weight: .medium))
                         .foregroundColor(.white.opacity(0.55))
@@ -1683,8 +1721,27 @@ private struct Board4x7SectionView: View {
                     ForEach(Array(step.altOpeners.enumerated()), id: \.offset) { idx, alt in
                         openerPill(alt.label, active: selectedAltIndex == idx + 1) { selectedAltIndex = idx + 1 }
                     }
-                    Spacer(minLength: 0)
+                } else {
+                    Text("Sơ đồ 4×7 · \(store.isBoardMirrored ? "Hướng lật gương" : "Hướng chuẩn")")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundColor(.white.opacity(0.55))
                 }
+                Spacer(minLength: 0)
+                Button(action: { store.toggleBoardMirrored() }) {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.left.and.right")
+                            .font(.system(size: 8.5, weight: .bold))
+                        Text("Lật bên")
+                            .font(.system(size: 9, weight: .semibold))
+                    }
+                    .padding(.horizontal, 6.5).padding(.vertical, 2.5)
+                    .background(store.isBoardMirrored ? UITheme.champagne : UITheme.sidebarBg)
+                    .foregroundColor(store.isBoardMirrored ? UITheme.bgDark : .white.opacity(0.82))
+                    .overlay(RoundedRectangle(cornerRadius: 4.5, style: .continuous).strokeBorder(store.isBoardMirrored ? UITheme.champagne : UITheme.cardBorder, lineWidth: 0.6))
+                    .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .help("Đảo ngược trái ↔ phải bàn cờ 4×7 để xếp né góc đối thủ")
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -2148,6 +2205,9 @@ private struct OverlaySettingsPopover: View {
             Toggle("Quét toàn màn hình (tỉ lệ lạ)", isOn: $store.allowFullScreenFallback)
                 .font(.system(size: 11))
 
+            Toggle("Báo âm thanh khi vào trận (1-1)", isOn: $store.enableMatchFoundAlert)
+                .font(.system(size: 11))
+
             HStack(spacing: 6) {
                 Text("Góc neo:").font(.system(size: 11)).foregroundColor(.secondary)
                 Spacer()
@@ -2184,7 +2244,7 @@ private struct OverlaySettingsPopover: View {
             }
             Divider()
             HStack {
-                Text("⌥T Thu gọn · ⌥G Xuyên · ⌥C Căn · ⌥M Kho").font(.system(size: 9.5)).foregroundColor(.secondary)
+                Text("⌥K Tìm · ⌥T Thu · ⌥G Xuyên · ⌥C Căn · ⌥M Kho").font(.system(size: 9.2)).foregroundColor(.secondary)
                 Spacer()
                 Button("Thoát") { NSApplication.shared.terminate(nil) }
                     .font(.system(size: 11, weight: .semibold)).foregroundColor(UITheme.crimson)
