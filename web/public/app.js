@@ -65,7 +65,21 @@ const state = {
   flexSelectedCompId: null,
   smeechConfig: { lv: 9, mode: 'smeech', emblems: 0, maxCost: 5 },
   ornnView: { mode: 'artifacts', query: '', selectedId: null },
-  playersView: { tab: 'profile', region: 'VN2', lbRegion: 'VN2', lbFilter: '', leaderboard: null, profile: null, recent: [], riotStatus: null },
+  playersView: {
+    tab: 'profile',
+    region: 'VN2',
+    lbRegion: 'VN2',
+    lbFilter: '',
+    matchFilter: 'all',
+    matchQuery: '',
+    unitViewMode: 'carry',
+    expandedMatchIds: new Set(),
+    pinnedSelf: (() => { try { return JSON.parse(localStorage.getItem('tftoverlay_self_riot') || 'null'); } catch { return null; } })(),
+    leaderboard: null,
+    profile: null,
+    recent: [],
+    riotStatus: null
+  },
   authMode: 'register',
   pendingPlanIdAfterAuth: null,
   currentOrder: null
@@ -178,7 +192,7 @@ function renderTraitHexPill(tr, compact = false) {
   `;
 }
 
-function renderCircularUnit(u, items = [], { threeStar = false, stars = 1, showName = true, showUnlock = true } = {}) {
+function renderCircularUnit(u, items = [], { threeStar = false, stars = 1, showName = true, showUnlock = true, lazy = true } = {}) {
   const starTxt = (threeStar || stars === 3) ? '★★★' : (stars === 2 ? '★★' : '');
   const unlockTip = u.unlockVI ? `Mở khóa Set 19: ${u.unlockVI}` : 'Tướng Mở Khóa Set 19';
   return `
@@ -186,9 +200,9 @@ function renderCircularUnit(u, items = [], { threeStar = false, stars = 1, showN
       ${starTxt ? `<div class="champ-stars-top">${starTxt}</div>` : ''}
       ${showUnlock && u.isUnlockable ? `<span class="champ-unlock-badge" title="${esc(unlockTip)}">${LOCK_ICON_SVG}</span>` : ''}
       <div class="champ-circle-frame cost-${esc(u.cost || 1)}">
-        <img src="${esc(u.iconUrl || unitIconFallback(u.apiName))}" alt="${esc(u.nameVI)}" loading="lazy" onerror="this.style.opacity='0.25'" />
+        <img src="${esc(u.iconUrl || unitIconFallback(u.apiName))}" alt="${esc(u.nameVI)}" ${lazy ? 'loading="lazy"' : ''} onerror="this.style.opacity='0.25'" />
       </div>
-      ${items && items.length ? `<div class="champ-items-dock">${items.slice(0, 3).filter((i) => i.iconUrl).map((i) => `<img src="${esc(i.iconUrl)}" alt="${esc(i.nameVI)}" data-tip-item="${esc(i.nameVI)}" />`).join('')}</div>` : ''}
+      ${items && items.length ? `<div class="champ-items-dock">${items.slice(0, 3).filter((i) => i.iconUrl).map((i) => `<img src="${esc(i.iconUrl)}" alt="${esc(i.nameVI)}" data-tip-item="${esc(i.nameVI)}" ${lazy ? 'loading="lazy"' : ''} />`).join('')}</div>` : ''}
       ${showName ? `<div class="champ-name-lbl">${esc(u.nameVI)}</div>` : ''}
     </div>
   `;
@@ -249,6 +263,14 @@ function switchView(viewName, { updateHash = true } = {}) {
   if (updateHash && viewName !== 'comp-guide') {
     const nextHash = `#${viewName}`;
     if (window.location.hash !== nextHash) history.replaceState(null, '', nextHash);
+  }
+  if (viewName === 'players' && !state.playersView.profile) {
+    if (state.playersView.pinnedSelf?.riotId) {
+      lookupPlayerAndRender(state.playersView.pinnedSelf.region, state.playersView.pinnedSelf.riotId, { updateHash: false });
+    } else if (state.playersView.tab === 'profile') {
+      renderPlayerProfileCard(null);
+      activatePlayersTab('leaderboard');
+    }
   }
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
@@ -3034,8 +3056,30 @@ function renderAdminRiotStatus(st) {
   const badge = st.configured
     ? `<span class="delta-pill good">Đã gắn Key (${esc(st.maskedKey)})</span>`
     : `<span class="delta-pill mid">Chế độ Zero-Key Live Engine</span>`;
-  el.innerHTML = `${badge} · Nguồn hiện tại: <strong>${esc(st.activeEngine)}</strong>${st.lastTestMessage ? ` · ${esc(st.lastTestMessage)}` : ''}`;
+  const txtBadge = st.riotTxtConfigured
+    ? ` · <span class="delta-pill good">/riot.txt OK</span>`
+    : ` · <span class="muted">Chưa đặt /riot.txt</span>`;
+  el.innerHTML = `${badge}${txtBadge} · Nguồn: <strong>${esc(st.activeEngine)}</strong>${st.lastTestMessage ? ` · ${esc(st.lastTestMessage)}` : ''}`;
+  const txtInp = document.getElementById('admin-riot-txt-input');
+  if (txtInp && !txtInp.value && st.riotTxtToken) txtInp.value = st.riotTxtToken;
 }
+
+document.getElementById('btn-save-riot-txt')?.addEventListener('click', async () => {
+  const token = document.getElementById('admin-riot-txt-input')?.value.trim() || '';
+  const resEl = document.getElementById('admin-riot-txt-result');
+  try {
+    const res = await api('/api/admin/riot-txt', { method: 'PUT', body: JSON.stringify({ token }) });
+    if (resEl) resEl.textContent = res.message || 'Đã cập nhật /riot.txt';
+    await refreshAdminConsole();
+    showToast(res.configured ? 'Đã bật xác minh /riot.txt!' : 'Đã xóa /riot.txt');
+  } catch (err) {
+    if (resEl) resEl.textContent = `Lỗi: ${err.message}`;
+  }
+});
+
+document.getElementById('btn-open-legal-modal')?.addEventListener('click', () => {
+  document.getElementById('legal-modal')?.classList.remove('hidden');
+});
 
 document.getElementById('btn-save-riot-key')?.addEventListener('click', async () => {
   const rawKey = document.getElementById('admin-riot-key-input').value.trim();
@@ -3081,7 +3125,7 @@ document.getElementById('btn-save-ota').addEventListener('click', async () => {
 document.getElementById('btn-logout').addEventListener('click', async () => { await api('/api/auth/logout', { method: 'POST' }); state.user = null; await refreshSessionUI(); await syncMyComps(); showToast('Đã đăng xuất'); });
 
 // =========================================================================
-// VIEW 8b: PLAYER LOOKUP, LEADERBOARDS & MULTI-SEARCH LOBBY SCOUT (v5.0)
+// VIEW 8b: PLAYER LOOKUP, LEADERBOARDS & MULTI-SEARCH LOBBY SCOUT (v5.1)
 // =========================================================================
 function activatePlayersTab(tab) {
   state.playersView.tab = tab;
@@ -3105,23 +3149,29 @@ async function loadRecentLookupsBar() {
     }
     const bar = document.getElementById('pl-recent-chips');
     if (!bar) return;
+    const pinned = state.playersView.pinnedSelf;
     const samples = [
-      { region: 'VN2', riotId: 'SSC MeoM3o#3636', note: 'Top #1 VN2' },
-      { region: 'VN2', riotId: 'Bà Bướm#2008', note: 'VN2' },
-      { region: 'VN2', riotId: 'Amodess#DTV', note: 'VN2' }
+      { region: 'VN2', riotId: 'Amodess#DTV' },
+      { region: 'VN2', riotId: 'SSC MeoM3o#3636' },
+      { region: 'VN2', riotId: 'IS GIN#NPH' },
+      { region: 'VN2', riotId: 'Bà Bướm#2008' }
     ];
     const merged = [];
     const seen = new Set();
+    if (pinned?.riotId) {
+      merged.push({ ...pinned, isSelf: true });
+      seen.add(`${pinned.region}:${norm(pinned.riotId)}`);
+    }
     for (const r of [...state.playersView.recent, ...samples]) {
-      const k = `${r.region}:${r.riotId}`;
+      const k = `${r.region}:${norm(r.riotId)}`;
       if (seen.has(k)) continue;
       seen.add(k);
       merged.push(r);
     }
-    bar.innerHTML = `<span class="muted" style="font-size:11.5px;margin-right:4px;">Gợi ý nhanh:</span>` +
+    bar.innerHTML = `<span class="muted" style="font-size:11.5px;margin-right:4px;">Gợi ý &amp; Đã xem:</span>` +
       merged.slice(0, 7).map((item) => `
-        <button type="button" class="player-chip" data-pick-region="${esc(item.region)}" data-pick-id="${esc(item.riotId)}">
-          <span>${esc(item.riotId)}</span>
+        <button type="button" class="player-chip ${item.isSelf ? 'pinned-self' : ''}" data-pick-region="${esc(item.region)}" data-pick-id="${esc(item.riotId)}">
+          <span>${item.isSelf ? '★ ' : ''}${esc(item.riotId)}</span>
           <span class="tag-mini">${esc(item.region)}${item.rankShortBadge ? ` · ${esc(item.rankShortBadge)}` : ''}</span>
         </button>
       `).join('');
@@ -3131,161 +3181,363 @@ async function loadRecentLookupsBar() {
   } catch { /* ignore */ }
 }
 
-function renderRankHistorySparkSVG(history) {
-  const pts = (history || []).slice(0, 15).reverse();
-  if (pts.length < 2) return `<div class="muted" style="font-size:12px;">Chưa đủ điểm LP gần đây để vẽ đường xu hướng.</div>`;
-  const lps = pts.map((p) => Number(p.lp || 0));
-  const minLp = Math.min(...lps);
-  const maxLp = Math.max(minLp + 10, Math.max(...lps));
-  const W = 320, H = 64, P = 6;
-  const coords = lps.map((lp, i) => {
-    const x = P + (i / (lps.length - 1)) * (W - P * 2);
-    const y = H - P - ((lp - minLp) / (maxLp - minLp)) * (H - P * 2);
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  });
+function renderInlinePlayerGPIRadarSVG(gpi) {
+  const labels = ['Kinh tế', 'Nhịp cấp', 'Chuẩn đồ', 'Linh hoạt', 'Giữ máu'];
+  const vals = [gpi?.economy || 75, gpi?.tempo || 75, gpi?.itemization || 75, gpi?.upgrade || 75, gpi?.survivability || 75];
+  const chall = [92, 88, 90, 86, 89];
+  const overall = Math.round(vals.reduce((a, b) => a + b, 0) / 5);
+  const cx = 122, cy = 104, R = 68;
+  const pt = (idx, ratio) => {
+    const a = (-90 + idx * 72) * (Math.PI / 180);
+    return [cx + Math.cos(a) * R * ratio, cy + Math.sin(a) * R * ratio];
+  };
+  const rings = [0.33, 0.66, 1.0].map((r) => `<polygon points="${labels.map((_, i) => pt(i, r).join(',')).join(' ')}" fill="none" stroke="rgba(255,255,255,0.11)" stroke-width="1"/>`).join('');
+  const axes = labels.map((lbl, i) => {
+    const [x2, y2] = pt(i, 1);
+    const [lx, ly] = pt(i, 1.25);
+    return `<line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="rgba(255,255,255,0.13)" stroke-width="1"/><text x="${lx}" y="${ly + 3}" text-anchor="middle" fill="#9b9bb4" font-size="10.5" font-weight="700">${lbl}</text>`;
+  }).join('');
+  const challPts = chall.map((v, i) => pt(i, v / 100).join(',')).join(' ');
+  const polyPts = vals.map((v, i) => pt(i, Math.max(0.18, v / 100)).join(',')).join(' ');
+
   return `
-    <svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
-      <polyline fill="none" stroke="var(--gold)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${coords.join(' ')}" />
-      ${coords.map((c) => {
-        const [cx, cy] = c.split(',');
-        return `<circle cx="${cx}" cy="${cy}" r="2.8" fill="var(--cyan)" />`;
-      }).join('')}
+    <svg width="244" height="206" viewBox="0 0 244 206" aria-label="Biểu đồ GPI 5 trục">
+      ${rings}${axes}
+      <polygon points="${challPts}" fill="rgba(242,191,67,0.05)" stroke="#f2bf43" stroke-width="1.2" stroke-dasharray="3 3"/>
+      <polygon points="${polyPts}" fill="rgba(77,171,255,0.26)" stroke="#4dabff" stroke-width="2"/>
+      ${vals.map((v, i) => { const [px, py] = pt(i, Math.max(0.18, v / 100)); return `<circle cx="${px}" cy="${py}" r="3.6" fill="#f2bf43" stroke="#12121f" stroke-width="1.4"/>`; }).join('')}
+      <text x="${cx}" y="${cy + 5}" text-anchor="middle" fill="#f2f2f8" font-size="14" font-weight="800" font-family="JetBrains Mono,monospace">${overall}</text>
     </svg>
-    <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);font-family:'JetBrains Mono',monospace;">
-      <span>Thấp nhất: ${minLp} LP</span><span>Mới nhất: ${lps[lps.length - 1]} LP</span>
-    </div>
   `;
+}
+
+function renderPlayerMatchListInto(prof) {
+  const listEl = document.getElementById('pl-matches-list-inner');
+  const countEl = document.getElementById('pl-matches-filter-count');
+  if (!listEl || !prof) return;
+
+  const filterMode = state.playersView.matchFilter || 'all';
+  const q = norm(state.playersView.matchQuery || '');
+  const unitLookup = new Map((state.db.units || []).map((u) => [u.apiName, u]));
+
+  const filtered = (prof.matches || []).filter((m) => {
+    if (filterMode === 'top1' && m.placement !== 1) return false;
+    if (filterMode === 'top4' && m.placement > 4) return false;
+    if (filterMode === 'bot4' && m.placement <= 4) return false;
+    if (q) {
+      const hitTitle = norm(m.compTitle).includes(q);
+      const hitUnit = (m.units || []).some((u) => norm(u.nameVI).includes(q) || norm(u.apiName).includes(q));
+      if (!hitTitle && !hitUnit) return false;
+    }
+    return true;
+  });
+
+  if (countEl) {
+    const avgF = filtered.length ? (filtered.reduce((s, x) => s + x.placement, 0) / filtered.length).toFixed(2) : '—';
+    countEl.textContent = `Hiện ${filtered.length}/${(prof.matches || []).length} trận · TB #${avgF}`;
+  }
+
+  listEl.innerHTML = filtered.map((m) => {
+    const origIdx = (prof.matches || []).indexOf(m);
+    const cardCls = m.placement === 1 ? 'p1' : (m.placement <= 4 ? 'p-top4' : 'p-bot4');
+    const placeColor = m.placement === 1 ? 'var(--gold)' : (m.placement <= 4 ? 'var(--emerald)' : 'var(--crimson)');
+    const whenStr = m.dateTime ? new Date(m.dateTime).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) : '';
+    const durMin = m.durationSec ? `${Math.round(m.durationSec / 60)}p` : '';
+    const hasSet19 = (m.units || []).some((u) => u.isCurrentSet);
+    const isExpanded = state.playersView.expandedMatchIds.has(m.id);
+    const lobbyList = Array.isArray(m.participants) ? m.participants : [];
+
+    return `
+      <div class="pl-match-wrap">
+        <article class="pl-match-v2 ${cardCls}">
+          <div>
+            <div style="font-size:21px;font-weight:800;font-family:'JetBrains Mono',monospace;color:${placeColor};">#${m.placement}</div>
+            <div style="font-size:11.5px;font-weight:700;">Lv.${m.level} · ${esc(m.queueLabelVI || 'ĐTCL')}</div>
+            <div class="muted" style="font-size:11px;">${whenStr}${durMin ? ` · ${durMin}` : ''}</div>
+          </div>
+          <div>
+            <div class="pl-match-head-row">
+              <strong style="font-size:14px;">${esc(m.compTitle)}</strong>
+              ${m.compId ? `<span class="style-pill">Khớp Meta</span>` : ''}
+              ${m.playersEliminated > 0 ? `<span class="muted" style="font-size:11px;">· Hạ ${m.playersEliminated} nhà</span>` : ''}
+              ${m.teamCode ? `<button type="button" class="btn btn-dark btn-xs pl-copy-code-btn" data-code="${esc(m.teamCode)}" title="Chép mã Riot Team Planner">Mã ${esc(m.teamCode.slice(0, 10))}…</button>` : ''}
+            </div>
+            ${(m.activeTraits || []).length ? `<div class="pl-match-traits-row">${m.activeTraits.map((tr) => renderTraitHexPill(tr)).join('')}</div>` : ''}
+            <div class="pl-match-units">
+              ${(m.units || []).map((u) => {
+                const fullRec = unitLookup.get(u.apiName);
+                return renderCircularUnit({
+                  apiName: u.apiName,
+                  nameVI: fullRec?.nameVI || u.nameVI,
+                  cost: fullRec?.cost || u.cost || 1,
+                  iconUrl: fullRec?.iconUrl || u.iconUrl,
+                  isUnlockable: Boolean(fullRec?.isUnlockable),
+                  unlockVI: fullRec?.unlockVI || ''
+                }, u.items || [], { stars: u.tier || 1, showName: true, showUnlock: false, lazy: false });
+              }).join('')}
+            </div>
+          </div>
+          <div class="pl-match-actions">
+            ${lobbyList.length ? `<button type="button" class="btn ${isExpanded ? 'btn-gold' : 'btn-dark'} btn-xs pl-toggle-lobby-btn" data-match-id="${esc(m.id)}">${isExpanded ? 'Thu gọn 8 nhà ▴' : 'Chi tiết 8 nhà ▾'}</button>` : ''}
+            ${hasSet19 ? `<button type="button" class="btn btn-dark btn-xs pl-match-builder-btn" data-match-idx="${origIdx}">Mở Team Builder</button>` : '<span class="muted" style="font-size:11px;">Trận mùa trước</span>'}
+            ${m.deepLink ? `<button type="button" class="btn btn-gold btn-xs pl-match-push-btn" data-match-idx="${origIdx}">Đẩy sang App Mac</button>` : ''}
+          </div>
+        </article>
+        ${isExpanded && lobbyList.length ? `
+          <div class="pl-lobby-drawer">
+            <div class="micro-label" style="margin-bottom:8px;">BẢNG XẾP HẠNG CẢ 8 NHÀ TRONG VÁN (BẤM TÊN ĐỂ SOI HỒ SƠ ĐỐI THỦ)</div>
+            ${lobbyList.map((op) => `
+              <div class="pl-lobby-row ${op.isMe ? 'is-me' : ''}">
+                <strong style="font-family:'JetBrains Mono',monospace;color:${op.placement === 1 ? 'var(--gold)' : (op.placement <= 4 ? 'var(--emerald)' : 'var(--muted)')};">#${op.placement}</strong>
+                <div style="min-width:0;">
+                  <button type="button" class="pl-lobby-player-btn" data-jump-region="${esc(prof.region)}" data-jump-id="${esc(op.riotId)}">${esc(op.riotId)}${op.isMe ? ' (Đang xem)' : ''}</button>
+                  <div class="muted" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Lv.${op.level} · ${esc(op.compTitle)}</div>
+                </div>
+                <div class="pl-lobby-units-mini">
+                  ${(op.units || []).slice(0, 9).map((pu) => {
+                    const fRec = unitLookup.get(pu.apiName);
+                    return renderCircularUnit({
+                      apiName: pu.apiName,
+                      nameVI: fRec?.nameVI || pu.nameVI,
+                      cost: fRec?.cost || pu.cost || 1,
+                      iconUrl: fRec?.iconUrl || pu.iconUrl
+                    }, pu.items || [], { stars: pu.tier || 1, showName: false, showUnlock: false, lazy: false });
+                  }).join('')}
+                </div>
+                <div>
+                  ${(op.contestedUnitsVI || []).length ? `<span class="delta-pill trap">Tranh: ${esc(op.contestedUnitsVI.slice(0, 2).join(', '))}</span>` : `<span class="muted" style="font-size:11px;">${op.totalDamage ? `${op.totalDamage} ST` : '—'}</span>`}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }).join('') || `<div class="moba-card"><p class="muted" style="margin:0;">Không có trận đấu nào khớp bộ lọc hiện tại.</p></div>`;
+
+  listEl.querySelectorAll('.pl-copy-code-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      navigator.clipboard?.writeText(btn.dataset.code);
+      showToast('Đã chép mã Team Planner!');
+    });
+  });
+  listEl.querySelectorAll('.pl-toggle-lobby-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.matchId;
+      if (state.playersView.expandedMatchIds.has(id)) state.playersView.expandedMatchIds.delete(id);
+      else state.playersView.expandedMatchIds.add(id);
+      renderPlayerMatchListInto(prof);
+    });
+  });
+  listEl.querySelectorAll('.pl-lobby-player-btn').forEach((btn) => {
+    btn.addEventListener('click', () => lookupPlayerAndRender(btn.dataset.jumpRegion, btn.dataset.jumpId));
+  });
+  listEl.querySelectorAll('.pl-match-builder-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const m = prof.matches[Number(btn.dataset.matchIdx)];
+      if (!m?.builderPayload) return;
+      loadCompIntoBuilder([], [], new Map(), {
+        title: `${prof.gameName}: ${m.builderPayload.t}`,
+        playstyle: m.builderPayload.p || 'Fast 8',
+        emblems: 0,
+        slots: m.builderPayload.slots || []
+      });
+      showToast(`Đã nạp đội hình của ${prof.gameName} vào Bàn 4×7`);
+    });
+  });
+  listEl.querySelectorAll('.pl-match-push-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const m = prof.matches[Number(btn.dataset.matchIdx)];
+      if (!m?.deepLink) return;
+      if (m.teamCode) navigator.clipboard?.writeText(m.teamCode).catch(() => {});
+      window.location.href = m.deepLink;
+      showToast(`⚡ Đang đẩy đội hình trận #${m.placement} sang App Mac!`);
+    });
+  });
+}
+
+function renderPlayerUnitsOrCompsPanel(prof) {
+  const box = document.getElementById('pl-bento-units-body');
+  if (!box || !prof) return;
+  const mode = state.playersView.unitViewMode || 'carry';
+  if (mode === 'comps') {
+    const comps = prof.topComps || [];
+    box.innerHTML = comps.length
+      ? comps.map((c) => `
+          <div class="pl-unit-stat-row">
+            <div style="min-width:0;">
+              <strong style="font-size:12.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.title)}</strong>
+              <div class="muted" style="font-size:11px;">${c.games} trận (${c.pctOfRecent}%) · Top4 ${c.top4Rate}%</div>
+            </div>
+            <span class="delta-pill ${c.avgPlace <= 4.1 ? 'good' : 'mid'}">TB #${c.avgPlace}</span>
+          </div>
+        `).join('')
+      : `<div class="muted" style="font-size:12px;">Chưa phát hiện bài đánh lặp lại nhiều.</div>`;
+    return;
+  }
+
+  const list = (prof.carryUnits && prof.carryUnits.length ? prof.carryUnits : prof.topUnits) || [];
+  box.innerHTML = list.slice(0, 5).map((u) => `
+    <div class="pl-unit-stat-row">
+      <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+        <img src="${esc(u.iconUrl)}" style="width:28px;height:28px;border-radius:999px;border:1.5px solid var(--gold);flex-shrink:0;" data-tip-unit="${esc(u.apiName)}" onerror="this.style.opacity='0.3'" alt="" />
+        <div style="min-width:0;">
+          <strong style="font-size:12.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(u.nameVI)}</strong>
+          <div class="muted" style="font-size:11px;">${u.games} trận · Top4 ${u.top4Rate}%</div>
+        </div>
+      </div>
+      <span class="delta-pill ${u.avgPlace <= 4.1 ? 'good' : 'mid'}">TB #${u.avgPlace}</span>
+    </div>
+  `).join('') || `<div class="muted" style="font-size:12px;">Chưa có thống kê chủ lực.</div>`;
 }
 
 function renderPlayerProfileCard(prof) {
   const container = document.getElementById('pl-profile-content');
   if (!container) return;
   if (!prof) {
-    container.innerHTML = `<div class="moba-card"><p class="muted" style="margin:0;">Nhập <b>Tên Riot#TAG</b> ở thanh phía trên (ví dụ <code>SSC MeoM3o#3636</code>) hoặc bấm vào tab <b>BXH Thách Đấu / Cao Thủ</b> để xem chi tiết.</p></div>`;
+    container.innerHTML = `<div class="moba-card"><p class="muted" style="margin:0;">Nhập <b>Tên Riot#TAG</b> ở thanh phía trên (ví dụ <code>Amodess#DTV</code> hoặc <code>SSC MeoM3o#3636</code>) hoặc bấm vào tab <b>BXH Thách Đấu / Cao Thủ</b> để xem chi tiết.</p></div>`;
     return;
   }
 
   const dist = prof.placementDist || [0, 0, 0, 0, 0, 0, 0, 0];
   const maxDist = Math.max(1, ...dist);
-  const unitLookup = new Map((state.db.units || []).map((u) => [u.apiName, u]));
+  const isPinnedSelf = state.playersView.pinnedSelf && norm(state.playersView.pinnedSelf.riotId) === norm(prof.riotId) && state.playersView.pinnedSelf.region === prof.region;
+  const fallbackIcon = `https://ddragon.leagueoflegends.com/cdn/14.24.1/img/profileicon/28.png`;
 
   container.innerHTML = `
-    <div class="pl-header-card">
+    <div class="pl-hero-banner">
+      ${prof.heroSplashUrl ? `<div class="pl-hero-splash" style="background-image:url('${esc(prof.heroSplashUrl)}');"></div>` : ''}
       <div class="pl-identity">
-        <div class="pl-rank-crest">${esc(prof.rankShortBadge || 'UR')}</div>
+        <div class="pl-avatar-ring">
+          <img src="${esc(prof.summonerIconUrl || fallbackIcon)}" alt="${esc(prof.riotId)}" onerror="this.src='${fallbackIcon}'" />
+          <span class="pl-tier-chip-abs">${esc(prof.rankShortBadge || 'UR')}</span>
+        </div>
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <h2 style="margin:0;font-size:21px;">${esc(prof.riotId)}</h2>
+            <h2 style="margin:0;font-size:22px;letter-spacing:-0.01em;">${esc(prof.riotId)}</h2>
             <span class="style-pill">${esc(prof.region)}</span>
             <span class="delta-pill good">${esc(prof.source)}</span>
             ${prof.otpComp ? `<span class="delta-pill mid">OTP: ${esc(prof.otpComp.title)}</span>` : ''}
           </div>
-          <div class="muted" style="margin-top:4px;font-size:13px;">
+          <div class="muted" style="margin-top:5px;font-size:13px;">
             <strong style="color:var(--gold);">${esc(prof.rankLabel)}</strong>
-            ${prof.localRank ? ` · Hạng #${Number(prof.localRank.rank).toLocaleString('vi-VN')} máy chủ (Top ${prof.localRank.topPct}%)` : ''}
+            ${prof.localRank ? ` · Top #${Number(prof.localRank.rank).toLocaleString('vi-VN')} (${prof.localRank.topPct}%)` : ''}
+            · Mùa: <b>${prof.seasonStats?.games || 0}</b> trận
           </div>
         </div>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn btn-gold btn-sm" id="btn-pl-open-gpi">Xem Radar GPI 5 Trục</button>
-        <button type="button" class="btn btn-dark btn-sm" id="btn-pl-copy-link">Chép Link Hồ Sơ</button>
+
+      <div class="pl-hero-actions">
+        <button type="button" class="btn ${isPinnedSelf ? 'btn-gold' : 'btn-dark'} btn-sm" id="btn-pl-pin-self">${isPinnedSelf ? '★ Đã ghim hồ sơ' : '☆ Ghim làm của tôi'}</button>
+        <button type="button" class="btn btn-gold btn-sm" id="btn-pl-open-gpi">Mở GPI Chi Tiết</button>
+        <button type="button" class="btn btn-dark btn-sm" id="btn-pl-copy-link">Chép Link</button>
         <button type="button" class="btn btn-dark btn-sm" id="btn-pl-refresh">Làm Mới</button>
       </div>
     </div>
 
-    <div class="pl-stats-grid">
-      <div class="moba-card">
-        <div class="micro-label">PHONG ĐỘ ${prof.recentStats?.sampleSize || 0} TRẬN GẦN NHẤT · CẢ MÙA ${prof.seasonStats?.games || 0} TRẬN</div>
-        <div class="pl-kpi-strip" style="margin-top:8px;">
-          <div class="pl-kpi-box"><div class="k-val">#${prof.recentStats?.avgPlace ?? prof.seasonStats?.avgPlace ?? '4.5'}</div><div class="k-lbl">Hạng TB gần đây</div></div>
-          <div class="pl-kpi-box"><div class="k-val metric-good">${prof.recentStats?.top4Rate ?? prof.seasonStats?.top4Rate ?? 50}%</div><div class="k-lbl">Top 4%</div></div>
-          <div class="pl-kpi-box"><div class="k-val gold-text">${prof.recentStats?.winRate ?? prof.seasonStats?.winRate ?? 12}%</div><div class="k-lbl">Thắng Top 1%</div></div>
-          <div class="pl-kpi-box"><div class="k-val">${prof.seasonStats?.games || 0}</div><div class="k-lbl">Tổng trận mùa</div></div>
+    <div class="pl-bento-3col">
+      <div class="moba-card pl-bento-card">
+        <div>
+          <div class="micro-label">PHONG ĐỘ ${prof.recentStats?.sampleSize || 0} TRẬN GẦN NHẤT</div>
+          <div class="pl-kpi-strip">
+            <div class="pl-kpi-box"><div class="k-val">#${prof.recentStats?.avgPlace ?? '4.5'}</div><div class="k-lbl">Hạng TB</div></div>
+            <div class="pl-kpi-box"><div class="k-val metric-good">${prof.recentStats?.top4Rate ?? 50}%</div><div class="k-lbl">Top 4%</div></div>
+            <div class="pl-kpi-box"><div class="k-val gold-text">${prof.recentStats?.winRate ?? 12}%</div><div class="k-lbl">Top 1%</div></div>
+            <div class="pl-kpi-box"><div class="k-val">${prof.seasonStats?.games || 0}</div><div class="k-lbl">Trận mùa</div></div>
+          </div>
+
+          <div class="micro-label" style="margin-top:12px;">CHUỖI HẠNG GẦN ĐÂY</div>
+          <div class="pl-streak-strip">
+            ${(prof.matches || []).slice(0, 12).map((m) => `<span class="pl-streak-pill ${m.placement === 1 ? 'p1' : (m.placement <= 4 ? 'top4' : 'bot4')}" title="${esc(m.compTitle)}">#${m.placement}</span>`).join('')}
+          </div>
         </div>
 
-        <div class="micro-label" style="margin-top:12px;">PHÂN BỐ THỨ HẠNG #1 → #8</div>
-        <div class="pl-dist-bars">
-          ${dist.map((cnt, i) => {
-            const pct = Math.round((cnt / maxDist) * 48);
-            const cls = i === 0 ? 'top1' : (i < 4 ? 'top4' : 'bot4');
-            return `<div class="pl-dist-col"><span style="font-size:10px;font-weight:700;">${cnt}</span><div class="pl-dist-fill ${cls}" style="height:${Math.max(4, pct)}px;"></div><span class="pl-dist-lbl">#${i + 1}</span></div>`;
-          }).join('')}
-        </div>
-
-        <div class="micro-label" style="margin-top:12px;">NHẬN XÉT GPI TỰ ĐỘNG</div>
-        <div class="gpi-insights" style="margin-top:6px;">
-          ${(prof.insightsVI || []).map((t) => `<div class="insight-pill">${esc(t)}</div>`).join('')}
+        <div>
+          <div class="micro-label" style="margin-top:12px;">PHÂN BỐ HẠNG #1 → #8</div>
+          <div class="pl-dist-bars">
+            ${dist.map((cnt, i) => {
+              const pct = Math.round((cnt / maxDist) * 44);
+              const cls = i === 0 ? 'top1' : (i < 4 ? 'top4' : 'bot4');
+              return `<div class="pl-dist-col"><span style="font-size:10px;font-weight:700;">${cnt}</span><div class="pl-dist-fill ${cls}" style="height:${Math.max(4, pct)}px;"></div><span class="pl-dist-lbl">#${i + 1}</span></div>`;
+            }).join('')}
+          </div>
         </div>
       </div>
 
-      <div class="moba-card">
-        <div class="micro-label">BIẾN ĐỘNG LP &amp; TƯỚNG HAY DÙNG NHẤT</div>
-        <div style="margin-top:8px;">${renderRankHistorySparkSVG(prof.rankHistory)}</div>
-        <div class="micro-label" style="margin-top:12px;">TOP TƯỚNG CHỦ LỰC &amp; CHỈ SỐ RIÊNG</div>
-        <div class="stack-list" style="margin-top:8px;">
-          ${(prof.topUnits || []).map((u) => `
-            <div class="item-row-box" style="padding:7px 10px;">
-              <div style="display:flex;align-items:center;gap:8px;">
-                <img src="${esc(u.iconUrl)}" style="width:28px;height:28px;border-radius:999px;border:1.5px solid var(--gold);" data-tip-unit="${esc(u.apiName)}" onerror="this.style.opacity='0.3'" alt="" />
-                <div>
-                  <strong style="font-size:12.5px;">${esc(u.nameVI)}</strong>
-                  <div class="muted" style="font-size:11px;">${u.games} trận · Top 4: ${u.top4Rate}%</div>
-                </div>
-              </div>
-              <span class="delta-pill ${u.avgPlace <= 4.1 ? 'good' : 'mid'}">TB #${u.avgPlace}</span>
+      <div class="moba-card pl-bento-card">
+        <div>
+          <div class="micro-label">RADAR PHONG ĐỘ GPI 5 TRỤC</div>
+          <div class="pl-inline-radar-box">${renderInlinePlayerGPIRadarSVG(prof.gpi)}</div>
+        </div>
+        <div class="gpi-insights" style="gap:6px;">
+          ${(prof.insightsVI || []).slice(0, 3).map((t) => `<div class="insight-pill" style="font-size:11.5px;padding:7px 9px;">${esc(t)}</div>`).join('')}
+        </div>
+      </div>
+
+      <div class="moba-card pl-bento-card">
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px;">
+            <span class="micro-label" style="margin:0;">TƯỚNG GÁNH ĐỘI &amp; BÀI TỦ</span>
+            <div class="pl-mini-seg" id="pl-unit-mode-seg">
+              <button type="button" class="${state.playersView.unitViewMode !== 'comps' ? 'active' : ''}" data-umode="carry">Tướng Carry</button>
+              <button type="button" class="${state.playersView.unitViewMode === 'comps' ? 'active' : ''}" data-umode="comps">Bài Tủ</button>
             </div>
-          `).join('') || '<div class="muted">Chưa có thống kê tướng.</div>'}
+          </div>
+          <div class="stack-list" id="pl-bento-units-body" style="gap:6px;"></div>
         </div>
       </div>
     </div>
 
-    <div style="margin-top:16px;">
-      <div class="section-head-row" style="margin-bottom:8px;">
-        <h3 style="margin:0;">Lịch Sử ${(prof.matches || []).length} Ván Đấu Gần Nhất (Mở vào Bàn 4×7 hoặc Đẩy App Mac)</h3>
+    <div class="pl-matches-toolbar">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div class="tier-seg-group" id="pl-match-filter-pills">
+          <button type="button" class="seg-btn ${state.playersView.matchFilter === 'all' ? 'active' : ''}" data-mf="all">Tất cả</button>
+          <button type="button" class="seg-btn ${state.playersView.matchFilter === 'top1' ? 'active' : ''}" data-mf="top1">Top 1</button>
+          <button type="button" class="seg-btn ${state.playersView.matchFilter === 'top4' ? 'active' : ''}" data-mf="top4">Top 4</button>
+          <button type="button" class="seg-btn ${state.playersView.matchFilter === 'bot4' ? 'active' : ''}" data-mf="bot4">Bot 4</button>
+        </div>
+        <input type="search" id="pl-match-search-box" class="moba-input" value="${esc(state.playersView.matchQuery || '')}" placeholder="Lọc theo tướng hoặc đội hình..." style="width:220px;" />
       </div>
-      ${(prof.matches || []).map((m, idx) => {
-        const cardCls = m.placement === 1 ? 'p1' : (m.placement <= 4 ? 'p-top4' : 'p-bot4');
-        const placeColor = m.placement === 1 ? 'var(--gold)' : (m.placement <= 4 ? 'var(--emerald)' : 'var(--crimson)');
-        const whenStr = m.dateTime ? new Date(m.dateTime).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) : '';
-        const durMin = m.durationSec ? `${Math.round(m.durationSec / 60)}p` : '';
-        const hasSet19 = m.units.some((u) => u.isCurrentSet);
-        return `
-          <article class="pl-match-card ${cardCls}">
-            <div>
-              <div style="font-size:20px;font-weight:800;font-family:'JetBrains Mono',monospace;color:${placeColor};">#${m.placement}</div>
-              <div style="font-size:11.5px;font-weight:600;">Lv.${m.level} · R${m.lastRound}</div>
-              <div class="muted" style="font-size:11px;">${whenStr} ${durMin ? `· ${durMin}` : ''}</div>
-            </div>
-            <div>
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-                <strong style="font-size:13.5px;">${esc(m.compTitle)}</strong>
-                ${m.compId ? `<span class="style-pill">Khớp Meta</span>` : ''}
-                ${m.teamCode ? `<code style="font-size:10.5px;">${esc(m.teamCode.slice(0, 14))}...</code>` : ''}
-              </div>
-              <div class="pl-match-units">
-                ${(m.units || []).map((u) => {
-                  const fullRec = unitLookup.get(u.apiName);
-                  return renderCircularUnit({
-                    apiName: u.apiName,
-                    nameVI: fullRec?.nameVI || u.nameVI,
-                    cost: fullRec?.cost || u.cost || 1,
-                    iconUrl: u.iconUrl,
-                    isUnlockable: Boolean(fullRec?.isUnlockable),
-                    unlockVI: fullRec?.unlockVI || ''
-                  }, u.items || [], { stars: u.tier || 1, showName: true, showUnlock: false });
-                }).join('')}
-              </div>
-            </div>
-            <div class="pl-match-actions">
-              ${hasSet19 ? `<button type="button" class="btn btn-dark btn-xs pl-match-builder-btn" data-match-idx="${idx}">Mở vào Team Builder</button>` : '<span class="muted" style="font-size:11px;">Trận mùa trước</span>'}
-              ${m.deepLink ? `<button type="button" class="btn btn-gold btn-xs pl-match-push-btn" data-match-idx="${idx}">Đẩy sang App Mac</button>` : ''}
-            </div>
-          </article>
-        `;
-      }).join('') || '<div class="moba-card"><p class="muted">Không có trận gần đây.</p></div>'}
+      <span class="muted" id="pl-matches-filter-count" style="font-size:12px;"></span>
     </div>
+
+    <div id="pl-matches-list-inner"></div>
   `;
 
+  renderPlayerUnitsOrCompsPanel(prof);
+  renderPlayerMatchListInto(prof);
+
+  document.getElementById('pl-unit-mode-seg')?.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-umode]');
+    if (!b) return;
+    state.playersView.unitViewMode = b.dataset.umode;
+    document.querySelectorAll('#pl-unit-mode-seg button').forEach((x) => x.classList.toggle('active', x === b));
+    renderPlayerUnitsOrCompsPanel(prof);
+  });
+  document.getElementById('pl-match-filter-pills')?.addEventListener('click', (e) => {
+    const b = e.target.closest('.seg-btn[data-mf]');
+    if (!b) return;
+    state.playersView.matchFilter = b.dataset.mf;
+    document.querySelectorAll('#pl-match-filter-pills .seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+    renderPlayerMatchListInto(prof);
+  });
+  document.getElementById('pl-match-search-box')?.addEventListener('input', (e) => {
+    state.playersView.matchQuery = e.target.value;
+    renderPlayerMatchListInto(prof);
+  });
+  document.getElementById('btn-pl-pin-self')?.addEventListener('click', () => {
+    if (isPinnedSelf) {
+      state.playersView.pinnedSelf = null;
+      localStorage.removeItem('tftoverlay_self_riot');
+      showToast('Đã bỏ ghim hồ sơ mặc định');
+    } else {
+      state.playersView.pinnedSelf = { region: prof.region, riotId: prof.riotId, rankShortBadge: prof.rankShortBadge };
+      localStorage.setItem('tftoverlay_self_riot', JSON.stringify(state.playersView.pinnedSelf));
+      showToast(`★ Đã ghim ${prof.riotId} làm hồ sơ của bạn!`);
+    }
+    loadRecentLookupsBar();
+    renderPlayerProfileCard(prof);
+  });
   document.getElementById('btn-pl-refresh')?.addEventListener('click', () => lookupPlayerAndRender(prof.region, prof.riotId, { forceRefresh: true }));
   document.getElementById('btn-pl-copy-link')?.addEventListener('click', () => {
     const shareUrl = `${window.location.origin}/#player/${encodeURIComponent(prof.region)}/${encodeURIComponent(prof.riotId)}`;
@@ -3301,29 +3553,6 @@ function renderPlayerProfileCard(prof) {
       standings: []
     });
   });
-
-  container.querySelectorAll('.pl-match-builder-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const m = prof.matches[Number(btn.dataset.matchIdx)];
-      if (!m?.builderPayload) return;
-      loadCompIntoBuilder([], [], new Map(), {
-        title: `${prof.gameName}: ${m.builderPayload.t}`,
-        playstyle: m.builderPayload.p || 'Fast 8',
-        emblems: 0,
-        slots: m.builderPayload.slots || []
-      });
-      showToast(`Đã nạp đội hình của ${prof.gameName} vào Bàn 4×7`);
-    });
-  });
-  container.querySelectorAll('.pl-match-push-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const m = prof.matches[Number(btn.dataset.matchIdx)];
-      if (!m?.deepLink) return;
-      if (m.teamCode) navigator.clipboard?.writeText(m.teamCode).catch(() => {});
-      window.location.href = m.deepLink;
-      showToast(`⚡ Đang đẩy đội hình trận #${m.placement} sang App Mac!`);
-    });
-  });
 }
 
 async function lookupPlayerAndRender(region, riotId, { forceRefresh = false, updateHash = true } = {}) {
@@ -3332,8 +3561,10 @@ async function lookupPlayerAndRender(region, riotId, { forceRefresh = false, upd
   state.playersView.region = reg;
   const sel = document.getElementById('pl-region-select');
   const inp = document.getElementById('pl-search-input');
+  const clr = document.getElementById('pl-search-clear');
   if (sel) sel.value = reg;
   if (inp && cleanId) inp.value = cleanId;
+  if (clr) clr.classList.toggle('hidden', !(inp && inp.value));
 
   switchView('players', { updateHash: false });
   activatePlayersTab('profile');
@@ -3348,16 +3579,18 @@ async function lookupPlayerAndRender(region, riotId, { forceRefresh = false, upd
   try {
     const prof = await api(`/api/players/lookup?region=${encodeURIComponent(reg)}&riotId=${encodeURIComponent(cleanId)}${forceRefresh ? '&refresh=1' : ''}`);
     state.playersView.profile = prof;
+    state.playersView.expandedMatchIds = new Set();
     renderPlayerProfileCard(prof);
     loadRecentLookupsBar();
   } catch (err) {
     if (content) {
-      content.innerHTML = `<div class="moba-card"><div class="error-banner" style="margin-bottom:8px;">${esc(err.message)}</div><p class="muted" style="margin:0;">Mẹo: Hãy nhập đầy đủ <code>Tên#TAG</code> (ví dụ <code>SSC MeoM3o#3636</code> hoặc chọn đúng cụm máy chủ VN2 / KR / TW2).</p></div>`;
+      content.innerHTML = `<div class="moba-card"><div class="error-banner" style="margin-bottom:8px;">${esc(err.message)}</div><p class="muted" style="margin:0;">Mẹo: Hãy nhập đầy đủ <code>Tên#TAG</code> (ví dụ <code>Amodess#DTV</code> hoặc <code>SSC MeoM3o#3636</code>).</p></div>`;
     }
   }
 }
 
 function renderLeaderboardTable(lb) {
+  const podiumEl = document.getElementById('lb-podium-wrap');
   const tbody = document.getElementById('lb-table-body');
   const cutEl = document.getElementById('lb-cutoffs-label');
   if (!tbody || !lb) return;
@@ -3373,6 +3606,37 @@ function renderLeaderboardTable(lb) {
     return norm(e.riotId).includes(q) || (e.topUnits || []).some((u) => norm(u.nameVI).includes(q));
   });
 
+  if (podiumEl) {
+    const top3 = rows.slice(0, 3);
+    const crownMap = { 1: '👑 Hạng #1', 2: '🥈 Hạng #2', 3: '🥉 Hạng #3' };
+    podiumEl.innerHTML = !q && top3.length >= 3
+      ? top3.map((e) => `
+          <div class="lb-podium-card rank-${e.rankNum}" data-region="${esc(e.region)}" data-riotid="${esc(e.riotId)}">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-size:12px;font-weight:800;color:${e.rankNum === 1 ? 'var(--gold)' : 'var(--muted)'};">${crownMap[e.rankNum]}</span>
+              <span class="delta-pill mid">${esc(e.rankLabel)}</span>
+            </div>
+            <div>
+              <strong style="font-size:15px;">${esc(e.gameName)}</strong>
+              <span class="muted" style="font-size:12px;">#${esc(e.tagLine)}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="muted" style="font-size:12px;">${e.games} trận · <b class="metric-good">${e.top4Rate}% Top 4</b></span>
+              <div class="item-icons-row">
+                ${(e.topUnits || []).slice(0, 3).map((u) => {
+                  const fullRec = unitLookup.get(u.apiName);
+                  return `<img src="${esc(fullRec?.iconUrl || u.iconUrl)}" data-tip-unit="${esc(u.apiName)}" style="width:24px;height:24px;border-radius:999px;border:1px solid var(--border-mid);" onerror="this.style.opacity='0.3'" alt=""/>`;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        `).join('')
+      : '';
+    podiumEl.querySelectorAll('.lb-podium-card').forEach((card) => {
+      card.addEventListener('click', () => lookupPlayerAndRender(card.dataset.region, card.dataset.riotid));
+    });
+  }
+
   tbody.innerHTML = rows.map((e) => `
     <tr>
       <td><strong style="color:${e.rankNum <= 3 ? 'var(--gold)' : 'var(--text)'};">#${e.rankNum}</strong></td>
@@ -3383,14 +3647,19 @@ function renderLeaderboardTable(lb) {
       </td>
       <td><span class="delta-pill ${e.tier === 'CHALLENGER' ? 'mid' : 'good'}">${esc(e.rankLabel)}</span></td>
       <td>${e.games}</td>
-      <td class="metric-good">${e.top4Rate}%</td>
+      <td>
+        <span class="metric-good" style="font-weight:700;">${e.top4Rate}%</span>
+        <span class="lb-rate-track"><span class="lb-rate-fill" style="width:${Math.min(100, Math.round(e.top4Rate))}%;"></span></span>
+      </td>
       <td class="gold-text">${e.winRate}%</td>
       <td>
         <div class="item-icons-row">
-          ${(e.topUnits || []).map((u) => {
-            const fullRec = unitLookup.get(u.apiName);
-            return `<img src="${esc(fullRec?.iconUrl || u.iconUrl)}" data-tip-unit="${esc(u.apiName)}" style="width:26px;height:26px;border-radius:999px;border:1px solid var(--border-mid);" onerror="this.style.opacity='0.3'" alt=""/>`;
-          }).join('')}
+          ${(e.topUnits || []).length
+            ? (e.topUnits || []).map((u) => {
+                const fullRec = unitLookup.get(u.apiName);
+                return `<img src="${esc(fullRec?.iconUrl || u.iconUrl)}" data-tip-unit="${esc(u.apiName)}" style="width:26px;height:26px;border-radius:999px;border:1px solid var(--border-mid);" onerror="this.style.opacity='0.3'" alt=""/>`;
+              }).join('')
+            : `<span class="muted" style="font-size:11px;">Xem chi tiết ➔</span>`}
         </div>
       </td>
       <td><button type="button" class="btn btn-dark btn-xs lb-open-player" data-region="${esc(e.region)}" data-riotid="${esc(e.riotId)}">Soi Hồ Sơ</button></td>
@@ -3446,6 +3715,14 @@ async function runWebLobbyScout() {
   }
 }
 
+document.getElementById('pl-search-input')?.addEventListener('input', (e) => {
+  document.getElementById('pl-search-clear')?.classList.toggle('hidden', !e.target.value);
+});
+document.getElementById('pl-search-clear')?.addEventListener('click', () => {
+  const inp = document.getElementById('pl-search-input');
+  if (inp) { inp.value = ''; inp.focus(); }
+  document.getElementById('pl-search-clear')?.classList.add('hidden');
+});
 document.getElementById('player-lookup-form')?.addEventListener('submit', (e) => {
   e.preventDefault();
   const region = document.getElementById('pl-region-select')?.value || 'VN2';
@@ -3468,7 +3745,7 @@ document.getElementById('btn-lb-refresh')?.addEventListener('click', () => loadR
 document.getElementById('btn-run-lobby-scout')?.addEventListener('click', runWebLobbyScout);
 document.getElementById('btn-fill-sample-lobby')?.addEventListener('click', () => {
   const ta = document.getElementById('lobby-multi-textarea');
-  if (ta) ta.value = 'SSC MeoM3o#3636\nBà Bướm#2008\nAmodess#DTV\nTTT#20088';
+  if (ta) ta.value = 'Amodess#DTV\nSSC MeoM3o#3636\nBà Bướm#2008\nIS GIN#NPH';
 });
 
 // HASH NAVIGATION RESOLVER
@@ -3491,7 +3768,9 @@ function applyHashRoute() {
   }
   if (hash === '#players') {
     switchView('players', { updateHash: false });
-    if (!state.playersView.profile) {
+    if (state.playersView.pinnedSelf?.riotId && !state.playersView.profile) {
+      lookupPlayerAndRender(state.playersView.pinnedSelf.region, state.playersView.pinnedSelf.riotId, { updateHash: false });
+    } else if (!state.playersView.profile) {
       renderPlayerProfileCard(null);
       activatePlayersTab('leaderboard');
     }

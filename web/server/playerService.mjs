@@ -24,7 +24,27 @@ const REGION_ALIASES = {
 
 const PLAYER_CACHE_TTL_MS = 10 * 60 * 1000;
 const LEADERBOARD_CACHE_TTL_MS = 30 * 60 * 1000;
+const PROFILE_SCHEMA_VER = 2;
 const RIOT_CONFIG_KEY = 'riot_api_config';
+const RIOT_TXT_KEY = 'riot_txt_token';
+
+const QUEUE_LABELS_VI = {
+  1100: 'Xếp Hạng',
+  1160: 'Cặp Đôi',
+  1090: 'Đấu Thường',
+  1130: 'Xúc Xắc',
+  1150: 'Đấu Đôi'
+};
+
+function summonerProfileIconUrl(iconId) {
+  const id = Number(iconId) > 0 ? Number(iconId) : 28;
+  return `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/${id}.jpg`;
+}
+
+function championSplashUrl(apiName, width = 960) {
+  const low = String(apiName || 'da_19_ahri').toLowerCase();
+  return `https://cdn.metatft.com/cdn-cgi/image/width=${width},format=webp,quality=82/https://cdn.metatft.com/file/metatft/championsplashes/${low}.png`;
+}
 
 export function resolveRegionConfig(rawRegion) {
   const key = REGION_ALIASES[String(rawRegion || 'VN2').trim().toUpperCase()] || 'VN2';
@@ -156,8 +176,37 @@ export function maskRiotKey(key) {
   return `${clean.slice(0, 8)}••••••${clean.slice(-4)}`;
 }
 
+export function getRiotTxtToken(db) {
+  try {
+    const row = db.prepare('SELECT payload_json FROM ota_configs WHERE key = ?').get(RIOT_TXT_KEY);
+    if (row?.payload_json) {
+      const parsed = JSON.parse(row.payload_json);
+      if (parsed && typeof parsed.token === 'string' && parsed.token.trim()) {
+        return parsed.token.trim();
+      }
+    }
+  } catch { /* ignore */ }
+  return String(process.env.RIOT_TXT_TOKEN || '').trim();
+}
+
+export function saveRiotTxtToken(db, rawToken) {
+  const token = String(rawToken || '').trim().slice(0, 512);
+  const nowIso = new Date().toISOString();
+  if (!token) {
+    db.prepare('DELETE FROM ota_configs WHERE key = ?').run(RIOT_TXT_KEY);
+    return { ok: true, token: '', configured: false, message: 'Đã xóa mã xác minh riot.txt.' };
+  }
+  db.prepare('INSERT OR REPLACE INTO ota_configs (key, payload_json, updated_at) VALUES (?, ?, ?)').run(
+    RIOT_TXT_KEY,
+    JSON.stringify({ token, updatedAt: nowIso }),
+    nowIso
+  );
+  return { ok: true, token, configured: true, message: 'Đã lưu mã /riot.txt lên máy chủ.' };
+}
+
 export function getRiotApiStatus(db) {
   const cfg = readStoredRiotConfig(db);
+  const riotTxtToken = getRiotTxtToken(db);
   return {
     configured: Boolean(cfg.apiKey),
     maskedKey: maskRiotKey(cfg.apiKey),
@@ -166,6 +215,8 @@ export function getRiotApiStatus(db) {
     lastTestOk: cfg.lastTestOk,
     lastTestMessage: cfg.lastTestMessage,
     activeEngine: cfg.apiKey ? 'Riot Official API + Dự phòng Công khai' : 'Zero-Key Live Tracker Engine (Không cần Key)',
+    riotTxtConfigured: Boolean(riotTxtToken),
+    riotTxtToken,
     portalUrl: 'https://developer.riotgames.com/'
   };
 }
@@ -240,7 +291,50 @@ function buildMetaLookup(db) {
       itemByLower.set(String(it.apiName).toLowerCase(), it);
     }
   }
-  return { meta, unitByLower, itemByLower };
+  const traitByNameVI = new Map();
+  for (const t of meta.traits || []) {
+    if (t.nameVI) traitByNameVI.set(t.nameVI, t);
+  }
+  return { meta, unitByLower, itemByLower, traitByNameVI };
+}
+
+function computeMatchActiveTraits(units, traitByNameVI) {
+  const seenApis = new Set();
+  const counts = new Map();
+  for (const u of units || []) {
+    if (!u || !u.apiName || seenApis.has(u.apiName)) continue;
+    seenApis.add(u.apiName);
+    for (const tn of u.traitsVI || []) {
+      counts.set(tn, (counts.get(tn) || 0) + 1);
+    }
+  }
+  const out = [];
+  for (const [nameVI, count] of counts.entries()) {
+    const tr = traitByNameVI.get(nameVI);
+    if (!tr) continue;
+    const bps = Array.isArray(tr.breakpoints) && tr.breakpoints.length ? tr.breakpoints : [2];
+    if (count < bps[0]) continue;
+    let tierStyle = 'bronze', tierOrder = 4;
+    if (tr.isUnique) {
+      tierStyle = 'unique'; tierOrder = 1;
+    } else {
+      let bpIdx = 0;
+      for (let i = 0; i < bps.length; i++) if (count >= bps[i]) bpIdx = i;
+      if (bps.length === 1) { tierStyle = 'gold'; tierOrder = 2; }
+      else if (bpIdx === bps.length - 1) { tierStyle = bps[bpIdx] >= 7 ? 'prismatic' : 'gold'; tierOrder = tierStyle === 'prismatic' ? 0 : 2; }
+      else if (bpIdx === 0) { tierStyle = 'bronze'; tierOrder = 4; }
+      else if (bpIdx === 1 && bps.length >= 3) { tierStyle = 'silver'; tierOrder = 3; }
+      else { tierStyle = 'gold'; tierOrder = 2; }
+    }
+    out.push({
+      nameVI: tr.nameVI,
+      count,
+      tierStyle,
+      tierOrder,
+      iconUrl: tr.iconUrl || `https://cdn.metatft.com/file/metatft/traits/${String(tr.apiName).toLowerCase()}.png`
+    });
+  }
+  return out.sort((a, b) => a.tierOrder - b.tierOrder || b.count - a.count).slice(0, 7);
 }
 
 function resolveUnitInfo(rawApi, unitByLower) {
@@ -373,12 +467,25 @@ function encodeBoardSlotsAndComp(mappedUnits, metaComps) {
   return { matchedComp, teamCode, builderPayload, deepLink };
 }
 
+function mapRawUnits(rawUnits, unitByLower, itemByLower) {
+  const units = (rawUnits || []).map((u) => {
+    const api = u.id || u.character_id || u.apiName || '';
+    const resolved = resolveUnitInfo(api, unitByLower);
+    const rawItems = (Array.isArray(u.items2) && u.items2.length ? u.items2 : u.items) || [];
+    const items = rawItems.map((it) => resolveItemInfo(it, itemByLower));
+    return { ...resolved, tier: Number(u.tier || 1), items };
+  });
+  units.sort((a, b) => (b.items.length - a.items.length) || (b.tier - a.tier) || (b.cost - a.cost));
+  return units;
+}
+
 function enrichMatchesAndComputeGPI(rawMatches, db, playerMeta) {
-  const { meta, unitByLower, itemByLower } = buildMetaLookup(db);
+  const { meta, unitByLower, itemByLower, traitByNameVI } = buildMetaLookup(db);
   const recent = (rawMatches || []).slice(0, 20);
   const placementDist = [0, 0, 0, 0, 0, 0, 0, 0];
 
   const unitCounts = new Map();
+  const carryCounts = new Map();
   const compCounts = new Map();
 
   let totalLevel = 0;
@@ -404,34 +511,38 @@ function enrichMatchesAndComputeGPI(rawMatches, db, playerMeta) {
     const lastRound = Number(info.lastRound || 30);
     totalLastRound += lastRound;
 
-    const rawUnits = (info.units || []).slice();
+    const units = mapRawUnits(info.units, unitByLower, itemByLower);
     let matchTwoThreeStars = 0;
     let maxUnitItems = 0;
+    const myCarryNames = new Set();
 
-    const units = rawUnits.map((u) => {
-      const api = u.id || u.character_id || u.apiName || '';
-      const resolved = resolveUnitInfo(api, unitByLower);
-      const rawItems = (Array.isArray(u.items2) && u.items2.length ? u.items2 : u.items) || [];
-      const items = rawItems.map((it) => resolveItemInfo(it, itemByLower));
-      const star = Number(u.tier || 1);
-      if (star >= 2) matchTwoThreeStars += 1;
-      if (items.length > maxUnitItems) maxUnitItems = items.length;
+    for (const u of units) {
+      if (u.tier >= 2) matchTwoThreeStars += 1;
+      if (u.items.length > maxUnitItems) maxUnitItems = u.items.length;
 
-      const uKey = String(resolved.apiName).toLowerCase();
-      const prev = unitCounts.get(uKey) || { ...resolved, games: 0, top4: 0, wins: 0, placeSum: 0 };
+      const uKey = String(u.apiName).toLowerCase();
+      const prev = unitCounts.get(uKey) || { ...u, games: 0, top4: 0, wins: 0, placeSum: 0 };
       prev.games += 1;
       prev.placeSum += placement;
       if (placement <= 4) prev.top4 += 1;
       if (placement === 1) prev.wins += 1;
       unitCounts.set(uKey, prev);
 
-      return { ...resolved, tier: star, items };
-    });
+      if (u.items.length >= 2 || (u.cost >= 4 && u.items.length >= 1)) {
+        if (u.cost >= 3 || u.items.length >= 2) myCarryNames.add(u.nameVI);
+        const cPrev = carryCounts.get(uKey) || { ...u, games: 0, top4: 0, wins: 0, placeSum: 0 };
+        cPrev.games += 1;
+        cPrev.placeSum += placement;
+        if (placement <= 4) cPrev.top4 += 1;
+        if (placement === 1) cPrev.wins += 1;
+        carryCounts.set(uKey, cPrev);
+      }
+    }
 
     twoThreeStarSum += matchTwoThreeStars;
     if (maxUnitItems >= 3) carryFullItemsCount += 1;
 
-    units.sort((a, b) => (b.items.length - a.items.length) || (b.tier - a.tier) || (b.cost - a.cost));
+    const activeTraits = computeMatchActiveTraits(units, traitByNameVI);
     const { matchedComp, teamCode, builderPayload, deepLink } = encodeBoardSlotsAndComp(units, meta.comps);
     if (matchedComp) {
       const prevC = compCounts.get(matchedComp.id) || { ...matchedComp, games: 0, top4: 0, wins: 0, placeSum: 0 };
@@ -442,21 +553,51 @@ function enrichMatchesAndComputeGPI(rawMatches, db, playerMeta) {
       compCounts.set(matchedComp.id, prevC);
     }
 
+    const participants = (Array.isArray(m.participants) ? m.participants : []).map((p) => {
+      const pUnits = mapRawUnits(p.units, unitByLower, itemByLower);
+      const pTraits = computeMatchActiveTraits(pUnits, traitByNameVI).slice(0, 4);
+      const pEncoded = encodeBoardSlotsAndComp(pUnits, meta.comps);
+      const pName = p.riotIdGameName
+        ? (p.riotIdTagline ? `${p.riotIdGameName}#${p.riotIdTagline}` : p.riotIdGameName)
+        : (p.riotId || `Nhà #${p.placement || '?'}`);
+      const contestedUnitsVI = p.isMe
+        ? []
+        : Array.from(new Set(pUnits.filter((pu) => myCarryNames.has(pu.nameVI) && pu.tier >= 2).map((pu) => pu.nameVI)));
+      return {
+        placement: Number(p.placement || 4),
+        riotId: pName,
+        isMe: Boolean(p.isMe),
+        level: Number(p.level || 8),
+        lastRound: Number(p.lastRound || 30),
+        playersEliminated: Number(p.playersEliminated || 0),
+        totalDamage: Number(p.totalDamage || 0),
+        compTitle: pEncoded.matchedComp?.title || (pUnits[0] ? `Bài ${pUnits[0].nameVI}` : 'Đội hình'),
+        activeTraits: pTraits,
+        contestedUnitsVI,
+        units: pUnits
+      };
+    }).sort((a, b) => a.placement - b.placement);
+
+    const qId = Number(m.queueId || 1100);
     return {
       id: m.id,
       dateTime: m.dateTime || null,
       durationSec: Math.round(Number(m.duration || 0)),
-      queueId: Number(m.queueId || 1100),
+      queueId: qId,
+      queueLabelVI: QUEUE_LABELS_VI[qId] || 'ĐTCL',
       placement,
       level,
       lastRound,
       playersEliminated: Number(info.playersEliminated || 0),
+      totalDamage: Number(info.totalDamageToPlayers || 0),
       compTitle: matchedComp?.title || (units[0] ? `Bài ${units[0].nameVI}` : 'Đội hình linh hoạt'),
       compId: matchedComp?.id || null,
+      activeTraits,
       teamCode,
       builderPayload,
       deepLink,
-      units
+      units,
+      participants
     };
   });
 
@@ -465,7 +606,7 @@ function enrichMatchesAndComputeGPI(rawMatches, db, playerMeta) {
   const recentTop4Rate = enrichedMatches.length ? Math.round((top4Count / sampleGames) * 1000) / 10 : (playerMeta.seasonTop4Rate || 50);
   const recentWinRate = enrichedMatches.length ? Math.round((winCount / sampleGames) * 1000) / 10 : (playerMeta.seasonWinRate || 12.5);
 
-  const topUnits = Array.from(unitCounts.values())
+  const mapUnitStats = (arr) => Array.from(arr.values())
     .sort((a, b) => b.games - a.games || (a.placeSum / a.games) - (b.placeSum / b.games))
     .slice(0, 6)
     .map((u) => ({
@@ -476,8 +617,12 @@ function enrichMatchesAndComputeGPI(rawMatches, db, playerMeta) {
       games: u.games,
       avgPlace: Math.round((u.placeSum / u.games) * 100) / 100,
       top4Rate: Math.round((u.top4 / u.games) * 1000) / 10,
+      winRate: Math.round((u.wins / u.games) * 1000) / 10,
       isCurrentSet: u.isCurrentSet
     }));
+
+  const topUnits = mapUnitStats(unitCounts);
+  const carryUnits = mapUnitStats(carryCounts);
 
   const topComps = Array.from(compCounts.values())
     .sort((a, b) => b.games - a.games || (a.placeSum / a.games) - (b.placeSum / b.games))
@@ -538,6 +683,7 @@ function enrichMatchesAndComputeGPI(rawMatches, db, playerMeta) {
       winRate: recentWinRate
     },
     topUnits,
+    carryUnits,
     topComps,
     otpComp,
     gpi,
@@ -617,13 +763,31 @@ async function fetchPlayerViaRiot(regionCfg, gameName, tagLine, riotKey, fetchIm
         lastRound: me.last_round || 30,
         placement: me.placement || 4,
         playersEliminated: me.players_eliminated || 0,
+        totalDamageToPlayers: me.total_damage_to_players || 0,
         units: (me.units || []).map((u) => ({
           id: u.character_id,
           items2: u.itemNames || [],
           rarity: u.rarity || 1,
           tier: u.tier || 1
         }))
-      }
+      },
+      participants: (m?.info?.participants || []).map((p) => ({
+        puuid: p.puuid || '',
+        riotIdGameName: p.riotIdGameName || '',
+        riotIdTagline: p.riotIdTagline || '',
+        level: p.level || 8,
+        lastRound: p.last_round || 30,
+        placement: p.placement || 4,
+        playersEliminated: p.players_eliminated || 0,
+        totalDamage: p.total_damage_to_players || 0,
+        isMe: p.puuid === puuid,
+        units: (p.units || []).map((u) => ({
+          id: u.character_id,
+          items2: u.itemNames || [],
+          rarity: u.rarity || 1,
+          tier: u.tier || 1
+        }))
+      }))
     };
   })).filter(Boolean);
 
@@ -822,23 +986,67 @@ export async function getRegionalLeaderboard(db, { region = 'VN2', limit = 60, f
     const cached = db.prepare('SELECT payload_json, fetched_at FROM leaderboards_cache WHERE region = ?').get(regionCfg.region);
     if (cached && (Date.now() - Date.parse(cached.fetched_at)) < LEADERBOARD_CACHE_TTL_MS) {
       const parsed = JSON.parse(cached.payload_json);
-      return {
-        ...parsed,
-        cached: true,
-        entries: (parsed.entries || []).slice(0, clampedLimit)
-      };
+      if (parsed.schemaVer === PROFILE_SCHEMA_VER) {
+        return {
+          ...parsed,
+          cached: true,
+          entries: (parsed.entries || []).slice(0, clampedLimit)
+        };
+      }
     }
   }
 
   const riotKey = readStoredRiotConfig(db).apiKey;
-  let rawLb = null;
+  let riotLb = null;
+  let trackerLb = null;
+
   if (riotKey) {
-    try {
-      rawLb = await fetchLeaderboardViaRiot(regionCfg, clampedLimit, riotKey, fetchImpl);
-    } catch { /* fallback seamlessly to public tracker */ }
+    const [riotRes, trackerRes] = await Promise.allSettled([
+      fetchLeaderboardViaRiot(regionCfg, clampedLimit, riotKey, fetchImpl),
+      fetchLeaderboardViaPublicTracker(regionCfg, Math.max(60, clampedLimit), fetchImpl)
+    ]);
+    if (riotRes.status === 'fulfilled' && riotRes.value?.entries?.length) riotLb = riotRes.value;
+    if (trackerRes.status === 'fulfilled' && trackerRes.value?.entries?.length) trackerLb = trackerRes.value;
+  } else {
+    trackerLb = await fetchLeaderboardViaPublicTracker(regionCfg, Math.max(60, clampedLimit), fetchImpl);
   }
-  if (!rawLb || !rawLb.entries?.length) {
-    rawLb = await fetchLeaderboardViaPublicTracker(regionCfg, Math.max(60, clampedLimit), fetchImpl);
+
+  let rawLb = riotLb || trackerLb;
+  if (!rawLb) {
+    throw new Error('Không tải được bảng xếp hạng từ Riot hoặc Tracker.');
+  }
+
+  if (riotLb && trackerLb) {
+    const trackerByName = new Map();
+    for (const te of trackerLb.entries || []) {
+      const k = normStr(te.gameName);
+      if (k && !trackerByName.has(k)) trackerByName.set(k, te);
+    }
+    const riotIdsSeen = new Set();
+    const mergedEntries = (riotLb.entries || []).map((re) => {
+      const k = normStr(re.gameName);
+      riotIdsSeen.add(k);
+      const matchTe = trackerByName.get(k);
+      return {
+        ...re,
+        won: matchTe ? matchTe.won : re.won,
+        winRate: matchTe ? matchTe.winRate : re.winRate,
+        mostPlayedUnits: (re.mostPlayedUnits?.length ? re.mostPlayedUnits : matchTe?.mostPlayedUnits) || []
+      };
+    });
+    for (const te of trackerLb.entries || []) {
+      if (mergedEntries.length >= Math.max(60, clampedLimit)) break;
+      const k = normStr(te.gameName);
+      if (!riotIdsSeen.has(k)) {
+        mergedEntries.push({ ...te, rankNum: mergedEntries.length + 1 });
+      }
+    }
+    rawLb = {
+      source: 'Riot Official API + Live Tracker',
+      date: riotLb.date,
+      thresholds: trackerLb.thresholds || riotLb.thresholds,
+      entries: mergedEntries
+    };
   }
 
   const { unitByLower } = buildMetaLookup(db);
@@ -849,6 +1057,7 @@ export async function getRegionalLeaderboard(db, { region = 'VN2', limit = 60, f
   }));
 
   const payload = {
+    schemaVer: PROFILE_SCHEMA_VER,
     region: regionCfg.region,
     regionLabelVI: regionCfg.labelVI,
     source: rawLb.source,
@@ -915,7 +1124,10 @@ export async function lookupPlayerProfile(
   if (!forceRefresh) {
     const cached = db.prepare('SELECT payload_json, fetched_at FROM player_profiles_cache WHERE cache_key = ?').get(cacheKey);
     if (cached && (Date.now() - Date.parse(cached.fetched_at)) < PLAYER_CACHE_TTL_MS) {
-      return { ...JSON.parse(cached.payload_json), cached: true };
+      const parsedCached = JSON.parse(cached.payload_json);
+      if (parsedCached.schemaVer === PROFILE_SCHEMA_VER) {
+        return { ...parsedCached, cached: true };
+      }
     }
   }
 
@@ -952,7 +1164,9 @@ export async function lookupPlayerProfile(
     seasonWinRate: rawProfile.seasonStats?.winRate
   });
 
+  const heroUnitApi = analysis.carryUnits?.[0]?.apiName || analysis.topUnits?.[0]?.apiName || 'DA_19_Ahri';
   const payload = {
+    schemaVer: PROFILE_SCHEMA_VER,
     region: regionCfg.region,
     regionLabelVI: regionCfg.labelVI,
     source: rawProfile.source,
@@ -962,6 +1176,8 @@ export async function lookupPlayerProfile(
     riotId: `${rawProfile.gameName}#${rawProfile.tagLine}`,
     puuid: rawProfile.puuid,
     profileIconId: rawProfile.profileIconId,
+    summonerIconUrl: summonerProfileIconUrl(rawProfile.profileIconId),
+    heroSplashUrl: championSplashUrl(heroUnitApi, 960),
     tier: rawProfile.tier,
     rankDiv: rawProfile.rankDiv,
     lp: rawProfile.lp,
@@ -973,12 +1189,13 @@ export async function lookupPlayerProfile(
       games: rawProfile.seasonStats?.games || analysis.enrichedMatches.length,
       avgPlace: Math.round((rawProfile.seasonStats?.avgPlace || analysis.recentStats.avgPlace) * 100) / 100,
       top4Rate: rawProfile.seasonStats?.top4Rate ?? analysis.recentStats.top4Rate,
-      winRate: rawProfile.seasonStats?.winRate ?? analysis.recentStats.winRate
+      winRate: analysis.enrichedMatches.length ? analysis.recentStats.winRate : (rawProfile.seasonStats?.winRate ?? 12.5)
     },
     recentStats: analysis.recentStats,
     placementDist: analysis.placementDist,
     rankHistory: rawProfile.rankHistory || [],
     topUnits: analysis.topUnits,
+    carryUnits: analysis.carryUnits,
     topComps: analysis.topComps,
     otpComp: analysis.otpComp,
     gpi: analysis.gpi,

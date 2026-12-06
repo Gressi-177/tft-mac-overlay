@@ -30,6 +30,8 @@ import {
   REGION_CONFIGS,
   getRiotApiStatus,
   saveAndTestRiotApiKey,
+  getRiotTxtToken,
+  saveRiotTxtToken,
   lookupPlayerProfile,
   getRegionalLeaderboard,
   scoutLiveLobby,
@@ -681,6 +683,14 @@ export function createAppServer({ dbPath, fetchImpl = globalThis.fetch } = {}) {
         return sendJSON(res, 200, result);
       }
 
+      if (method === 'PUT' && pathname === '/api/admin/riot-txt') {
+        const user = getAuthenticatedUser(db, req);
+        if (!user || user.role !== 'admin') return sendJSON(res, 403, { error: 'Yêu cầu quyền Quản trị viên.' });
+        const body = safeParseJSON(await readBody(req));
+        if (!body || typeof body !== 'object') return sendJSON(res, 400, { error: 'JSON không hợp lệ' });
+        return sendJSON(res, 200, saveRiotTxtToken(db, body.token || ''));
+      }
+
       if (method === 'POST' && pathname === '/api/admin/licenses/grant') {
         const user = getAuthenticatedUser(db, req);
         if (!user || user.role !== 'admin') return sendJSON(res, 403, { error: 'Yêu cầu quyền Quản trị viên.' });
@@ -740,6 +750,18 @@ export function createAppServer({ dbPath, fetchImpl = globalThis.fetch } = {}) {
         const ext = path.extname(target).toLowerCase();
         res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
         fs.createReadStream(target).pipe(res);
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/riot.txt') {
+        const token = getRiotTxtToken(db);
+        if (!token) {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end('riot.txt verification token is not configured yet.');
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(token);
         return;
       }
 

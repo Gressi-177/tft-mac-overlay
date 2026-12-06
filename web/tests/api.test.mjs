@@ -376,6 +376,15 @@ test('v5.0 Player Lookup, Leaderboards, Lobby Scout & Admin Riot Key Dual-Provid
     if (u.includes('asia.api.riotgames.com/riot/account/v1/accounts/by-riot-id/')) {
       return new Response(JSON.stringify({ puuid: 'riot-puuid-demo', gameName: 'RiotDemo', tagLine: 'VN2' }), { status: 200 });
     }
+    if (u.includes('asia.api.riotgames.com/riot/account/v1/accounts/by-puuid/')) {
+      return new Response(JSON.stringify({ puuid: 'chal-puuid-1', gameName: 'SSC MeoM3o', tagLine: '3636' }), { status: 200 });
+    }
+    if (u.includes('/tft/league/v1/challenger')) {
+      return new Response(JSON.stringify({ tier: 'CHALLENGER', entries: [{ puuid: 'chal-puuid-1', leaguePoints: 1300, wins: 84, losses: 36 }] }), { status: 200 });
+    }
+    if (u.includes('/tft/league/v1/grandmaster') || u.includes('/tft/league/v1/master')) {
+      return new Response(JSON.stringify({ entries: [] }), { status: 200 });
+    }
     if (u.includes('/tft/league/v1/by-puuid/')) {
       return new Response(JSON.stringify([{ queueType: 'RANKED_TFT', tier: 'GRANDMASTER', rank: 'I', leaguePoints: 612, wins: 40, losses: 30 }]), { status: 200 });
     }
@@ -391,7 +400,30 @@ test('v5.0 Player Lookup, Leaderboards, Lobby Scout & Admin Riot Key Dual-Provid
           game_datetime: 1796549000000,
           game_length: 2050,
           queue_id: 1100,
-          participants: [{ puuid: 'riot-puuid-demo', level: 8, last_round: 32, placement: 2, units: [{ character_id: 'DA_Jhin19', tier: 2, itemNames: ['DA_InfinityEdge'] }] }]
+          participants: [
+            {
+              puuid: 'riot-puuid-demo',
+              riotIdGameName: 'RiotDemo',
+              riotIdTagline: 'VN2',
+              level: 8,
+              last_round: 32,
+              placement: 2,
+              units: [
+                { character_id: 'DA_Jhin19', tier: 2, itemNames: ['DA_InfinityEdge', 'DA_LastWhisper'] },
+                { character_id: 'DA_Thresh19', tier: 2, itemNames: [] },
+                { character_id: 'DA_Vladimir19', tier: 2, itemNames: ['DA_WarmogsArmor'] }
+              ]
+            },
+            {
+              puuid: 'opp-puuid-1',
+              riotIdGameName: 'OpponentOne',
+              riotIdTagline: 'VN2',
+              level: 8,
+              last_round: 34,
+              placement: 1,
+              units: [{ character_id: 'DA_Jhin19', tier: 2, itemNames: ['DA_GuinsoosRageblade'] }]
+            }
+          ]
         }
       }), { status: 200 });
     }
@@ -482,4 +514,28 @@ test('v5.0 Player Lookup, Leaderboards, Lobby Scout & Admin Riot Key Dual-Provid
   assert.equal(riotProf.source, 'Riot Official API');
   assert.equal(riotProf.tier, 'GRANDMASTER');
   assert.equal(riotProf.lp, 612);
+  assert.ok(riotProf.summonerIconUrl && riotProf.summonerIconUrl.includes('/28.jpg'));
+  assert.equal(riotProf.carryUnits[0].nameVI, 'Jhin');
+  assert.equal(riotProf.matches[0].participants.length, 2);
+  assert.ok(riotProf.matches[0].participants[0].contestedUnitsVI.includes('Jhin'));
+
+  const hybridLbRes = await fetch(`${baseUrl}/api/players/leaderboard?region=VN2&limit=10&refresh=1`);
+  assert.equal(hybridLbRes.status, 200);
+  const hybridLb = await hybridLbRes.json();
+  assert.equal(hybridLb.entries[0].riotId, 'SSC MeoM3o#3636');
+  assert.equal(hybridLb.entries[0].lp, 1300);
+  assert.ok(hybridLb.entries[0].topUnits.length >= 2, 'Hybrid leaderboard should preserve topUnits even with RIOT_API_KEY active');
+
+  // 5. Domain verification /riot.txt route + admin endpoint
+  const riotTxt404 = await fetch(`${baseUrl}/riot.txt`);
+  assert.equal(riotTxt404.status, 404);
+  const saveTxtRes = await fetch(`${baseUrl}/api/admin/riot-txt`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${admToken}` },
+    body: JSON.stringify({ token: 'riot-verify-token-998877' })
+  });
+  assert.equal(saveTxtRes.status, 200);
+  const riotTxt200 = await fetch(`${baseUrl}/riot.txt`);
+  assert.equal(riotTxt200.status, 200);
+  assert.equal(await riotTxt200.text(), 'riot-verify-token-998877');
 });

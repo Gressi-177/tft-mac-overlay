@@ -625,32 +625,40 @@
         <div id="gpi-lobby-forensics" class="moba-card hidden" style="margin-top:16px;"></div>
       </section>
 
-      <!-- VIEW 8b: PLAYER LOOKUP, LEADERBOARDS & MULTI-SEARCH LOBBY SCOUT -->
+      <!-- VIEW 8b: PLAYER LOOKUP, LEADERBOARDS & MULTI-SEARCH LOBBY SCOUT (v5.1 MOBALYTICS/LOLCHESS POLISH) -->
       <section class="app-view hidden" id="view-players">
         <div class="section-header-clean">
           <div>
             <h1>Tra Cứu Người Chơi, BXH Thách Đấu &amp; Soi Sảnh 8 Nhà</h1>
-            <p class="muted" id="players-engine-subtitle">Tra cứu trực tiếp Riot ID trên mọi máy chủ (VN2, KR, TW2, SG2, NA1, EUW1...), phân tích 20 trận gần nhất &amp; đẩy đội hình 1 chạm sang App Mac.</p>
+            <p class="muted" id="players-engine-subtitle">Phân tích hồ sơ Riot ID mọi máy chủ, radar GPI 5 trục, chi tiết cả 8 nhà mỗi ván và đẩy đội hình 1 chạm sang App macOS.</p>
           </div>
           <div class="toolbar-controls">
-            <span class="pill" id="players-engine-badge">Engine: Live + SQLite Cache</span>
+            <span class="pill" id="players-engine-badge">Riot Official API + Live Cache</span>
           </div>
         </div>
 
         <div class="moba-card player-search-hero">
-          <form id="player-lookup-form" class="player-search-bar">
-            <select id="pl-region-select" aria-label="Chọn máy chủ">
-              <option value="VN2" selected>VN2 · Việt Nam</option>
-              <option value="KR">KR · Hàn Quốc</option>
-              <option value="TW2">TW2 · Đài Loan</option>
-              <option value="SG2">SG2 · Đông Nam Á</option>
-              <option value="NA1">NA1 · Bắc Mỹ</option>
-              <option value="EUW1">EUW1 · Tây Âu</option>
-              <option value="JP1">JP1 · Nhật Bản</option>
-              <option value="OC1">OC1 · Châu Đại Dương</option>
-            </select>
-            <input type="text" id="pl-search-input" class="moba-input player-id-input" placeholder="Nhập Tên Riot#TAG (VD: SSC MeoM3o#3636, Amodess#DTV, Lilbear#TW2)..." autocomplete="off" />
-            <button type="submit" class="btn btn-gold" id="pl-search-submit">Tra Cứu Ngay</button>
+          <form id="player-lookup-form" class="player-omnisearch-capsule">
+            <div class="pl-select-wrap">
+              <select id="pl-region-select" class="pl-region-select" aria-label="Chọn máy chủ">
+                <option value="VN2" selected>VN2 · Việt Nam</option>
+                <option value="KR">KR · Hàn Quốc</option>
+                <option value="TW2">TW2 · Đài Loan</option>
+                <option value="SG2">SG2 · Đông Nam Á</option>
+                <option value="NA1">NA1 · Bắc Mỹ</option>
+                <option value="EUW1">EUW1 · Tây Âu</option>
+                <option value="JP1">JP1 · Nhật Bản</option>
+                <option value="OC1">OC1 · Châu Đại Dương</option>
+              </select>
+              <svg class="pl-select-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+            <div class="pl-capsule-divider" aria-hidden="true"></div>
+            <div class="pl-capsule-input-wrap">
+              <svg class="pl-capsule-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="text" id="pl-search-input" class="pl-capsule-input" placeholder="Nhập Tên Riot#TAG (VD: Amodess#DTV, SSC MeoM3o#3636, IS GIN#NPH)..." autocomplete="off" />
+              <button type="button" class="pl-capsule-clear hidden" id="pl-search-clear" title="Xóa ô tìm kiếm">✕</button>
+            </div>
+            <button type="submit" class="btn btn-gold pl-capsule-submit" id="pl-search-submit">Tra Cứu</button>
           </form>
           <div class="player-quick-strip" id="pl-recent-chips"></div>
         </div>
@@ -666,9 +674,9 @@
         </div>
 
         <div id="pl-pane-leaderboard" class="pl-pane hidden">
-          <div class="moba-filter-bar" style="margin-bottom:12px;">
+          <div class="moba-filter-bar" style="margin-bottom:14px;">
             <div class="filter-bar-left">
-              <span class="micro-label" style="margin:0;">MÁY CHỦ BXH:</span>
+              <span class="micro-label" style="margin:0;">MÁY CHỦ:</span>
               <div class="tier-seg-group" id="lb-region-pills">
                 <button class="seg-btn active" data-region="VN2">VN2</button>
                 <button class="seg-btn" data-region="KR">KR</button>
@@ -677,13 +685,19 @@
                 <button class="seg-btn" data-region="NA1">NA1</button>
                 <button class="seg-btn" data-region="EUW1">EUW1</button>
               </div>
-              <input type="search" id="lb-filter-input" class="moba-input" placeholder="Lọc tên cao thủ hoặc tướng tủ..." style="max-width:260px;" />
+              <div class="input-icon-wrap">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="search" id="lb-filter-input" class="moba-input" placeholder="Lọc cao thủ hoặc tướng tủ..." style="width:220px;" />
+              </div>
             </div>
             <div class="filter-bar-right">
               <span class="muted" id="lb-cutoffs-label" style="font-size:12px;"></span>
               <button class="btn btn-dark btn-sm" id="btn-lb-refresh">Làm mới BXH</button>
             </div>
           </div>
+
+          <div id="lb-podium-wrap" class="lb-podium-grid"></div>
+
           <div class="moba-card table-card">
             <div class="table-wrap">
               <table>
@@ -695,7 +709,7 @@
                     <th>Số trận</th>
                     <th>Top 4%</th>
                     <th>Thắng%</th>
-                    <th>4 Tướng đánh nhiều nhất</th>
+                    <th>Tướng đánh nhiều nhất</th>
                     <th>Thao tác</th>
                   </tr>
                 </thead>
@@ -715,14 +729,18 @@
               <button class="btn btn-dark btn-xs" id="btn-fill-sample-lobby">Điền mẫu 4 nhà VN2</button>
             </div>
             <div class="lobby-scout-input-row">
-              <textarea id="lobby-multi-textarea" rows="4" class="moba-input" placeholder="Mỗi dòng 1 Riot ID hoặc dán đoạn chat phòng, VD:&#10;SSC MeoM3o#3636&#10;Bà Bướm#2008&#10;Amodess#DTV"></textarea>
-              <div style="display:flex;flex-direction:column;gap:8px;min-width:170px;">
-                <select id="lobby-multi-region" class="moba-input">
-                  <option value="VN2" selected>VN2 · Việt Nam</option>
-                  <option value="KR">KR · Hàn Quốc</option>
-                  <option value="TW2">TW2 · Đài Loan</option>
-                  <option value="NA1">NA1 · Bắc Mỹ</option>
-                </select>
+              <textarea id="lobby-multi-textarea" rows="4" class="moba-input pl-lobby-textarea" placeholder="Mỗi dòng 1 Riot ID hoặc dán đoạn chat phòng, VD:&#10;Amodess#DTV&#10;SSC MeoM3o#3636&#10;Bà Bướm#2008"></textarea>
+              <div style="display:flex;flex-direction:column;gap:8px;min-width:190px;">
+                <div class="pl-select-wrap" style="border:1px solid var(--border);border-radius:6px;background:var(--card);">
+                  <select id="lobby-multi-region" class="pl-region-select" style="width:100%;">
+                    <option value="VN2" selected>VN2 · Việt Nam</option>
+                    <option value="KR">KR · Hàn Quốc</option>
+                    <option value="TW2">TW2 · Đài Loan</option>
+                    <option value="SG2">SG2 · Đông Nam Á</option>
+                    <option value="NA1">NA1 · Bắc Mỹ</option>
+                  </select>
+                  <svg class="pl-select-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </div>
                 <button class="btn btn-gold" id="btn-run-lobby-scout">Soi Cả Phòng</button>
               </div>
             </div>
@@ -996,10 +1014,32 @@
                 <button type="button" class="btn btn-dark btn-sm" id="btn-clear-riot-key">Xóa Key</button>
               </div>
               <div id="admin-riot-result" class="muted" style="margin-top:8px;font-size:12px;"></div>
+              <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border);">
+                <div class="section-head-row" style="margin-bottom:6px;">
+                  <h4 style="margin:0;font-size:13px;">Xác Minh Tên Miền <code>/riot.txt</code> (Dành cho Riot Production API Key)</h4>
+                  <a href="/riot.txt" target="_blank" rel="noopener" class="cyan-text" style="font-size:12px;">Kiểm tra /riot.txt ↗</a>
+                </div>
+                <div class="riot-key-row">
+                  <input type="text" id="admin-riot-txt-input" placeholder="Dán chuỗi verification token Riot cấp cho riot.txt..." autocomplete="off" />
+                  <button type="button" class="btn btn-dark btn-sm" id="btn-save-riot-txt">Lưu /riot.txt</button>
+                </div>
+                <div id="admin-riot-txt-result" class="muted" style="margin-top:6px;font-size:11.5px;"></div>
+              </div>
             </div>
           </div>
         </div>
       </section>
+
+      <!-- GLOBAL RIOT LEGAL JIBBER JABBER & PRIVACY FOOTER -->
+      <footer class="moba-legal-footer">
+        <div class="legal-copy">
+          <strong>TFTOverlay &amp; Meta Portal</strong> isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+        </div>
+        <div class="legal-links">
+          <button type="button" class="btn-legal-link" id="btn-open-legal-modal">Chính Sách &amp; Điều Khoản Riot</button>
+          <a href="/riot.txt" target="_blank" rel="noopener" class="btn-legal-link">riot.txt</a>
+        </div>
+      </footer>
     </main>
   </div>
 
@@ -1097,6 +1137,22 @@
         <button class="icon-close" data-close="delta-explorer-modal">✕</button>
       </div>
       <div id="delta-modal-body" style="max-height:72vh;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- LEGAL & RIOT POLICY MODAL -->
+  <div class="modal-backdrop hidden" id="legal-modal">
+    <div class="modal-card modal-wide" style="max-width:640px;">
+      <div class="modal-head">
+        <h3>Chính Sách Bảo Mật, Điều Khoản &amp; Tuân Thủ Riot Games</h3>
+        <button class="icon-close" data-close="legal-modal">✕</button>
+      </div>
+      <div class="stack-list" style="font-size:13px;line-height:1.6;">
+        <p style="margin:0;"><strong>1. Cam kết tuân thủ Riot Developer Policies:</strong> TFTOverlay hoạt động hoàn toàn bằng công nghệ nhận diện màn hình gốc macOS (<code>ScreenCaptureKit</code>) và đọc log công khai <code>TFTEoGStats.json</code>/<code>TFT.log</code> — tuyệt đối <b>không đọc hoặc can thiệp bộ nhớ tiến trình game</b>, không cung cấp tỉ lệ thắng động của Lõi Nâng Cấp theo thời gian thực.</p>
+        <p style="margin:0;"><strong>2. Quyền truy cập Miễn Phí (Free Tier):</strong> Toàn bộ Cổng Web Tra Cứu Người Chơi, BXH, Kho Đội Hình Mùa 19, Team Builder 4×7 và nhận diện AR cơ bản được cung cấp miễn phí cho cộng đồng.</p>
+        <p style="margin:0;"><strong>3. Quyền riêng tư dữ liệu:</strong> Chúng tôi không thu thập hay lưu mật khẩu tài khoản Riot. Dữ liệu tra cứu theo Riot ID sử dụng API công khai chính thức của Riot Games và được lưu đệm tạm thời nhằm giảm tải hệ thống.</p>
+        <p class="muted" style="margin:0;">TFTOverlay isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties.</p>
+      </div>
     </div>
   </div>
 
