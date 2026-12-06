@@ -36,7 +36,7 @@ public struct MacVisualEffectView: NSViewRepresentable {
 }
 
 public extension View {
-    /// Authentic macOS Sonoma floating surface: NSVisualEffectView vibrancy + calibrated dark graphite backing + top-lit specular hairline.
+    /// Crisp Mobalytics Matte Obsidian floating surface (zero behindWindow blur overhead over 120FPS Metal games).
     func macGlassSurface(
         material: NSVisualEffectView.Material = .hudWindow,
         cornerRadius: CGFloat = 13,
@@ -45,22 +45,26 @@ public extension View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         return self
             .background(
-                ZStack {
-                    MacVisualEffectView(material: material, blendingMode: .behindWindow, state: .active)
-                    UITheme.bgDark.opacity(0.84)
-                }
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.086, green: 0.086, blue: 0.145).opacity(0.97),
+                        UITheme.bgDark.opacity(0.98)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
             )
             .clipShape(shape)
             .overlay(
                 shape.strokeBorder(
                     borderColor.map { AnyShapeStyle($0) } ?? AnyShapeStyle(
                         LinearGradient(
-                            colors: [Color.white.opacity(0.16), Color.white.opacity(0.05)],
+                            colors: [Color.white.opacity(0.14), UITheme.cardBorder],
                             startPoint: .top,
                             endPoint: .bottom
                         )
                     ),
-                    lineWidth: 0.75
+                    lineWidth: 0.85
                 )
             )
     }
@@ -99,23 +103,23 @@ public struct HexagonShape: InsettableShape, Sendable {
 }
 
 public enum UITheme {
-    // Mobalytics Midnight Navy Esports Palette
-    public static let bgDark = Color(red: 0.043, green: 0.055, blue: 0.118)       // #0B0E1E
-    public static let sidebarBg = Color(red: 0.059, green: 0.075, blue: 0.157)    // #0F1328
-    public static let cardBg = Color(red: 0.082, green: 0.106, blue: 0.212)       // #151B36
-    public static let surfaceSubtle = Color.white.opacity(0.055)
-    public static let surfaceSelected = Color(red: 0.345, green: 0.396, blue: 0.949).opacity(0.24)
-    public static let cardBorder = Color(red: 0.145, green: 0.176, blue: 0.322).opacity(0.95)
+    // Mobalytics Matte Obsidian Esports Palette (synced 1:1 with Web Portal #12121f)
+    public static let bgDark = Color(red: 0.071, green: 0.071, blue: 0.122)       // #12121f
+    public static let sidebarBg = Color(red: 0.094, green: 0.094, blue: 0.157)    // #181828
+    public static let cardBg = Color(red: 0.122, green: 0.122, blue: 0.188)       // #1f1f30
+    public static let surfaceSubtle = Color.white.opacity(0.05)
+    public static let surfaceSelected = Color(red: 0.361, green: 0.424, blue: 1.0).opacity(0.22)
+    public static let cardBorder = Color(red: 0.180, green: 0.180, blue: 0.275).opacity(0.95) // #2e2e46
 
-    // Mobalytics Esports Dark Accents
-    public static let accentCyan = Color(red: 0.243, green: 0.773, blue: 1.0)     // #3EC5FF
-    public static let appleBlue = Color(red: 0.345, green: 0.396, blue: 0.949)    // #5865F2
-    public static let emerald = Color(red: 0.337, green: 0.827, blue: 0.392)      // #56D364
-    public static let amber = Color(red: 0.953, green: 0.659, blue: 0.231)        // #F3A83B
-    public static let crimson = Color(red: 1.0, green: 0.369, blue: 0.494)        // #FF5E7E
-    public static let indigo = Color(red: 0.345, green: 0.396, blue: 0.949)       // #5865F2
-    public static let champagne = Color(red: 0.953, green: 0.659, blue: 0.231)    // #F3A83B
-    public static let platinum = Color(red: 0.949, green: 0.961, blue: 1.0)       // #F2F5FF
+    // Mobalytics Accents
+    public static let accentCyan = Color(red: 0.227, green: 0.780, blue: 1.0)     // #3ac7ff
+    public static let appleBlue = Color(red: 0.361, green: 0.424, blue: 1.0)      // #5c6cff
+    public static let emerald = Color(red: 0.239, green: 0.839, blue: 0.549)      // #3dd68c
+    public static let amber = Color(red: 0.949, green: 0.659, blue: 0.231)        // #f2a83b
+    public static let crimson = Color(red: 1.0, green: 0.361, blue: 0.486)        // #ff5c7c
+    public static let indigo = Color(red: 0.361, green: 0.424, blue: 1.0)         // #5c6cff
+    public static let champagne = Color(red: 0.949, green: 0.749, blue: 0.263)    // #f2bf43
+    public static let platinum = Color(red: 0.945, green: 0.953, blue: 1.0)       // #f1f3ff
 
     public static func costColor(_ cost: Int) -> Color {
         switch cost {

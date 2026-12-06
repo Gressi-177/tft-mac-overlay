@@ -322,11 +322,36 @@ public enum PlaystyleKind: String, Codable, CaseIterable, Identifiable, Sendable
     public var id: String { rawValue }
 }
 
+public struct MatchAnalyticsSummary: Equatable, Sendable {
+    public let totalGames: Int
+    public let avgPlacement: Double
+    public let top4Rate: Double
+    public let winRate: Double
+    public let avgGPI: Double
+
+    public init(totalGames: Int = 0, avgPlacement: Double = 0, top4Rate: Double = 0, winRate: Double = 0, avgGPI: Double = 0) {
+        self.totalGames = totalGames
+        self.avgPlacement = avgPlacement
+        self.top4Rate = top4Rate
+        self.winRate = winRate
+        self.avgGPI = avgGPI
+    }
+}
+
 public struct UserPlaybook: Codable, Identifiable, Equatable, Hashable, Sendable {
     public var id: String
+    public var linkedCompId: String?
     public var title: String
     public var authorTag: String
+    public var tier: String
     public var playstyle: PlaystyleKind
+    public var patch: String
+    public var sources: [String]
+    public var commitWhen: [String]
+    public var avoidWhen: [String]
+    public var unlockSecrets: [String]
+    public var positioningTips: [String]
+    public var pivotRoutes: [String]
     public var carries: [CarryBuild]
     public var carryItemsSummary: String
     public var generalNote: String
@@ -335,27 +360,47 @@ public struct UserPlaybook: Codable, Identifiable, Equatable, Hashable, Sendable
 
     public init(
         id: String = UUID().uuidString,
+        linkedCompId: String? = nil,
         title: String,
         authorTag: String = "Cá nhân",
+        tier: String = "S",
         playstyle: PlaystyleKind = .fast8,
+        patch: String = "19.1",
+        sources: [String] = [],
+        commitWhen: [String] = [],
+        avoidWhen: [String] = [],
+        unlockSecrets: [String] = [],
+        positioningTips: [String] = [],
+        pivotRoutes: [String] = [],
         carries: [CarryBuild] = [],
         carryItemsSummary: String = "",
         generalNote: String = "",
         stages: [CompStepPlan],
         updatedAt: Date = Date()
     ) {
-        self.id = id; self.title = title; self.authorTag = authorTag
-        self.playstyle = playstyle; self.carries = carries
-        self.carryItemsSummary = carryItemsSummary; self.generalNote = generalNote
+        self.id = id; self.linkedCompId = linkedCompId; self.title = title; self.authorTag = authorTag
+        self.tier = tier; self.playstyle = playstyle; self.patch = patch
+        self.sources = sources; self.commitWhen = commitWhen; self.avoidWhen = avoidWhen
+        self.unlockSecrets = unlockSecrets; self.positioningTips = positioningTips; self.pivotRoutes = pivotRoutes
+        self.carries = carries; self.carryItemsSummary = carryItemsSummary; self.generalNote = generalNote
         self.stages = stages; self.updatedAt = updatedAt
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
+        linkedCompId = try? c.decodeIfPresent(String.self, forKey: .linkedCompId)
         title = try c.decode(String.self, forKey: .title)
         authorTag = (try? c.decode(String.self, forKey: .authorTag)) ?? "Cá nhân"
+        tier = (try? c.decode(String.self, forKey: .tier)) ?? "S"
         playstyle = (try? c.decode(PlaystyleKind.self, forKey: .playstyle)) ?? .fast8
+        patch = (try? c.decode(String.self, forKey: .patch)) ?? "19.1"
+        sources = (try? c.decode([String].self, forKey: .sources)) ?? []
+        commitWhen = (try? c.decode([String].self, forKey: .commitWhen)) ?? []
+        avoidWhen = (try? c.decode([String].self, forKey: .avoidWhen)) ?? []
+        unlockSecrets = (try? c.decode([String].self, forKey: .unlockSecrets)) ?? []
+        positioningTips = (try? c.decode([String].self, forKey: .positioningTips)) ?? []
+        pivotRoutes = (try? c.decode([String].self, forKey: .pivotRoutes)) ?? []
         carries = (try? c.decode([CarryBuild].self, forKey: .carries)) ?? []
         carryItemsSummary = (try? c.decode(String.self, forKey: .carryItemsSummary)) ?? ""
         generalNote = (try? c.decode(String.self, forKey: .generalNote)) ?? ""

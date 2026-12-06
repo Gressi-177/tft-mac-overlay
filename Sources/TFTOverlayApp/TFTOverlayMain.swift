@@ -11,6 +11,10 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
     private var hubController: MetaHubWindowController?
     private var statusItem: NSStatusItem?
     private var store: OverlayStateStore?
+    private var panelMoveObserver: Any?
+
+    private static let savedOriginXKey = "tft.overlay.savedOriginX"
+    private static let savedOriginYKey = "tft.overlay.savedOriginY"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let args = CommandLine.arguments
@@ -40,16 +44,48 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
 
             let fitted = host.fittingSize
             let screenRect = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-            let w = max(416, fitted.width)
+            let w = max(428, fitted.width)
             let h = max(130, fitted.height)
-            let initialX = screenRect.maxX - w - 14
-            let initialY = screenRect.maxY - h - 14
-            let initialRect = NSRect(x: initialX, y: initialY, width: w, height: h)
+
+            // Default to Top-Left so TFT's right-side 8-player HP scoreboard is never covered;
+            // restore saved user-dragged coordinates when inside visible desktop bounds.
+            let defaults = UserDefaults.standard
+            let defaultOrigin = NSPoint(x: screenRect.minX + 14, y: max(screenRect.minY + 12, screenRect.maxY - h - 14))
+            let initialOrigin: NSPoint = {
+                if defaults.object(forKey: Self.savedOriginXKey) != nil,
+                   defaults.object(forKey: Self.savedOriginYKey) != nil {
+                    let sx = defaults.double(forKey: Self.savedOriginXKey)
+                    let sy = defaults.double(forKey: Self.savedOriginYKey)
+                    let candidate = NSRect(x: sx, y: sy, width: w, height: h)
+                    let onAnyScreen = NSScreen.screens.contains { $0.visibleFrame.intersects(candidate.insetBy(dx: 40, dy: 24)) }
+                    if onAnyScreen {
+                        return NSPoint(x: sx, y: sy)
+                    }
+                }
+                return defaultOrigin
+            }()
+            let initialRect = NSRect(origin: initialOrigin, size: NSSize(width: w, height: h))
 
             let overlayPanel = FloatingOverlayPanel(contentRect: initialRect)
             overlayPanel.contentView = host
             overlayPanel.orderFrontRegardless()
             self.panel = overlayPanel
+
+            self.panelMoveObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didMoveNotification,
+                object: overlayPanel,
+                queue: .main
+            ) { [weak overlayPanel] _ in
+                Task { @MainActor in
+                    guard let frame = overlayPanel?.frame else { return }
+                    UserDefaults.standard.set(Double(frame.origin.x), forKey: Self.savedOriginXKey)
+                    UserDefaults.standard.set(Double(frame.origin.y), forKey: Self.savedOriginYKey)
+                }
+            }
+
+            stateStore.onSnapCornerRequested = { [weak overlayPanel] left in
+                overlayPanel?.snapToCorner(left: left)
+            }
 
             // Click-through Spatial AR Overlay Panel (aligned 1:1 with live TFT window)
             let spHost = NSHostingView(rootView: SpatialOverlayRootView(store: stateStore))
@@ -67,7 +103,9 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
                     if !spPanel.isVisible {
                         spPanel.orderFrontRegardless()
                     }
-                    self.panel?.orderFrontRegardless()
+                    if self.panel?.isVisible == false {
+                        self.panel?.orderFrontRegardless()
+                    }
                 } else {
                     if spPanel.isVisible {
                         spPanel.orderOut(nil)

@@ -41,10 +41,17 @@ public struct HUDCalibrationProfile: Codable, Equatable, Sendable {
     public var shopOffsetX: Double
     public var shopOffsetY: Double
     public var shopWidthScale: Double
+    public var augmentOffsetX: Double
     public var augmentOffsetY: Double
 
     // Auto-locked live geometry from OCR multi-anchor + pixel edge detector
     public var lockedShopBounds: DetectedShopGridBounds?
+
+    enum CodingKeys: String, CodingKey {
+        case resolutionKey, uiScale, safeZoneInsetRatio
+        case shopOffsetX, shopOffsetY, shopWidthScale, augmentOffsetX, augmentOffsetY
+        case lockedShopBounds
+    }
 
     public init(
         resolutionKey: String = "default_16_9",
@@ -53,6 +60,7 @@ public struct HUDCalibrationProfile: Codable, Equatable, Sendable {
         shopOffsetX: Double = 0.0,
         shopOffsetY: Double = 0.0,
         shopWidthScale: Double = 1.0,
+        augmentOffsetX: Double = 0.0,
         augmentOffsetY: Double = 0.0,
         lockedShopBounds: DetectedShopGridBounds? = nil
     ) {
@@ -62,8 +70,22 @@ public struct HUDCalibrationProfile: Codable, Equatable, Sendable {
         self.shopOffsetX = shopOffsetX
         self.shopOffsetY = shopOffsetY
         self.shopWidthScale = shopWidthScale
+        self.augmentOffsetX = augmentOffsetX
         self.augmentOffsetY = augmentOffsetY
         self.lockedShopBounds = lockedShopBounds
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        resolutionKey = (try? c.decodeIfPresent(String.self, forKey: .resolutionKey)) ?? "default_16_9"
+        uiScale = (try? c.decodeIfPresent(Double.self, forKey: .uiScale)) ?? 1.0
+        safeZoneInsetRatio = (try? c.decodeIfPresent(Double.self, forKey: .safeZoneInsetRatio)) ?? 0.0
+        shopOffsetX = (try? c.decodeIfPresent(Double.self, forKey: .shopOffsetX)) ?? 0.0
+        shopOffsetY = (try? c.decodeIfPresent(Double.self, forKey: .shopOffsetY)) ?? 0.0
+        shopWidthScale = (try? c.decodeIfPresent(Double.self, forKey: .shopWidthScale)) ?? 1.0
+        augmentOffsetX = (try? c.decodeIfPresent(Double.self, forKey: .augmentOffsetX)) ?? 0.0
+        augmentOffsetY = (try? c.decodeIfPresent(Double.self, forKey: .augmentOffsetY)) ?? 0.0
+        lockedShopBounds = try? c.decodeIfPresent(DetectedShopGridBounds.self, forKey: .lockedShopBounds)
     }
 
     public static let `default` = HUDCalibrationProfile()
@@ -92,13 +114,7 @@ public enum HUDCalibrationStore {
     }
 
     public static func loadAll() -> [String: HUDCalibrationProfile] {
-        for url in [calibrationFileURL, otaLayoutFileURL] {
-            if let data = try? Data(contentsOf: url),
-               let map = try? JSONDecoder().decode([String: HUDCalibrationProfile].self, from: data) {
-                return map
-            }
-        }
-        return [:]
+        TFTLocalDatabase.shared.loadHUDCalibrations()
     }
 
     public static func loadProfile(winW: Double, winH: Double, uiScale: Double) -> HUDCalibrationProfile {
@@ -111,31 +127,80 @@ public enum HUDCalibrationStore {
     }
 
     public static func saveProfile(_ profile: HUDCalibrationProfile) {
-        var map = loadAll()
-        map[profile.resolutionKey] = profile
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? encoder.encode(map) {
-            try? data.write(to: calibrationFileURL, options: .atomic)
+        try? TFTLocalDatabase.shared.saveHUDCalibration(profile, isOTA: false)
+    }
+
+    public static func saveOTALayouts(_ layouts: [String: HUDCalibrationProfile]) {
+        for (_, profile) in layouts {
+            try? TFTLocalDatabase.shared.saveHUDCalibration(profile, isOTA: true)
         }
     }
 
-    /// Reads UIScale & display settings directly from Riot's Unreal Engine GameUserSettings.ini on macOS.
+    /// Reads UIScale & display settings from Riot's Unreal Engine GameUserSettings.ini or macOS League/TFT Config.
     public static func readUnrealUIScale() -> Double {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let iniURL = home.appendingPathComponent("Library/Application Support/Epic/TFT/Saved/Config/MacClient/GameUserSettings.ini")
-        guard let text = try? String(contentsOf: iniURL, encoding: .utf8) else {
-            return 1.0
+        if let text = try? String(contentsOf: iniURL, encoding: .utf8),
+           let val = extractRegexDouble(#"UIScale=([0-9]+(?:\.[0-9]+)?)"#, in: text),
+           (0.5...1.6).contains(val) {
+            return val
         }
-        let pattern = #"UIScale=([0-9]+(?:\.[0-9]+)?)"#
-        guard let regex = try? NSRegularExpression(pattern: pattern),
+
+        // Check Riot macOS League/TFT config paths (PersistedSettings.json & game.cfg)
+        let lolConfigDirs = [
+            URL(fileURLWithPath: "/Applications/League of Legends.app/Contents/LoL/Config"),
+            home.appendingPathComponent("Library/Application Support/Riot Games/League of Legends/Config")
+        ]
+        for dir in lolConfigDirs {
+            let persistedURL = dir.appendingPathComponent("PersistedSettings.json")
+            if let text = try? String(contentsOf: persistedURL, encoding: .utf8),
+               let globalScale = extractRegexDouble(#""name"\s*:\s*"GlobalScale"[^}]*?"value"\s*:\s*"([0-9]+(?:\.[0-9]+)?)"#, in: text),
+               (0.5...1.6).contains(globalScale),
+               abs(globalScale - 1.0) > 0.005 {
+                return globalScale
+            }
+            let gameCfgURL = dir.appendingPathComponent("game.cfg")
+            if let text = try? String(contentsOf: gameCfgURL, encoding: .utf8),
+               let globalScale = extractRegexDouble(#"GlobalScale=([0-9]+(?:\.[0-9]+)?)"#, in: text),
+               (0.5...1.6).contains(globalScale),
+               abs(globalScale - 1.0) > 0.005 {
+                return globalScale
+            }
+        }
+        return 1.0
+    }
+
+    /// Reads Riot `HUDScale` (`0.0...1.0`) from macOS `PersistedSettings.json` or `game.cfg`, normalized to `[0.78...1.0]`.
+    public static func readRiotHUDScale() -> Double {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let lolConfigDirs = [
+            URL(fileURLWithPath: "/Applications/League of Legends.app/Contents/LoL/Config"),
+            home.appendingPathComponent("Library/Application Support/Riot Games/League of Legends/Config")
+        ]
+        for dir in lolConfigDirs {
+            let persistedURL = dir.appendingPathComponent("PersistedSettings.json")
+            if let text = try? String(contentsOf: persistedURL, encoding: .utf8),
+               let hud = extractRegexDouble(#""name"\s*:\s*"HUDScale"[^}]*?"value"\s*:\s*"([0-9]+(?:\.[0-9]+)?)"#, in: text),
+               (0.0...1.0).contains(hud) {
+                return hud >= 0.995 ? 1.0 : (0.78 + 0.22 * hud)
+            }
+            let gameCfgURL = dir.appendingPathComponent("game.cfg")
+            if let text = try? String(contentsOf: gameCfgURL, encoding: .utf8),
+               let hud = extractRegexDouble(#"HUDScale=([0-9]+(?:\.[0-9]+)?)"#, in: text),
+               (0.0...1.0).contains(hud) {
+                return hud >= 0.995 ? 1.0 : (0.78 + 0.22 * hud)
+            }
+        }
+        return 1.0
+    }
+
+    private static func extractRegexDouble(_ pattern: String, in text: String) -> Double? {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]),
               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let range = Range(match.range(at: 1), in: text),
-              let val = Double(text[range]),
-              (0.5...1.6).contains(val) else {
-            return 1.0
+              let range = Range(match.range(at: 1), in: text) else {
+            return nil
         }
-        return val
+        return Double(text[range])
     }
 }
 
@@ -235,22 +300,32 @@ public enum HUDGeometryResolver {
         winH: Double
     ) -> HUDCalibrationProfile {
         var next = profile
-        let ocrBounds = solveShopGridFromOCR(slots: telemetry.locatedShopSlots, winW: winW, winH: winH)
+        guard winW > 100, winH > 100 else { return next }
 
-        // Prefer OCR linear fit when >= 3 shop cards are matched; otherwise use pixel grid detector
+        let ocrBounds = solveShopGridFromOCR(slots: telemetry.locatedShopSlots, winW: winW, winH: winH)
+        let refStrideNorm = (200.0 * TFTSpatialLayout.hudScale(winW: winW, winH: winH)) / winW
+
+        // Prefer OCR linear fit whenever >= 2 shop slots align cleanly; only use pixel detector
+        // when shop units are actually visible (never drift during combat/empty-shop frames).
         let candidateBounds: DetectedShopGridBounds? = {
-            if let ocrBounds, telemetry.locatedShopSlots.count >= 3 {
+            if let ocrBounds {
                 return ocrBounds
             }
-            if let pix = telemetry.detectedShopBounds, pix.confidence >= 0.65 {
+            if !telemetry.shopUnits.isEmpty,
+               let pix = telemetry.detectedShopBounds,
+               pix.confidence >= 0.74 {
                 return pix
             }
-            return ocrBounds
+            return nil
         }()
 
         if let cand = candidateBounds {
+            // Reject outlier stride jumps (> 28% off expected HUD stride)
+            let strideDeltaRatio = abs(cand.slotStrideNormX - refStrideNorm) / max(0.0001, refStrideNorm)
+            guard strideDeltaRatio <= 0.28 else { return next }
+
             if let prev = next.lockedShopBounds {
-                let alpha = 0.35
+                let alpha = ocrBounds != nil ? 0.35 : 0.20
                 next.lockedShopBounds = DetectedShopGridBounds(
                     firstSlotCenterNormX: prev.firstSlotCenterNormX * (1 - alpha) + cand.firstSlotCenterNormX * alpha,
                     slotStrideNormX: prev.slotStrideNormX * (1 - alpha) + cand.slotStrideNormX * alpha,
@@ -310,7 +385,27 @@ public enum TFTSpatialLayout {
         profile: HUDCalibrationProfile = .default
     ) -> SpatialCardBox {
         let slot = shopSlotIndex(normX: normX, winW: winW, winH: winH, profile: profile)
-        return shopCardBox(slotIndex: slot, winW: winW, winH: winH, profile: profile)
+        let base = shopCardBox(slotIndex: slot, winW: winW, winH: winH, profile: profile)
+        if profile.lockedShopBounds == nil, (0.76...0.992).contains(normYTop) {
+            let baseScale = hudScale(winW: winW, winH: winH)
+            let measuredBottomY = min(
+                winH - 2.0,
+                max(winH * 0.82, normYTop * winH + 26.0 * base.uiScale + profile.shopOffsetY * baseScale)
+            )
+            let cardCenterY = measuredBottomY - base.frameHeight * 0.5
+            let badgeY = measuredBottomY - base.frameHeight + 2.0 * base.uiScale
+            return SpatialCardBox(
+                slotIndex: base.slotIndex,
+                frameCenterX: base.frameCenterX,
+                frameCenterY: cardCenterY,
+                frameWidth: base.frameWidth,
+                frameHeight: base.frameHeight,
+                badgeX: base.badgeX,
+                badgeY: badgeY,
+                uiScale: base.uiScale
+            )
+        }
+        return base
     }
 
     public static func shopCardBox(
@@ -393,7 +488,12 @@ public enum TFTSpatialLayout {
         let baseScale = hudScale(winW: winW, winH: winH)
         let scale = baseScale * profile.uiScale
         let slot = augmentSlotIndex(normX: normX, winW: winW, winH: winH)
-        let centerX = winW * 0.5 + augmentSlotCenterOffsets1080[slot] * scale
+        let refCenterX = winW * 0.5 + augmentSlotCenterOffsets1080[slot] * scale
+        let obsCenterX = normX * winW
+        let blendedBaseX = abs(obsCenterX - refCenterX) <= 60.0 * scale
+            ? (0.65 * refCenterX + 0.35 * obsCenterX)
+            : refCenterX
+        let centerX = blendedBaseX + profile.augmentOffsetX * baseScale
 
         let cardW = 336.0 * scale
         let cardH = 510.0 * scale

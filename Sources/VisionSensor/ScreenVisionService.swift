@@ -114,6 +114,11 @@ private actor LiveTFTCaptureCoordinator {
     private var cachedDisplayFrame: CGRect?
     private var cachedDisplayName: String = ""
 
+    enum LiveGrabResult: Sendable {
+        case skipped(telemetry: GameTelemetry, cocoaFrame: CGRect, updatedState: VisionScanState)
+        case image(image: CGImage, cocoaFrame: CGRect, sourceName: String, precomputedFingerprint: HUDFrameFingerprint?)
+    }
+
     func stop() async {
         if let active = stream {
             stream = nil
@@ -124,7 +129,7 @@ private actor LiveTFTCaptureCoordinator {
         receiver.reset()
     }
 
-    func grabFrame(allowFullDisplayFallback: Bool) async throws -> (image: CGImage, cocoaFrame: CGRect, sourceName: String)? {
+    func grabForAdaptiveScan(allowFullDisplayFallback: Bool, prevState: VisionScanState) async throws -> LiveGrabResult? {
         if receiver.hasStreamError() {
             await stop()
             lastDiscoveryTime = .distantPast
@@ -140,22 +145,46 @@ private actor LiveTFTCaptureCoordinator {
         if let pb = receiver.latestPixelBuffer(), let cocoaFrame = cachedCocoaFrame {
             let pw = CVPixelBufferGetWidth(pb)
             let ph = CVPixelBufferGetHeight(pb)
+            let trimPx: Int = {
+                if cachedTitlebarPt > 0 && cachedWindowFrame.height > 100 {
+                    let px = Int((cachedTitlebarPt / cachedWindowFrame.height * CGFloat(ph)).rounded())
+                    return (px > 0 && ph > px + 360) ? px : 0
+                }
+                return 0
+            }()
+            let effH = max(1, ph - trimPx)
+            let imgSize = CGSize(width: pw, height: effH)
+            let topTrimRatio = Double(trimPx) / Double(max(1, ph))
+            let fp = ShopGridPixelDetector.computeFingerprint(in: pb, topTrimRatio: topTrimRatio)
+
+            if prevState.lastImageSize == imgSize,
+               let fp,
+               let prevFP = prevState.lastFingerprint,
+               let prevTel = prevState.lastTelemetry,
+               prevState.keyframesUntilFullScan > 0 {
+                let shopDiff = HUDFrameFingerprint.meanAbsDiff(fp.shopBuckets, prevFP.shopBuckets)
+                let centerDiff = HUDFrameFingerprint.meanAbsDiff(fp.centerBuckets, prevFP.centerBuckets)
+                let topDiff = prevFP.topBuckets.isEmpty ? 0.0 : HUDFrameFingerprint.meanAbsDiff(fp.topBuckets, prevFP.topBuckets)
+                if shopDiff < 1.8 && centerDiff < 2.2 && topDiff < 2.5 {
+                    var nextState = prevState
+                    nextState.keyframesUntilFullScan -= 1
+                    return .skipped(telemetry: prevTel, cocoaFrame: cocoaFrame, updatedState: nextState)
+                }
+            }
+
             let ciImg = CIImage(cvPixelBuffer: pb)
             guard var cgImg = ciContext.createCGImage(ciImg, from: CGRect(x: 0, y: 0, width: pw, height: ph)) else {
                 return nil
             }
-            if cachedTitlebarPt > 0 && cachedWindowFrame.height > 100 {
-                let trimPx = Int((cachedTitlebarPt / cachedWindowFrame.height * CGFloat(cgImg.height)).rounded())
-                if trimPx > 0, cgImg.height > trimPx + 360,
-                   let cropped = cgImg.cropping(to: CGRect(x: 0, y: trimPx, width: cgImg.width, height: cgImg.height - trimPx)) {
-                    cgImg = cropped
-                }
+            if trimPx > 0,
+               let cropped = cgImg.cropping(to: CGRect(x: 0, y: trimPx, width: pw, height: effH)) {
+                cgImg = cropped
             }
-            return (cgImg, cocoaFrame, cachedSourceName)
+            return .image(image: cgImg, cocoaFrame: cocoaFrame, sourceName: cachedSourceName, precomputedFingerprint: fp)
         }
 
         if allowFullDisplayFallback, let img = cachedDisplayImage, let frame = cachedDisplayFrame {
-            return (img, frame, cachedDisplayName)
+            return .image(image: img, cocoaFrame: frame, sourceName: cachedDisplayName, precomputedFingerprint: nil)
         }
 
         return nil
@@ -283,16 +312,13 @@ private actor LiveTFTCaptureCoordinator {
     private func detectWindowedTitlebarInset(winFrame: CGRect, displays: [SCDisplay]) -> CGFloat {
         let hostDisplay = displays.first(where: { $0.frame.intersects(winFrame) }) ?? displays.first
         guard let hostDisplay else { return 0 }
-        if abs(winFrame.width - CGFloat(hostDisplay.width)) <= 4 && abs(winFrame.height - CGFloat(hostDisplay.height)) <= 4 {
+        // Fullscreen or borderless fullscreen matching host display width (accounting for macOS Menu Bar / Notch)
+        if abs(winFrame.width - CGFloat(hostDisplay.width)) <= 6
+            && winFrame.height >= CGFloat(hostDisplay.height) - 46 {
             return 0
         }
-        let rawRatio = Double(winFrame.width / max(1, winFrame.height))
-        let trimmedRatio = Double(winFrame.width / max(1, winFrame.height - 28.0))
-        let target16_9 = 16.0 / 9.0
-        if abs(trimmedRatio - target16_9) + 0.008 < abs(rawRatio - target16_9) {
-            return 28.0
-        }
-        return 0
+        // Any windowed TFT client on macOS (16:9, 16:10, or custom size) carries a 28pt window titlebar
+        return winFrame.height >= 480 ? 28.0 : 0
     }
 }
 
@@ -330,48 +356,84 @@ public final class ScreenVisionService: Sendable {
         )
     }
 
-    /// Runs Apple Vision OCR + lightweight Shop Grid Pixel Detector on any CGImage and parses TFT HUD telemetry.
+    /// Runs Apple Vision OCR across targeted HUD ROIs + Shop Grid Pixel Detector on any CGImage and parses TFT HUD telemetry.
     public func recognizeHUD(from cgImage: CGImage, sourceName: String) throws -> GameTelemetry {
-        let observations = try performTextOCR(in: cgImage, regionOfInterest: nil)
+        let rois: [CGRect]? = (cgImage.width >= 800 && cgImage.height >= 450)
+            ? [
+                CGRect(x: 0.06, y: 0.0, width: 0.88, height: 0.29),
+                CGRect(x: 0.28, y: 0.88, width: 0.44, height: 0.12),
+                CGRect(x: 0.82, y: 0.24, width: 0.18, height: 0.56),
+                CGRect(x: 0.08, y: 0.28, width: 0.84, height: 0.54)
+            ]
+            : nil
+        let observations = try performTextOCR(in: cgImage, regionsOfInterest: rois)
         var telemetry = engine.parseObservations(observations, sourceName: sourceName)
-        telemetry.detectedShopBounds = ShopGridPixelDetector.detectShopGrid(in: cgImage)
+        if !telemetry.shopUnits.isEmpty {
+            telemetry.detectedShopBounds = ShopGridPixelDetector.detectShopGrid(in: cgImage)
+        }
         return telemetry
     }
 
     /// Adaptive 3-tier HUD vision pipeline:
-    /// - Path A (< 0.3ms): Skip Vision OCR when shop & center frame fingerprints did not change.
+    /// - Path A (< 0.05ms): Skip Vision OCR when shop, center & top frame fingerprints did not change.
     /// - Path B (~70ms): Shop-Only ROI Vision OCR (`regionOfInterest`) when shop changed without Augment popup.
-    /// - Path C: Full HUD scan every 4th keyframe (reusing pixel shop grid once locked >= 0.90 confidence).
+    /// - Path C: Targeted multi-strip HUD ROIs every keyframe (skipping Center Augment ROI unless changed or augment round).
     public func recognizeHUDAdaptive(
         from cgImage: CGImage,
         sourceName: String,
         state prevState: VisionScanState,
         forceFull: Bool = false
     ) throws -> AdaptiveHUDScanResult {
+        try recognizeHUDAdaptiveInternal(
+            from: cgImage,
+            sourceName: sourceName,
+            state: prevState,
+            forceFull: forceFull,
+            precomputedFingerprint: nil
+        )
+    }
+
+    private func recognizeHUDAdaptiveInternal(
+        from cgImage: CGImage,
+        sourceName: String,
+        state prevState: VisionScanState,
+        forceFull: Bool,
+        precomputedFingerprint: HUDFrameFingerprint?
+    ) throws -> AdaptiveHUDScanResult {
         var state = prevState
         let imgSize = CGSize(width: cgImage.width, height: cgImage.height)
         let sizeMatch = (state.lastImageSize == imgSize)
-        let fp = ShopGridPixelDetector.computeFingerprint(in: cgImage)
+        let fp = precomputedFingerprint ?? ShopGridPixelDetector.computeFingerprint(in: cgImage)
+
+        let centerDiff: Double = {
+            guard let fp, let prevFP = state.lastFingerprint else { return 255.0 }
+            return HUDFrameFingerprint.meanAbsDiff(fp.centerBuckets, prevFP.centerBuckets)
+        }()
+        let shopDiff: Double = {
+            guard let fp, let prevFP = state.lastFingerprint else { return 255.0 }
+            return HUDFrameFingerprint.meanAbsDiff(fp.shopBuckets, prevFP.shopBuckets)
+        }()
+        let topDiff: Double = {
+            guard let fp, let prevFP = state.lastFingerprint, !prevFP.topBuckets.isEmpty else { return 0.0 }
+            return HUDFrameFingerprint.meanAbsDiff(fp.topBuckets, prevFP.topBuckets)
+        }()
 
         if !forceFull,
            sizeMatch,
            let fp,
-           let prevFP = state.lastFingerprint,
+           state.lastFingerprint != nil,
            let prevTel = state.lastTelemetry,
            state.keyframesUntilFullScan > 0 {
-            let shopDiff = HUDFrameFingerprint.meanAbsDiff(fp.shopBuckets, prevFP.shopBuckets)
-            let centerDiff = HUDFrameFingerprint.meanAbsDiff(fp.centerBuckets, prevFP.centerBuckets)
-
             // Path A: Unchanged HUD -> zero ANE/Vision OCR cost
-            if shopDiff < 1.8 && centerDiff < 2.2 {
+            if shopDiff < 1.8 && centerDiff < 2.2 && topDiff < 2.5 {
                 state.keyframesUntilFullScan -= 1
                 return AdaptiveHUDScanResult(telemetry: prevTel, targetCocoaFrame: nil, didShopChange: false, skippedOCR: true, updatedState: state)
             }
 
-            // Path B: Shop Strip changed while Center Augment modal did not pop -> Shop ROI only!
-            if shopDiff >= 1.8 && centerDiff < 2.6 {
-                let shopROI = CGRect(x: 0.10, y: 0.0, width: 0.82, height: 0.34)
-                let roiObs = try performTextOCR(in: cgImage, regionOfInterest: shopROI)
+            // Path B: Shop Strip changed while Center Augment modal & Top Stage did not change -> Shop ROI only!
+            if shopDiff >= 1.8 && centerDiff < 2.6 && topDiff < 2.5 {
+                let shopROI = CGRect(x: 0.06, y: 0.0, width: 0.88, height: 0.29)
+                let roiObs = try performTextOCR(in: cgImage, regionsOfInterest: [shopROI])
                 let shopTel = engine.parseObservations(roiObs, sourceName: sourceName)
 
                 var merged = prevTel
@@ -390,21 +452,40 @@ public final class ScreenVisionService: Sendable {
             }
         }
 
-        // Path C: Full HUD scan (keyframe or augment/resolution change)
-        let observations = try performTextOCR(in: cgImage, regionOfInterest: nil)
-        var telemetry = engine.parseObservations(observations, sourceName: sourceName)
-        if state.calibrationConfidence >= 0.90, sizeMatch, let cachedBounds = state.lastTelemetry?.detectedShopBounds, state.keyframesUntilFullScan > 0 {
-            telemetry.detectedShopBounds = cachedBounds
+        // Path C: Targeted Multi-ROI HUD scan (skips ~60% of arena pixel clutter vs full-screen nil ROI)
+        let rois: [CGRect]?
+        if cgImage.width >= 800 && cgImage.height >= 450 {
+            let prevStage = state.lastTelemetry?.stage?.label ?? ""
+            let isAugStage = prevStage == "2-1" || prevStage == "2-2" || prevStage == "3-2" || prevStage == "3-3" || prevStage == "4-2" || prevStage == "4-3"
+            let hadAugments = !(state.lastTelemetry?.matchedAugments.isEmpty ?? true)
+            let scanCenter = forceFull || !sizeMatch || state.lastFingerprint == nil || centerDiff >= 2.2 || isAugStage || hadAugments
+
+            var list: [CGRect] = [
+                CGRect(x: 0.06, y: 0.0, width: 0.88, height: 0.29), // Shop + Level + Gold
+                CGRect(x: 0.28, y: 0.88, width: 0.44, height: 0.12), // Top Stage / Round
+                CGRect(x: 0.82, y: 0.24, width: 0.18, height: 0.56)  // Right Lobby HP
+            ]
+            if scanCenter {
+                list.append(CGRect(x: 0.08, y: 0.28, width: 0.84, height: 0.54)) // Center Augment cards
+            }
+            rois = list
         } else {
+            rois = nil
+        }
+
+        let observations = try performTextOCR(in: cgImage, regionsOfInterest: rois)
+        var telemetry = engine.parseObservations(observations, sourceName: sourceName)
+        if !telemetry.shopUnits.isEmpty {
             let detected = ShopGridPixelDetector.detectShopGrid(in: cgImage)
             telemetry.detectedShopBounds = detected
             state.calibrationConfidence = max(state.calibrationConfidence, detected?.confidence ?? 0)
+        } else {
+            telemetry.detectedShopBounds = nil
         }
 
         let shopChanged: Bool = {
             guard sizeMatch, let fp, let prevFP = state.lastFingerprint else { return false }
-            let shopDiff = HUDFrameFingerprint.meanAbsDiff(fp.shopBuckets, prevFP.shopBuckets)
-            return shopDiff >= 1.8
+            return HUDFrameFingerprint.meanAbsDiff(fp.shopBuckets, prevFP.shopBuckets) >= 1.8
         }()
 
         state.lastFingerprint = fp
@@ -415,35 +496,48 @@ public final class ScreenVisionService: Sendable {
         return AdaptiveHUDScanResult(telemetry: telemetry, targetCocoaFrame: nil, didShopChange: shopChanged, skippedOCR: false, updatedState: state)
     }
 
-    private func performTextOCR(in cgImage: CGImage, regionOfInterest: CGRect?) throws -> [TFTDomain.RecognizedTextObservation] {
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = false
-        request.recognitionLanguages = ["vi-VN", "en-US"]
-        request.minimumTextHeight = regionOfInterest != nil ? 0.018 : 0.008
-        if let regionOfInterest {
-            request.regionOfInterest = regionOfInterest
+    private func performTextOCR(in cgImage: CGImage, regionsOfInterest: [CGRect]?) throws -> [TFTDomain.RecognizedTextObservation] {
+        let rois = (regionsOfInterest?.isEmpty == false) ? regionsOfInterest! : [CGRect(x: 0, y: 0, width: 1, height: 1)]
+        let isCroppedROI = rois.count > 1 || rois[0] != CGRect(x: 0, y: 0, width: 1, height: 1)
+
+        var requests: [VNRecognizeTextRequest] = []
+        requests.reserveCapacity(rois.count)
+        for roi in rois {
+            let req = VNRecognizeTextRequest()
+            req.recognitionLevel = .accurate
+            req.usesLanguageCorrection = false
+            req.recognitionLanguages = ["vi-VN", "en-US"]
+            req.minimumTextHeight = isCroppedROI ? 0.014 : 0.008
+            if roi != CGRect(x: 0, y: 0, width: 1, height: 1) {
+                req.regionOfInterest = roi
+            }
+            requests.append(req)
         }
 
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-        try handler.perform([request])
+        try handler.perform(requests)
 
-        let roi = regionOfInterest ?? CGRect(x: 0, y: 0, width: 1, height: 1)
-        let results = request.results ?? []
-        return results.compactMap { item in
-            guard let topCandidate = item.topCandidates(1).first else { return nil }
-            let box = item.boundingBox
-            let globalMidX = Double(roi.origin.x + box.midX * roi.width)
-            let globalMaxYFromBottom = Double(roi.origin.y + (box.origin.y + box.height) * roi.height)
-            let normYTop = max(0.0, min(1.0, 1.0 - globalMaxYFromBottom))
-            return TFTDomain.RecognizedTextObservation(
-                text: topCandidate.string,
-                normX: globalMidX,
-                normYTop: normYTop,
-                width: Double(box.width * roi.width),
-                height: Double(box.height * roi.height)
-            )
+        var out: [TFTDomain.RecognizedTextObservation] = []
+        for (req, roi) in zip(requests, rois) {
+            let results = req.results ?? []
+            for item in results {
+                guard let topCandidate = item.topCandidates(1).first else { continue }
+                let box = item.boundingBox
+                let globalMidX = Double(roi.origin.x + box.midX * roi.width)
+                let globalMaxYFromBottom = Double(roi.origin.y + (box.origin.y + box.height) * roi.height)
+                let normYTop = max(0.0, min(1.0, 1.0 - globalMaxYFromBottom))
+                out.append(
+                    TFTDomain.RecognizedTextObservation(
+                        text: topCandidate.string,
+                        normX: globalMidX,
+                        normYTop: normYTop,
+                        width: Double(box.width * roi.width),
+                        height: Double(box.height * roi.height)
+                    )
+                )
+            }
         }
+        return out
     }
 
     /// Captures live TFT (`TFTClient-Mac-Shipping`) via persistent 1 FPS ScreenCaptureKit stream and processes Vision OCR off `@MainActor`.
@@ -455,25 +549,42 @@ public final class ScreenVisionService: Sendable {
             return nil
         }
 
-        guard let grabbed = try await captureCoordinator.grabFrame(allowFullDisplayFallback: allowFullDisplayFallback) else {
+        guard let decision = try await captureCoordinator.grabForAdaptiveScan(
+            allowFullDisplayFallback: allowFullDisplayFallback,
+            prevState: state
+        ) else {
             return nil
         }
 
-        let img = grabbed.image
-        let sourceName = grabbed.sourceName
-        let cocoaFrame = grabbed.cocoaFrame
+        switch decision {
+        case let .skipped(telemetry, cocoaFrame, updatedState):
+            return AdaptiveHUDScanResult(
+                telemetry: telemetry,
+                targetCocoaFrame: cocoaFrame,
+                didShopChange: false,
+                skippedOCR: true,
+                updatedState: updatedState
+            )
 
-        let res = try await Task.detached(priority: .utility) { [self] in
-            try self.recognizeHUDAdaptive(from: img, sourceName: sourceName, state: state)
-        }.value
+        case let .image(img, cocoaFrame, sourceName, precomputedFP):
+            let res = try await Task.detached(priority: .utility) { [self] in
+                try self.recognizeHUDAdaptiveInternal(
+                    from: img,
+                    sourceName: sourceName,
+                    state: state,
+                    forceFull: false,
+                    precomputedFingerprint: precomputedFP
+                )
+            }.value
 
-        return AdaptiveHUDScanResult(
-            telemetry: res.telemetry,
-            targetCocoaFrame: cocoaFrame,
-            didShopChange: res.didShopChange,
-            skippedOCR: res.skippedOCR,
-            updatedState: res.updatedState
-        )
+            return AdaptiveHUDScanResult(
+                telemetry: res.telemetry,
+                targetCocoaFrame: cocoaFrame,
+                didShopChange: res.didShopChange,
+                skippedOCR: res.skippedOCR,
+                updatedState: res.updatedState
+            )
+        }
     }
 
     public func captureAndRecognizeLiveTFT(allowFullDisplayFallback: Bool = false) async throws -> CapturedHUDScan? {

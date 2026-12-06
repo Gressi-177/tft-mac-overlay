@@ -42,27 +42,22 @@ public actor DiskImageCache {
     }
 
     public static func cachedImageSync(for url: URL) -> NSImage? {
-        let key = url.absoluteString
-        if let mem = syncMemCache.object(forKey: key as NSString) {
-            return mem
-        }
-        let diskURL = cacheDirectory.appendingPathComponent(safeCacheFileName(for: url))
-        if FileManager.default.fileExists(atPath: diskURL.path),
-           let data = try? Data(contentsOf: diskURL),
-           let img = NSImage(data: data) {
-            syncMemCache.setObject(img, forKey: key as NSString)
-            return img
-        }
-        return nil
+        syncMemCache.object(forKey: url.absoluteString as NSString)
     }
 
     public func image(for url: URL) async -> NSImage? {
-        if let hit = Self.cachedImageSync(for: url) {
+        let key = url.absoluteString
+        if let hit = Self.syncMemCache.object(forKey: key as NSString) {
             return hit
         }
 
-        let key = url.absoluteString
         let diskURL = Self.cacheDirectory.appendingPathComponent(Self.safeCacheFileName(for: url))
+        if FileManager.default.fileExists(atPath: diskURL.path),
+           let data = try? Data(contentsOf: diskURL),
+           let img = NSImage(data: data) {
+            Self.syncMemCache.setObject(img, forKey: key as NSString)
+            return img
+        }
 
         if let existingTask = inFlight[key] {
             return await existingTask.value

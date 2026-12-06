@@ -115,6 +115,78 @@ export function openDatabase(dbPath = resolveDatabasePath()) {
       payload_json TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS meta_seed_state (
+      key TEXT PRIMARY KEY,
+      content_hash TEXT NOT NULL,
+      tft_set TEXT NOT NULL,
+      synced_at_iso TEXT NOT NULL,
+      total_matches INTEGER NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS curated_playbooks (
+      id TEXT PRIMARY KEY,
+      linked_comp_id TEXT,
+      title TEXT NOT NULL,
+      playstyle TEXT NOT NULL,
+      tier TEXT NOT NULL,
+      sort_order INTEGER NOT NULL,
+      payload_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_curated_pb_sort ON curated_playbooks(sort_order);
+
+    CREATE TABLE IF NOT EXISTS meta_comps_cache (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      tier TEXT NOT NULL,
+      style TEXT NOT NULL,
+      avg_placement REAL NOT NULL,
+      win_rate REAL NOT NULL,
+      top4_rate REAL NOT NULL,
+      pick_rate REAL NOT NULL,
+      is_curated INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL,
+      payload_json TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_meta_comps_sort ON meta_comps_cache(sort_order, avg_placement);
+
+    CREATE TABLE IF NOT EXISTS meta_units_cache (
+      api_name TEXT PRIMARY KEY,
+      name_vi TEXT NOT NULL,
+      cost INTEGER NOT NULL,
+      avg_placement REAL NOT NULL,
+      payload_json TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_meta_units_cost ON meta_units_cache(cost, avg_placement);
+
+    CREATE TABLE IF NOT EXISTS meta_items_cache (
+      api_name TEXT PRIMARY KEY,
+      name_vi TEXT NOT NULL,
+      category TEXT NOT NULL,
+      avg_placement REAL NOT NULL,
+      payload_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS meta_augments_cache (
+      api_name TEXT PRIMARY KEY,
+      name_vi TEXT NOT NULL,
+      tier TEXT NOT NULL,
+      rarity TEXT NOT NULL,
+      payload_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS user_saved_comps (
+      id TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      playstyle TEXT NOT NULL DEFAULT 'Fast 8',
+      team_code TEXT NOT NULL DEFAULT '',
+      payload_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_user_saved_comps_user ON user_saved_comps(user_id, updated_at DESC);
   `);
 
   const existingOta = db.prepare('SELECT key FROM ota_configs WHERE key = ?').get('hud_layouts_v2');

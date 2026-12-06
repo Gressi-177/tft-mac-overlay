@@ -5,6 +5,7 @@ public struct OverlayRootView: View {
     @ObservedObject var store: OverlayStateStore
     @State private var showSettingsPopover: Bool = false
     @State private var selectedAltOpenerIndex: Int = 0
+    @State private var itemsSubTab: Int = 0 // 0 = Khay Đồ Chuẩn, 1 = Ưu Tiên Đi Chợ & Lịch Cấp
     @State private var selectedComponentFilter: String = "Tất cả"
     @State private var compSearchQuery: String = ""
     @State private var compFilterMode: String = "all"
@@ -86,6 +87,23 @@ public struct OverlayRootView: View {
         return unitCost <= 3 && !(holderMap[api]?.isEmpty ?? true)
     }
 
+    private var isCuratedPlaybook: Bool {
+        !store.activePlaybook.commitWhen.isEmpty || !store.activePlaybook.unlockSecrets.isEmpty
+    }
+
+    private func carriesFirstOrder(_ apis: [String], carries: [CarryBuild]) -> [String] {
+        let carryRank = Dictionary(carries.enumerated().map { ($1.unitApi, $0) }, uniquingKeysWith: { a, _ in a })
+        return apis.sorted { a, b in
+            let ra = carryRank[a] ?? Int.max
+            let rb = carryRank[b] ?? Int.max
+            if ra != rb { return ra < rb }
+            let ca = store.db.unitsByApi[a]?.cost ?? 0
+            let cb = store.db.unitsByApi[b]?.cost ?? 0
+            if ca != cb { return ca > cb }
+            return a < b
+        }
+    }
+
     public var body: some View {
         Group {
             if store.isCollapsed {
@@ -102,6 +120,9 @@ public struct OverlayRootView: View {
         .onChange(of: store.activeOverlayTab) { _, _ in
             store.onLayoutHeightChanged?()
         }
+        .onChange(of: itemsSubTab) { _, _ in
+            store.onLayoutHeightChanged?()
+        }
         .onChange(of: store.showHexBoardInPinned) { _, _ in
             store.onLayoutHeightChanged?()
         }
@@ -110,7 +131,7 @@ public struct OverlayRootView: View {
         }
     }
 
-    // MARK: - Mobalytics 2-Row Compact Horizontal Hybrid Companion (416px)
+    // MARK: - Mobalytics Matte Obsidian Companion (428px)
 
     private var companionWindowView: some View {
         let step = currentStep
@@ -140,9 +161,9 @@ public struct OverlayRootView: View {
             case 1:
                 drawerBoard4x7View(step: step)
             case 2:
-                drawerSmartItemTrayView(step: step)
+                drawerCombinedItemsAndCarouselView(step: step)
             case 3:
-                drawerCarouselAndLevelingView(step: step)
+                drawerChallengerPlaybookView(step: step)
             case 4:
                 drawerCompsSwitcherView
             case 5:
@@ -151,8 +172,8 @@ public struct OverlayRootView: View {
                 EmptyView()
             }
         }
-        .padding(9)
-        .frame(width: 416)
+        .padding(10)
+        .frame(width: 428)
         .macGlassSurface(
             material: .hudWindow,
             cornerRadius: 12,
@@ -163,19 +184,32 @@ public struct OverlayRootView: View {
         }
     }
 
-    // MARK: - Row 1: Identity, Telemetry, Copy Code & Toolbar Icons
+    // MARK: - Row 1: Identity, Telemetry, Copy Code & Clean Utility Actions
 
     private func pinnedRow1Header(step: CompStepPlan) -> some View {
         let primaryCarryApi = store.activePlaybook.carries.first?.unitApi ?? step.unitApis.last ?? "DA_19_Ahri"
-        return HStack(spacing: 6) {
-            TierBadgeView(tier: activeCompTier, size: 24)
+        return HStack(spacing: 7) {
+            TierBadgeView(tier: activeCompTier, size: 25)
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text(store.activePlaybook.title)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(UITheme.platinum)
-                    .shadow(color: .black.opacity(0.85), radius: 1.5)
-                    .lineLimit(1)
+            VStack(alignment: .leading, spacing: 1.5) {
+                HStack(spacing: 5) {
+                    Text(store.activePlaybook.title)
+                        .font(.system(size: 12.2, weight: .bold))
+                        .foregroundColor(UITheme.platinum)
+                        .shadow(color: .black.opacity(0.85), radius: 1.5)
+                        .lineLimit(1)
+
+                    if isCuratedPlaybook {
+                        Text("GIÁO ÁN")
+                            .font(.system(size: 7.5, weight: .black))
+                            .padding(.horizontal, 4.5)
+                            .padding(.vertical, 1.5)
+                            .background(UITheme.champagne.opacity(0.20))
+                            .foregroundColor(UITheme.champagne)
+                            .overlay(RoundedRectangle(cornerRadius: 3.5, style: .continuous).strokeBorder(UITheme.champagne.opacity(0.5), lineWidth: 0.6))
+                            .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                    }
+                }
 
                 HStack(spacing: 4) {
                     Circle()
@@ -187,27 +221,27 @@ public struct OverlayRootView: View {
                     if store.telemetry.stage != nil || store.telemetry.playerHP != nil || store.telemetry.gold != nil {
                         Text(store.telemetry.stage?.label ?? step.stageHint)
                             .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                            .foregroundColor(.white.opacity(0.9))
+                            .foregroundColor(.white.opacity(0.92))
                         if let hp = store.telemetry.playerHP {
                             Text("· \(hp)HP")
                                 .font(.system(size: 9.5, weight: .medium, design: .monospaced))
                                 .foregroundColor(UITheme.signalColor(store.recommendation.tempoSignal))
                         }
                         if let g = store.telemetry.gold {
-                            Text("· \(g)g")
+                            Text("· \(g)v")
                                 .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                                 .foregroundColor(UITheme.champagne)
                         }
                     } else {
                         Text("\(store.activePlaybook.playstyle.rawValue) · \(UITheme.cleanText(step.rollAction))")
-                            .font(.system(size: 9.2, weight: .medium))
+                            .font(.system(size: 9.5, weight: .medium))
                             .foregroundColor(rollColor(for: step.rollTone))
                             .lineLimit(1)
                     }
                 }
             }
 
-            Spacer(minLength: 3)
+            Spacer(minLength: 4)
 
             Button(action: { store.copyTeamCode(for: step) }) {
                 HStack(spacing: 3.5) {
@@ -217,8 +251,8 @@ public struct OverlayRootView: View {
                         .font(.system(size: 9.5, weight: .bold))
                         .fixedSize(horizontal: true, vertical: false)
                 }
-                .padding(.horizontal, 7.5)
-                .padding(.vertical, 4)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4.5)
                 .background(
                     LinearGradient(colors: [Color(red: 1.0, green: 0.83, blue: 0.42), UITheme.champagne], startPoint: .top, endPoint: .bottom)
                 )
@@ -229,31 +263,14 @@ public struct OverlayRootView: View {
             .buttonStyle(.plain)
             .help("Chép mã đội hình Cấp \(step.targetLevel) vào Riot Team Planner")
 
-            Button(action: {
-                if store.hasProAccess {
-                    store.openHub(section: 7)
-                } else {
-                    store.unlockFreeProMatchSession()
-                }
-            }) {
-                Text(store.hasProAccess ? "Pro" : "Pro \(store.remainingFreeProSessionsToday)/3")
-                    .font(.system(size: 9, weight: .bold))
-                    .fixedSize(horizontal: true, vertical: false)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3.5)
-                    .background(store.hasProAccess ? UITheme.champagne.opacity(0.16) : UITheme.cardBg)
-                    .foregroundColor(store.hasProAccess ? UITheme.champagne : UITheme.platinum.opacity(0.88))
-                    .overlay(RoundedRectangle(cornerRadius: 5.5, style: .continuous).strokeBorder(store.hasProAccess ? UITheme.champagne.opacity(0.5) : UITheme.cardBorder, lineWidth: 0.6))
-                    .clipShape(RoundedRectangle(cornerRadius: 5.5, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .help(store.hasProAccess ? "Quản lý bản quyền Pro" : "Dùng thử thuật toán Pro 40 phút cho ván này")
-
-            MacToolbarIconButton(symbol: store.isGhostMode ? "hand.raised.slash.fill" : "hand.raised.slash", isActive: store.isGhostMode, activeColor: UITheme.emerald, helpText: "Xuyên chuột Panel (⌥G)") {
-                store.toggleGhostMode()
+            MacToolbarIconButton(symbol: "globe", helpText: "Mở Web Tra Cứu trực tuyến") {
+                store.openWebPortal()
             }
             MacToolbarIconButton(symbol: "macwindow", helpText: "Mở Kho Đội Hình Lớn (⌥M)") {
                 store.openHub(section: 1)
+            }
+            MacToolbarIconButton(symbol: store.isGhostMode ? "hand.raised.slash.fill" : "hand.raised.slash", isActive: store.isGhostMode, activeColor: UITheme.emerald, helpText: "Xuyên chuột Panel (⌥G)") {
+                store.toggleGhostMode()
             }
             MacToolbarIconButton(symbol: "slider.horizontal.3", helpText: "Cài đặt") {
                 showSettingsPopover.toggle()
@@ -265,20 +282,20 @@ public struct OverlayRootView: View {
                 store.toggleCollapsed()
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 5)
         .background(alignment: .leading) {
             CachedSplashBannerView(
                 apiName: primaryCarryApi,
-                bannerWidth: 210,
-                bannerHeight: 38,
-                bannerOpacity: 0.30,
+                bannerWidth: 220,
+                bannerHeight: 40,
+                bannerOpacity: 0.28,
                 cornerRadius: 8
             )
         }
     }
 
-    // MARK: - Row 2: Stage Pills + 5 Drawer Triggers + Pointy-Top Hexagon Champion Strip
+    // MARK: - Row 2: Stage Stepper + Carries-First Champion Strip + Clear 5-Tab Navigation
 
     private func pinnedRow2BarAndHexes(step: CompStepPlan) -> some View {
         let carrySet = Set(store.activePlaybook.carries.map(\.unitApi))
@@ -286,11 +303,13 @@ public struct OverlayRootView: View {
             step.itemHolders.map { ($0.holderApi, $0.itemsVI) },
             uniquingKeysWith: { first, _ in first }
         )
+        let orderedApis = carriesFirstOrder(step.unitApis, carries: store.activePlaybook.carries)
         let totalBiS = max(1, bisChecklistEntries.count)
+        let isItemProgressVisible = bisChecklistEntries.count > 0
 
         return VStack(alignment: .leading, spacing: 6) {
-            // Stage Phase Selector + 5 On-Demand Sub-Drawer Triggers
-            HStack(spacing: 4) {
+            // Stage Phase Selector + Current Step Level Action
+            HStack(spacing: 6) {
                 HStack(spacing: 1.5) {
                     Text("Lv")
                         .font(.system(size: 8.5, weight: .bold, design: .monospaced))
@@ -312,7 +331,7 @@ public struct OverlayRootView: View {
                                     .font(.system(size: 9.5, weight: isSelected ? .bold : .semibold, design: .monospaced))
                                     .fixedSize(horizontal: true, vertical: false)
                             }
-                            .padding(.horizontal, 4)
+                            .padding(.horizontal, 4.5)
                             .padding(.vertical, 3)
                             .background(isSelected ? UITheme.appleBlue : Color.clear)
                             .foregroundColor(isSelected ? .white : UITheme.platinum.opacity(0.72))
@@ -323,29 +342,26 @@ public struct OverlayRootView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                         }
                         .buttonStyle(.plain)
-                        .help("Cấp \(stp.targetLevel) (\(stp.stageHint)) — \(stp.levelAction)")
+                        .help("Cấp \(stp.targetLevel) (\(stp.stageHint)) — \(UITheme.cleanText(stp.levelAction))")
                     }
                 }
                 .padding(2)
-                .background(UITheme.bgDark.opacity(0.75))
+                .background(UITheme.bgDark.opacity(0.85))
                 .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
 
-                Spacer(minLength: 2)
+                Spacer(minLength: 4)
 
-                HStack(spacing: 2.5) {
-                    drawerTriggerButton(id: 1, symbol: "hexagon.fill", title: "4×7")
-                    drawerTriggerButton(id: 2, symbol: "shield.lefthalf.filled", title: "Khay \(craftedBiSCount)/\(totalBiS)")
-                    drawerTriggerButton(id: 3, symbol: "cart.fill", title: "Đi chợ")
-                    drawerTriggerButton(id: 4, symbol: "arrow.triangle.2.circlepath", title: "Đổi")
-                    drawerTriggerButton(id: 5, symbol: "sparkles", title: "Pro")
-                }
+                Text(UITheme.cleanText(step.levelAction))
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundColor(UITheme.accentCyan)
+                    .lineLimit(1)
             }
 
-            // Horizontal Pointy-Top Hexagon Champion Strip
+            // Carries-First Pointy-Top Hexagon Champion Strip
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    ForEach(step.unitApis, id: \.self) { api in
+                    ForEach(orderedApis, id: \.self) { api in
                         if let u = store.db.unitsByApi[api] {
                             let isOwned = store.ownedUnitApis.contains(api)
                             let inShop = inShopApiSet.contains(api)
@@ -360,7 +376,7 @@ public struct OverlayRootView: View {
                                         db: store.db,
                                         isInShop: inShop,
                                         highlightLabel: "MUA",
-                                        avatarSize: 35,
+                                        avatarSize: 36,
                                         showName: true,
                                         isThreeStar: threeStar
                                     )
@@ -383,45 +399,40 @@ public struct OverlayRootView: View {
                 .padding(.horizontal, 2)
             }
 
-            // Compact Trait Micro-Badges + Tactical Level/Roll Footer Strip
+            // Trait Badges + Tempo Roll Summary
             let activeTraits = store.db.activeTraits(for: step.unitApis)
-            if !activeTraits.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 3.5) {
-                        ForEach(activeTraits.prefix(6)) { badge in
-                            TraitHexBadgeView(badge: badge, showName: false)
+            HStack(spacing: 4) {
+                if !activeTraits.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 3.5) {
+                            ForEach(activeTraits.prefix(5)) { badge in
+                                TraitHexBadgeView(badge: badge, showName: false)
+                            }
                         }
-                        Spacer(minLength: 2)
-                        Text(UITheme.cleanText(step.levelAction))
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundColor(UITheme.accentCyan)
-                            .lineLimit(1)
-                        Text("·")
-                            .foregroundColor(.white.opacity(0.3))
-                        Text(UITheme.cleanText(step.rollAction))
-                            .font(.system(size: 9, weight: .medium))
-                            .foregroundColor(rollColor(for: step.rollTone))
-                            .lineLimit(1)
                     }
                 }
-            } else {
-                HStack(spacing: 6) {
-                    Text(UITheme.cleanText(step.levelAction))
-                        .font(.system(size: 9.2, weight: .semibold))
-                        .foregroundColor(UITheme.accentCyan)
-                        .lineLimit(1)
-                    Text("·")
-                        .foregroundColor(.white.opacity(0.3))
-                    Text(UITheme.cleanText(step.rollAction))
-                        .font(.system(size: 9.2, weight: .medium))
-                        .foregroundColor(rollColor(for: step.rollTone))
-                        .lineLimit(1)
-                    Spacer(minLength: 2)
-                }
+                Spacer(minLength: 4)
+                Text(UITheme.cleanText(step.rollAction))
+                    .font(.system(size: 9.2, weight: .semibold))
+                    .foregroundColor(rollColor(for: step.rollTone))
+                    .lineLimit(1)
             }
+
+            // Full-Width 5-Tab Bar (Readable, Zero-Clutter Mobalytics Navigation)
+            HStack(spacing: 3.5) {
+                drawerTriggerButton(id: 1, symbol: "hexagon.fill", title: "Bàn 4×7")
+                drawerTriggerButton(id: 2, symbol: "shield.lefthalf.filled", title: isItemProgressVisible ? "Đồ \(craftedBiSCount)/\(totalBiS)" : "Đồ & Chợ")
+                drawerTriggerButton(id: 3, symbol: "book.pages.fill", title: "Giáo Án")
+                drawerTriggerButton(id: 4, symbol: "arrow.triangle.2.circlepath", title: "Đổi Bài")
+                drawerTriggerButton(id: 5, symbol: "sparkles", title: "Xoay Pro")
+            }
+            .padding(2.5)
+            .background(UITheme.bgDark.opacity(0.9))
+            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
+            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
-        .padding(7.5)
-        .background(UITheme.cardBg.opacity(0.95))
+        .padding(8)
+        .background(UITheme.cardBg.opacity(0.96))
         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.65))
         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
@@ -429,20 +440,21 @@ public struct OverlayRootView: View {
     private func drawerTriggerButton(id: Int, symbol: String, title: String) -> some View {
         let active = store.activeOverlayTab == id
         return Button(action: { store.selectOverlayTab(id) }) {
-            HStack(spacing: 2.5) {
+            HStack(spacing: 3) {
                 Image(systemName: symbol)
-                    .font(.system(size: 8, weight: .semibold))
+                    .font(.system(size: 8.2, weight: .semibold))
                 Text(title)
-                    .font(.system(size: 8.8, weight: active ? .bold : .semibold))
+                    .font(.system(size: 9.2, weight: active ? .bold : .semibold))
+                    .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3.8)
-            .background(active ? UITheme.appleBlue : UITheme.sidebarBg)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4.5)
+            .background(active ? UITheme.appleBlue : UITheme.sidebarBg.opacity(0.65))
             .foregroundColor(active ? .white : UITheme.platinum.opacity(0.76))
             .overlay(
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(active ? UITheme.accentCyan.opacity(0.65) : UITheme.cardBorder, lineWidth: 0.6)
+                    .strokeBorder(active ? UITheme.accentCyan.opacity(0.55) : Color.clear, lineWidth: 0.6)
             )
             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
         }
@@ -504,10 +516,166 @@ public struct OverlayRootView: View {
             if !store.recommendation.unlockTasks.isEmpty {
                 UnlockMiniStripView(store: store)
             }
+
+            if !store.activePlaybook.positioningTips.isEmpty {
+                VStack(alignment: .leading, spacing: 3.5) {
+                    Label("Mẹo xếp bài cao thủ", systemImage: "viewfinder")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundColor(UITheme.accentCyan)
+                    ForEach(store.activePlaybook.positioningTips.prefix(2), id: \.self) { tip in
+                        Text("· \(UITheme.cleanText(tip))")
+                            .font(.system(size: 9.2))
+                            .foregroundColor(.white.opacity(0.84))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(7.5)
+                .background(UITheme.cardBg)
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
         }
     }
 
-    // MARK: - Drawer 2: Smart Item Tray (BiS Checklist 0/3 + Component Tracker + Recipe Matrix)
+    // MARK: - Drawer 2: Đồ & Chợ (Combined Smart Item Tray + Carousel Priority)
+
+    private func drawerCombinedItemsAndCarouselView(step: CompStepPlan) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 3) {
+                itemsSubPill(0, symbol: "shield.lefthalf.filled", title: "Khay Đồ Chuẩn")
+                itemsSubPill(1, symbol: "cart.fill", title: "Đi Chợ & Lịch Cấp")
+            }
+            .padding(2.5)
+            .background(UITheme.bgDark)
+            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.5))
+            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+
+            if itemsSubTab == 0 {
+                drawerSmartItemTrayView(step: step)
+            } else {
+                drawerCarouselAndLevelingView(step: step)
+            }
+        }
+    }
+
+    private func itemsSubPill(_ id: Int, symbol: String, title: String) -> some View {
+        let active = itemsSubTab == id
+        return Button(action: { itemsSubTab = id }) {
+            HStack(spacing: 3.5) {
+                Image(systemName: symbol).font(.system(size: 8.5, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 9.8, weight: active ? .bold : .medium))
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4.5)
+            .background(active ? UITheme.appleBlue : Color.clear)
+            .foregroundColor(active ? .white : .white.opacity(0.68))
+            .clipShape(RoundedRectangle(cornerRadius: 5.5, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Drawer 3: Giáo Án Cao Thủ (Challenger Playbook Tactical Briefing)
+
+    private func drawerChallengerPlaybookView(step: CompStepPlan) -> some View {
+        let pb = store.activePlaybook
+        return ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 7) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        TierBadgeView(tier: pb.tier.isEmpty ? activeCompTier : pb.tier, size: 22)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(pb.title)
+                                .font(.system(size: 11.5, weight: .bold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                            Text("\(pb.authorTag) · \(pb.playstyle.rawValue)")
+                                .font(.system(size: 9.2, weight: .medium))
+                                .foregroundColor(UITheme.champagne)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                    }
+                    if !pb.generalNote.isEmpty {
+                        Text(UITheme.cleanText(pb.generalNote))
+                            .font(.system(size: 9.5))
+                            .foregroundColor(.white.opacity(0.75))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(8)
+                .background(UITheme.cardBg)
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(UITheme.champagne.opacity(0.32), lineWidth: 0.7))
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+                if !step.checklist.isEmpty {
+                    playbookBriefingBox(
+                        title: "Việc cần làm ở \(step.title) (\(step.stageHint))",
+                        symbol: "checklist",
+                        tint: UITheme.accentCyan,
+                        bullets: step.checklist
+                    )
+                }
+
+                if !pb.commitWhen.isEmpty {
+                    playbookBriefingBox(
+                        title: "Khi nào chốt bài (Commit)",
+                        symbol: "checkmark.seal.fill",
+                        tint: UITheme.emerald,
+                        bullets: pb.commitWhen
+                    )
+                }
+
+                if !pb.avoidWhen.isEmpty {
+                    playbookBriefingBox(
+                        title: "Bẫy phải né (Avoid)",
+                        symbol: "exclamationmark.triangle.fill",
+                        tint: UITheme.crimson,
+                        bullets: pb.avoidWhen
+                    )
+                }
+
+                if !pb.unlockSecrets.isEmpty {
+                    playbookBriefingBox(
+                        title: "Mẹo Mở Khóa Set 19",
+                        symbol: "lock.open.fill",
+                        tint: UITheme.champagne,
+                        bullets: pb.unlockSecrets
+                    )
+                }
+
+                if !pb.pivotRoutes.isEmpty {
+                    playbookBriefingBox(
+                        title: "Hướng xoay bài (Pivot)",
+                        symbol: "arrow.triangle.branch",
+                        tint: UITheme.appleBlue,
+                        bullets: pb.pivotRoutes
+                    )
+                }
+            }
+        }
+        .frame(maxHeight: 330)
+    }
+
+    private func playbookBriefingBox(title: String, symbol: String, tint: Color, bullets: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(title, systemImage: symbol)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundColor(tint)
+            ForEach(bullets, id: \.self) { line in
+                Text("· \(UITheme.cleanText(line))")
+                    .font(.system(size: 9.5))
+                    .foregroundColor(.white.opacity(0.88))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+        .background(tint.opacity(0.08))
+        .overlay(RoundedRectangle(cornerRadius: 8.5, style: .continuous).strokeBorder(tint.opacity(0.32), lineWidth: 0.65))
+        .clipShape(RoundedRectangle(cornerRadius: 8.5, style: .continuous))
+    }
 
     private func drawerSmartItemTrayView(step: CompStepPlan) -> some View {
         let entries = bisChecklistEntries
@@ -724,7 +892,7 @@ public struct OverlayRootView: View {
 
             // Carry BiS + Cầm Đồ Hộ
             StepItemHoldersCard(store: store, step: step) {
-                store.selectOverlayTab(2)
+                itemsSubTab = 0
             }
 
             // Stage Leveling Schedule
@@ -770,11 +938,35 @@ public struct OverlayRootView: View {
         }
     }
 
-    // MARK: - Drawer 4: Comps Tier List Switcher (Mobalytics Hexagon Cards)
+    // MARK: - Drawer 4: Comps Tier List & Curated Playbooks Switcher
 
     private var drawerCompsSwitcherView: some View {
         let q = MetaDatabase.normalize(compSearchQuery)
+        let curatedPlaybooks = store.db.curatedPlaybooks.filter { pb in
+            let styleMatch: Bool = {
+                switch compFilterMode {
+                case "curated", "all": return true
+                case "S": return pb.tier.hasPrefix("S")
+                case "A": return pb.tier.hasPrefix("A")
+                case "Fast 8": return pb.playstyle == .fast8
+                case "Fast 9": return pb.playstyle == .fast9
+                case "Reroll": return pb.playstyle == .reroll6 || pb.playstyle == .reroll7
+                default: return true
+                }
+            }()
+            guard styleMatch else { return false }
+            if q.isEmpty { return true }
+            if MetaDatabase.normalize(pb.title + " " + pb.authorTag).contains(q) { return true }
+            return (pb.stages.last?.unitApis ?? []).contains { api in
+                guard let u = store.db.unitsByApi[api] else { return false }
+                return MetaDatabase.normalize(u.nameVI + " " + u.nameEN + " " + u.traitsVI.joined(separator: " ")).contains(q)
+            }
+        }
+        let curatedLinkedCompIds = Set(curatedPlaybooks.compactMap(\.linkedCompId))
+
         let filteredComps = store.db.snapshot.comps.filter { comp in
+            if compFilterMode == "curated" { return false }
+            if curatedLinkedCompIds.contains(comp.id) { return false }
             let filterMatch: Bool = {
                 switch compFilterMode {
                 case "S": return comp.tier == "S"
@@ -797,11 +989,12 @@ public struct OverlayRootView: View {
         }
 
         return VStack(alignment: .leading, spacing: 7) {
-            MacSearchField("Tìm tên đội hình, tướng, tộc hệ...", text: $compSearchQuery, width: 392)
+            MacSearchField("Tìm giáo án, tên đội hình, tướng...", text: $compSearchQuery, width: 404)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                     compFilterChip("Tất cả", key: "all")
+                    compFilterChip("★ Giáo Án", key: "curated")
                     compFilterChip("Hạng S", key: "S")
                     compFilterChip("Hạng A", key: "A")
                     compFilterChip("Fast 8", key: "Fast 8")
@@ -812,10 +1005,84 @@ public struct OverlayRootView: View {
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 6) {
+                    ForEach(curatedPlaybooks) { pb in
+                        let isPinned = store.activePlaybook.id == pb.id || store.activePlaybook.title == pb.title
+                        let carryMap = Dictionary(pb.carries.map { ($0.unitApi, $0.itemsVI) }, uniquingKeysWith: { a, _ in a })
+                        let finalApis = carriesFirstOrder(pb.stages.last?.unitApis ?? [], carries: pb.carries)
+                        let pbIsReroll = pb.playstyle == .reroll6 || pb.playstyle == .reroll7
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 7) {
+                                TierBadgeView(tier: pb.tier.hasPrefix("S") ? "S" : pb.tier, size: 22)
+
+                                VStack(alignment: .leading, spacing: 1.5) {
+                                    HStack(spacing: 4.5) {
+                                        Text(pb.title)
+                                            .font(.system(size: 11.2, weight: .bold))
+                                            .foregroundColor(UITheme.platinum)
+                                            .lineLimit(1)
+                                        Text("★ GIÁO ÁN")
+                                            .font(.system(size: 7.5, weight: .black))
+                                            .padding(.horizontal, 4.5).padding(.vertical, 1.5)
+                                            .background(UITheme.champagne.opacity(0.22))
+                                            .foregroundColor(UITheme.champagne)
+                                            .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                                    }
+                                    Text("\(pb.playstyle.rawValue) · \(pb.authorTag)")
+                                        .font(.system(size: 9))
+                                        .foregroundColor(UITheme.champagne.opacity(0.86))
+                                        .lineLimit(1)
+                                }
+
+                                Spacer(minLength: 4)
+
+                                Button(action: {
+                                    store.savePlaybook(pb, activate: true)
+                                    store.selectOverlayTab(0)
+                                }) {
+                                    Text(isPinned ? "Đang ghim" : "Ghim bài")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(isPinned ? UITheme.emerald.opacity(0.2) : UITheme.champagne)
+                                        .foregroundColor(isPinned ? UITheme.emerald : UITheme.bgDark)
+                                        .clipShape(RoundedRectangle(cornerRadius: 5.5, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
+
+                            HStack(spacing: 5) {
+                                ForEach(finalApis.prefix(8), id: \.self) { api in
+                                    if let u = store.db.unitsByApi[api] {
+                                        let items = carryMap[api] ?? []
+                                        VisualUnitTile(
+                                            unit: u,
+                                            itemNamesVI: items,
+                                            db: store.db,
+                                            isInShop: false,
+                                            avatarSize: 31,
+                                            showName: false,
+                                            isThreeStar: pbIsReroll && carryMap[api] != nil
+                                        )
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                            }
+                        }
+                        .padding(8)
+                        .background(isPinned ? UITheme.emerald.opacity(0.08) : UITheme.cardBg)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                                .strokeBorder(isPinned ? UITheme.emerald.opacity(0.45) : UITheme.champagne.opacity(0.32), lineWidth: 0.7)
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 8.5, style: .continuous))
+                    }
+
                     ForEach(filteredComps.prefix(32)) { comp in
-                        let isPinned = store.activePlaybook.title == comp.title
+                        let isPinned = store.activePlaybook.linkedCompId == comp.id || store.activePlaybook.title == comp.title
                         let carryMap = Dictionary(comp.carries.map { ($0.unitApi, $0.itemsVI) }, uniquingKeysWith: { a, _ in a })
                         let compIsReroll = comp.style.lowercased().contains("reroll")
+                        let orderedUnits = carriesFirstOrder(comp.unitApis, carries: comp.carries)
 
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 7) {
@@ -850,7 +1117,7 @@ public struct OverlayRootView: View {
                             }
 
                             HStack(spacing: 5) {
-                                ForEach(comp.unitApis.prefix(8), id: \.self) { api in
+                                ForEach(orderedUnits.prefix(8), id: \.self) { api in
                                     if let u = store.db.unitsByApi[api] {
                                         let items = carryMap[api] ?? []
                                         VisualUnitTile(
@@ -1875,8 +2142,20 @@ private struct OverlaySettingsPopover: View {
             Toggle("Tự làm mờ khi giao tranh", isOn: $store.autoDimInCombat)
                 .font(.system(size: 11))
 
+            Toggle("Tự thu gọn khi giao tranh", isOn: $store.autoCollapseInCombat)
+                .font(.system(size: 11))
+
             Toggle("Quét toàn màn hình (tỉ lệ lạ)", isOn: $store.allowFullScreenFallback)
                 .font(.system(size: 11))
+
+            HStack(spacing: 6) {
+                Text("Góc neo:").font(.system(size: 11)).foregroundColor(.secondary)
+                Spacer()
+                Button("Góc Trái") { store.onSnapCornerRequested?(true) }
+                    .font(.system(size: 10.5))
+                Button("Góc Phải") { store.onSnapCornerRequested?(false) }
+                    .font(.system(size: 10.5))
+            }
 
             Divider()
             HStack(spacing: 6) {
@@ -1884,10 +2163,14 @@ private struct OverlaySettingsPopover: View {
                     showSettingsPopover = false
                     store.toggleCalibrationMode()
                 }
-                Button(store.isSyncingMeta ? "Đang đồng bộ..." : "Cập nhật Meta") {
+                Button(store.isSyncingMeta ? "Đang đồng bộ..." : "Cập nhật") {
                     Task { await store.syncLatestMetaNow(silent: false) }
                 }
-                Button(store.demoController.isVisible ? "Đóng giả lập" : "Test OCR") {
+                Button("Web") {
+                    showSettingsPopover = false
+                    store.openWebPortal()
+                }
+                Button(store.demoController.isVisible ? "Đóng mẫu" : "Test OCR") {
                     showSettingsPopover = false
                     if store.demoController.isVisible { store.demoController.closeWindow() }
                     else {

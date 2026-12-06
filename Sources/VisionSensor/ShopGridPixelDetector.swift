@@ -1,14 +1,18 @@
 import Foundation
 import CoreGraphics
+import CoreVideo
+import CoreImage
 import TFTDomain
 
 public struct HUDFrameFingerprint: Equatable, Sendable {
     public let shopBuckets: [UInt8]
     public let centerBuckets: [UInt8]
+    public let topBuckets: [UInt8]
 
-    public init(shopBuckets: [UInt8], centerBuckets: [UInt8]) {
+    public init(shopBuckets: [UInt8], centerBuckets: [UInt8], topBuckets: [UInt8] = []) {
         self.shopBuckets = shopBuckets
         self.centerBuckets = centerBuckets
+        self.topBuckets = topBuckets
     }
 
     public static func meanAbsDiff(_ a: [UInt8], _ b: [UInt8]) -> Double {
@@ -43,7 +47,55 @@ public enum ShopGridPixelDetector {
 
         ctx.interpolationQuality = .low
         ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: sampleW, height: sampleH))
+        return buildFingerprint(fromTopDownLuma: buf, width: sampleW, height: sampleH)
+    }
 
+    /// Zero-GPU direct BGRA pointer sampling (< 0.05ms CPU) directly from a ScreenCaptureKit `CVPixelBuffer`
+    /// so unchanged frames skip `CIContext.createCGImage` Metal blits and Vision OCR completely.
+    public static func computeFingerprint(in pixelBuffer: CVPixelBuffer, topTrimRatio: Double = 0.0) -> HUDFrameFingerprint? {
+        let format = CVPixelBufferGetPixelFormatType(pixelBuffer)
+        let width = CVPixelBufferGetWidth(pixelBuffer)
+        let height = CVPixelBufferGetHeight(pixelBuffer)
+        guard width >= 64, height >= 32 else { return nil }
+
+        let sampleW = 64
+        let sampleH = 32
+        let trimRows = Int(Double(height) * max(0.0, min(0.15, topTrimRatio)))
+        let effH = max(32, height - trimRows)
+
+        if format == kCVPixelFormatType_32BGRA {
+            CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+            defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+            guard let base = CVPixelBufferGetBaseAddress(pixelBuffer) else { return nil }
+            let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
+            let ptr = base.assumingMemoryBound(to: UInt8.self)
+
+            var buf = [UInt8](repeating: 0, count: sampleW * sampleH)
+            for vy in 0..<sampleH {
+                let srcY = min(height - 1, trimRows + Int((Double(vy) + 0.5) / Double(sampleH) * Double(effH)))
+                let rowOffset = srcY * bytesPerRow
+                for vx in 0..<sampleW {
+                    let srcX = min(width - 1, Int((Double(vx) + 0.5) / Double(sampleW) * Double(width)))
+                    let px = rowOffset + srcX * 4
+                    let b = Int(ptr[px])
+                    let g = Int(ptr[px + 1])
+                    let r = Int(ptr[px + 2])
+                    buf[vy * sampleW + vx] = UInt8((r * 77 + g * 150 + b * 29) >> 8)
+                }
+            }
+            return buildFingerprint(fromTopDownLuma: buf, width: sampleW, height: sampleH)
+        }
+
+        // Fallback for non-BGRA pixel formats
+        let ciImg = CIImage(cvPixelBuffer: pixelBuffer)
+        let ctx = CIContext(options: [.cacheIntermediates: false])
+        guard let cgImg = ctx.createCGImage(ciImg, from: CGRect(x: 0, y: 0, width: width, height: height - trimRows)) else {
+            return nil
+        }
+        return computeFingerprint(in: cgImg)
+    }
+
+    private static func buildFingerprint(fromTopDownLuma buf: [UInt8], width sampleW: Int, height sampleH: Int) -> HUDFrameFingerprint {
         // Shop card + Lv/Gold band: rows 26..<32 (~yTop 0.81..1.00), cols 10..<55 (~x 0.16..0.86)
         var shop: [UInt8] = []
         shop.reserveCapacity(45)
@@ -76,7 +128,19 @@ public enum ShopGridPixelDetector {
             }
         }
 
-        return HUDFrameFingerprint(shopBuckets: shop, centerBuckets: center)
+        // Top Stage / Clock indicator band: 8 pooled buckets across rows 0..<3, cols 24..<40
+        var top: [UInt8] = []
+        top.reserveCapacity(8)
+        for rx in 0..<8 {
+            let x0 = 24 + rx * 2
+            var s = 0
+            for y in 0..<min(3, sampleH) {
+                s += Int(buf[y * sampleW + x0]) + Int(buf[y * sampleW + x0 + 1])
+            }
+            top.append(UInt8(s / 6))
+        }
+
+        return HUDFrameFingerprint(shopBuckets: shop, centerBuckets: center, topBuckets: top)
     }
 
     /// Detects the 5-slot TFT Shop card strip in the bottom 19% of any captured game CGImage
@@ -145,13 +209,24 @@ public enum ShopGridPixelDetector {
                     continue
                 }
 
-                // Gutters should be darker than the midpoints of all 5 cards
+                // Every individual gutter j must be noticeably darker than both adjacent cards
+                // to prevent random board/arena textures from producing a false shop grid lock.
                 var gutterSum = 0.0
+                var allGuttersValid = true
                 for j in 0..<4 {
                     let gx = g0 + j * stride
                     let localMin = min(colLuma[gx - 1], min(colLuma[gx], colLuma[gx + 1]))
+                    let leftMid = g0 - stride + j * stride + stride / 2
+                    let rightMid = g0 + j * stride + stride / 2
+                    let leftLuma = (colLuma[leftMid - 2] + colLuma[leftMid] + colLuma[leftMid + 2]) / 3.0
+                    let rightLuma = (colLuma[rightMid - 2] + colLuma[rightMid] + colLuma[rightMid + 2]) / 3.0
+                    if min(leftLuma, rightLuma) - localMin < 8.0 {
+                        allGuttersValid = false
+                        break
+                    }
                     gutterSum += localMin
                 }
+                guard allGuttersValid else { continue }
                 let gutterAvg = gutterSum / 4.0
 
                 var centerSum = 0.0
@@ -171,7 +246,7 @@ public enum ShopGridPixelDetector {
         }
 
         // Require meaningful visual contrast between card interiors and dark separators
-        guard bestScore >= 10.0, bestStride > 0 else { return nil }
+        guard bestScore >= 18.0, bestStride > 0 else { return nil }
 
         let strideNorm = Double(bestStride) / Double(sampleW)
         let firstCenterNormX = (Double(bestG0) - Double(bestStride) * 0.5) / Double(sampleW)
@@ -200,7 +275,7 @@ public enum ShopGridPixelDetector {
         let clampedBottom = min(0.996, max(0.90, cardBottomNormY))
         let resolvedTop = abs((clampedBottom - cardTopNormY) - aspectH) < 0.035 ? cardTopNormY : (clampedBottom - aspectH)
 
-        let confidence = min(0.95, max(0.65, 0.55 + bestScore / 45.0))
+        let confidence = min(0.84, max(0.65, 0.55 + bestScore / 55.0))
         return DetectedShopGridBounds(
             firstSlotCenterNormX: firstCenterNormX,
             slotStrideNormX: strideNorm,

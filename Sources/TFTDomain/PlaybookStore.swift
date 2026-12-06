@@ -6,10 +6,8 @@ public final class PlaybookStore: Sendable {
     }
 
     public static func loadOrSeedDefault(snapshot: MetaSnapshot) -> [UserPlaybook] {
-        if FileManager.default.fileExists(atPath: storageURL.path),
-           let data = try? Data(contentsOf: storageURL),
-           let list = try? JSONDecoder().decode([UserPlaybook].self, from: data),
-           !list.isEmpty {
+        let list = TFTLocalDatabase.shared.loadUserPlaybooks()
+        if !list.isEmpty {
             return list
         }
         let seeded = defaultSeedPlaybooks(snapshot: snapshot)
@@ -18,14 +16,17 @@ public final class PlaybookStore: Sendable {
     }
 
     public static func saveAll(_ playbooks: [UserPlaybook]) throws {
-        let enc = JSONEncoder()
-        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try enc.encode(playbooks)
-        try data.write(to: storageURL, options: .atomic)
+        try TFTLocalDatabase.shared.saveUserPlaybooks(playbooks)
     }
 
-    /// Converts any `MetaCompRecord` (with full Lv4 -> Lv9 MetaTFT steps!) into an editable `UserPlaybook`.
+    /// Converts any `MetaCompRecord` into an editable `UserPlaybook`, preferring multi-source curated Challenger guides when linked.
     public static func makePlaybook(from comp: MetaCompRecord) -> UserPlaybook {
+        let curatedPool = TFTLocalDatabase.shared.loadCuratedPlaybooks()
+        if let matchedCurated = curatedPool.first(where: { $0.linkedCompId == comp.id }) {
+            var copy = matchedCurated
+            copy.updatedAt = Date()
+            return copy
+        }
         let style: PlaystyleKind
         switch comp.style {
         case "Fast 9": style = .fast9
@@ -142,6 +143,11 @@ public final class PlaybookStore: Sendable {
     }
 
     public static func defaultSeedPlaybooks(snapshot: MetaSnapshot) -> [UserPlaybook] {
+        let bundled = TFTLocalDatabase.loadBundledCuratedPlaybooks()
+        if !bundled.isEmpty {
+            return bundled
+        }
+
         let lilbearCarries: [CarryBuild] = [
             CarryBuild(unitApi: "DA_Smeech19", unitNameVI: "Smeech", itemsVI: ["Móng Vuốt Sterak", "Áo Choàng Bóng Tối", "Quyền Năng Khổng Lồ"]),
             CarryBuild(unitApi: "DA_Sona19", unitNameVI: "Sona", itemsVI: ["Bùa Xanh", "Mũ Thích Nghi", "Trượng Hư Vô"]),

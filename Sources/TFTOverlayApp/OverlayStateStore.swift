@@ -36,6 +36,7 @@ public final class OverlayStateStore: ObservableObject {
     @Published public var isCalibratingHUD: Bool = false
     @Published public var calibrationProfile: HUDCalibrationProfile
     @Published public var autoDimInCombat: Bool = true
+    @Published public var autoCollapseInCombat: Bool = false
     @Published public var isCombatPhaseLikely: Bool = false
     @Published public var hasScreenPermission: Bool
     @Published public var allowFullScreenFallback: Bool = false
@@ -51,7 +52,7 @@ public final class OverlayStateStore: ObservableObject {
 
     // Cloud Licensing, Freemium Gate & Rolldown Math State
     @Published public var licenseStatus: LicenseStatus? = nil
-    @Published public var cloudServerURL: String = "http://127.0.0.1:4310"
+    @Published public var cloudServerURL: String = "http://tftoverlay.189.31.41.118.sslip.io"
     @Published public var isActivatingLicense: Bool = false
     @Published public var proTrialState: DailyProTrialState
     @Published public var ownedCarryCopies: Int = 0
@@ -67,6 +68,7 @@ public final class OverlayStateStore: ObservableObject {
     public var onSpatialFrameChanged: ((CGRect?) -> Void)?
     public var onGhostModeChanged: ((Bool) -> Void)?
     public var onCalibrationModeChanged: ((Bool) -> Void)?
+    public var onSnapCornerRequested: ((Bool) -> Void)?
 
     private var pollingTask: Task<Void, Never>?
     private var autoSyncTask: Task<Void, Never>?
@@ -87,11 +89,12 @@ public final class OverlayStateStore: ObservableObject {
     public var shouldShowSpatialPanel: Bool {
         guard enableSpatialOverlay else { return false }
         if isCalibratingHUD { return true }
+        if isCombatPhaseLikely && recommendation.augmentAdvices.isEmpty { return false }
         let activeStage = telemetry.stage?.label ?? "aug"
         return recommendation.spatialMarkers.contains { marker in
             switch marker.payload {
             case .shopCard:
-                return true
+                return !isCombatPhaseLikely
             case .augmentCard:
                 return dismissedAugmentsForStage != activeStage
             }
@@ -227,7 +230,7 @@ public final class OverlayStateStore: ObservableObject {
     }
 
     public func useMetaCompImmediately(_ comp: MetaCompRecord) {
-        if let existing = playbooks.first(where: { $0.title == comp.title }) {
+        if let existing = playbooks.first(where: { $0.linkedCompId == comp.id || $0.title == comp.title }) {
             activatePlaybook(id: existing.id, alsoCopyCode: true)
             return
         }
@@ -366,7 +369,7 @@ public final class OverlayStateStore: ObservableObject {
         let w = Double(targetGameCocoaFrame?.width ?? 2560)
         let h = Double(targetGameCocoaFrame?.height ?? 1440)
         var fresh = HUDCalibrationProfile.unrealDefault(winW: w, winH: h, uiScale: unrealUIScale)
-        fresh.lockedShopBounds = telemetry.detectedShopBounds
+        fresh.lockedShopBounds = nil
         calibrationProfile = fresh
         HUDCalibrationStore.saveProfile(fresh)
         showToast("Đã đặt lại vị trí chuẩn cho \(fresh.resolutionKey)")
@@ -379,6 +382,7 @@ public final class OverlayStateStore: ObservableObject {
         calibrationProfile.shopOffsetX = 0
         calibrationProfile.shopOffsetY = 0
         calibrationProfile.shopWidthScale = 1.0
+        calibrationProfile.augmentOffsetX = 0
         calibrationProfile.augmentOffsetY = 0
         calibrationProfile = HUDGeometryResolver.refine(
             profile: calibrationProfile,
@@ -414,7 +418,7 @@ public final class OverlayStateStore: ObservableObject {
 
     public func openWebPortal() {
         let clean = cloudServerURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let url = URL(string: clean.isEmpty ? "http://127.0.0.1:4310" : clean) {
+        if let url = URL(string: clean.isEmpty ? "http://tftoverlay.189.31.41.118.sslip.io" : clean) {
             NSWorkspace.shared.open(url)
         }
     }
@@ -585,11 +589,61 @@ public final class OverlayStateStore: ObservableObject {
 
     // MARK: - OCR Scan & Live Geometry Refinement
 
+    private func checkPostGameStatsIfNeededSilent() {
+        let url = PostGameAnalyzer.defaultEoGFileURL
+        let prevMod = lastEoGModDate
+        let prevGameId = lastEoGGameId
+        let prefName = preferredRiotName
+        let pb = activePlaybook
+        let timeline = currentMatchTimeline
+        let database = db
+
+        Task.detached(priority: .utility) { [weak self] in
+            guard FileManager.default.fileExists(atPath: url.path),
+                  let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) else {
+                return
+            }
+            let modDate = attrs[.modificationDate] as? Date
+            if let modDate, modDate == prevMod {
+                return
+            }
+            guard let data = try? Data(contentsOf: url),
+                  let report = PostGameAnalyzer.parseEoGFile(
+                    data: data,
+                    preferredRiotName: prefName,
+                    activePlaybook: pb,
+                    timeline: timeline,
+                    db: database
+                  ) else {
+                return
+            }
+            if report.id == prevGameId {
+                await MainActor.run { [weak self] in
+                    self?.lastEoGModDate = modDate
+                }
+                return
+            }
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.lastEoGModDate = modDate
+                self.lastEoGGameId = report.id
+                self.postGameHistory.removeAll { $0.id == report.id }
+                self.postGameHistory.insert(report, at: 0)
+                PostGameAnalyzer.saveHistory(self.postGameHistory)
+                if !self.postGameHistory.isEmpty {
+                    self.showToast("Đã chấm điểm ván đấu: Top \(report.placement) • Hạng \(report.grade)")
+                }
+            }
+        }
+    }
+
     public func performSingleScan() async {
-        hasScreenPermission = ScreenVisionService.hasScreenCapturePermission()
         scanCycleCounter += 1
+        if !hasScreenPermission || scanCycleCounter % 15 == 1 {
+            hasScreenPermission = ScreenVisionService.hasScreenCapturePermission()
+        }
         if scanCycleCounter % 5 == 0 {
-            reloadPostGameStatsFromDisk(silent: true)
+            checkPostGameStatsIfNeededSilent()
         }
 
         if demoController.isVisible, let cgImg = demoController.captureRenderedCGImage() {
@@ -657,9 +711,14 @@ public final class OverlayStateStore: ObservableObject {
         if merged.gold == nil { merged.gold = telemetry.gold }
 
         let shopVisibleInFrame = !incoming.shopUnits.isEmpty || incoming.detectedShopBounds != nil
+        let prevCombat = isCombatPhaseLikely
         let nextCombat = autoDimInCombat && targetFrame != nil && !shopVisibleInFrame && incoming.matchedAugments.isEmpty
-        if isCombatPhaseLikely != nextCombat {
+        if prevCombat != nextCombat {
             isCombatPhaseLikely = nextCombat
+            if autoCollapseInCombat && nextCombat != isCollapsed {
+                isCollapsed = nextCombat
+                onCollapseChanged?(nextCombat)
+            }
         }
 
         if merged.isSemanticallyEqual(to: telemetry) && merged.detectedShopBounds == telemetry.detectedShopBounds {

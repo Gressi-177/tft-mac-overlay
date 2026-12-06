@@ -36,11 +36,26 @@ public final class FloatingOverlayPanel: NSPanel {
         let oldFrame = self.frame
         let screenVisible = self.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1920, height: 1080)
         let topY = min(screenVisible.maxY - 6, oldFrame.maxY)
-        let rightX = min(screenVisible.maxX - 8, max(screenVisible.minX + width + 8, oldFrame.maxX))
         let newY = max(screenVisible.minY + 8, topY - height)
-        let newOrigin = NSPoint(x: rightX - width, y: newY)
-        let newFrame = NSRect(origin: newOrigin, size: NSSize(width: width, height: height))
-        self.setFrame(newFrame, display: true, animate: false)
+        let newX: CGFloat
+        if oldFrame.midX <= screenVisible.midX {
+            newX = max(screenVisible.minX + 8, min(screenVisible.maxX - width - 8, oldFrame.minX))
+        } else {
+            let rightX = min(screenVisible.maxX - 8, max(screenVisible.minX + width + 8, oldFrame.maxX))
+            newX = rightX - width
+        }
+        let newFrame = NSRect(origin: NSPoint(x: newX, y: newY), size: NSSize(width: width, height: height))
+        if self.frame != newFrame {
+            self.setFrame(newFrame, display: true, animate: false)
+        }
+    }
+
+    public func snapToCorner(left: Bool) {
+        let cur = self.frame
+        let screenVisible = self.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1920, height: 1080)
+        let newX = left ? (screenVisible.minX + 14) : (screenVisible.maxX - cur.width - 14)
+        let newY = max(screenVisible.minY + 12, screenVisible.maxY - cur.height - 14)
+        self.setFrameOrigin(NSPoint(x: newX, y: newY))
     }
 
     public func updateSizePreservingTopEdge(width: CGFloat, height: CGFloat, anchorCenter: Bool, animated: Bool = false) {

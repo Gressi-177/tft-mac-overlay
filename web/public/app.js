@@ -1,15 +1,19 @@
+const LOCAL_MY_COMPS_KEY = 'tft_moba_my_comps_v1';
+
 const state = {
   user: null,
   hasActivePro: false,
   plans: [],
   sandboxAllowed: true,
   activeView: 'comps',
+  activeGuideCompId: null,
   db: {
     tftSet: 'TFTSet19',
     totalMatchesAnalyzed: 1563682,
-    counts: { comps: 0, units: 0, items: 0, augments: 0, artifacts: 0, encounters: 0 },
+    counts: { comps: 0, curatedPlaybooks: 0, units: 0, items: 0, augments: 0, artifacts: 0, encounters: 0 },
     components: [],
     comps: [],
+    curatedPlaybooks: [],
     units: [],
     items: [],
     artifacts: [],
@@ -19,17 +23,40 @@ const state = {
     cashoutTables: [],
     earlyOpeners: []
   },
-  compFilters: { query: '', tier: 'all', style: 'all', dmg: 'all', trait: 'all', sort: 'avg' },
+  compSubTab: 'meta', // 'meta' | 'stats' | 'curated' | 'my-comps'
+  compFilters: { query: '', tier: 'all', style: 'all', dmg: 'all', trait: 'all', sort: 'avg', items: [] },
   expandedComps: new Map(), // compId -> stepIndex
+  recDrawerOpen: false,
+  recComponents: [],
+  myComps: [],
+  guideState: { compId: null, stepIdx: null, itemTab: 'carries' },
   unitFilters: { query: '', cost: 'all', tier: 'all', sort: 'avg' },
   itemFilters: { query: '', component: 'all', category: 'all', mode: 'list' },
   augmentFilters: { query: '', rarity: 'all', round: 'all' },
+  artifactQuery: '',
   cashoutId: 'truedamage_bling',
   builder: {
-    cells: new Map(), // "r-c" -> { apiName, star3, items: [] }
+    editingId: null,
+    title: 'Đội Hình Tự Tạo Mùa 19',
+    playstyle: 'Fast 8',
+    notes: '',
+    emblems: 0,
+    activeStage: 'final', // 'early' | 'mid' | 'final'
+    stages: {
+      early: new Map(),
+      mid: new Map(),
+      final: new Map()
+    },
     selectedCellKey: null,
-    paletteMode: 'units',
-    paletteQuery: ''
+    lastClickKey: null,
+    lastClickTs: 0,
+    draggingPayload: null,
+    paletteMode: 'units', // 'units' | 'items'
+    paletteQuery: '',
+    sortBy: 'cost', // 'cost' | 'alpha'
+    costFilter: 'all',
+    traitFilter: 'all',
+    itemCatFilter: 'all'
   },
   flexComponents: [],
   flexHeldUnitApis: [],
@@ -44,18 +71,21 @@ const state = {
 
 const VIEW_LABELS = {
   comps: 'Đội Hình Meta',
+  'comp-guide': 'Giáo Án Đội Hình',
   openers: 'Giàn Trận Đầu Game (Stage 2)',
-  builder: 'Tạo Đội Hình Lục Giác 4×7',
-  flex: 'Gợi Ý Xoay Bài Pro (3 Cột)',
-  smeech: 'Giải Bài Đa Tộc Hệ (Smeech & Jazz)',
+  builder: 'Team Builder Lục Giác 4×7',
+  flex: 'Gợi Ý Xoay Bài Pro',
+  smeech: 'Giải Bài 9 Tộc (Smeech)',
   'ornn-aug': 'Đồ Tạo Tác Ornn & Lõi Meta',
-  gpi: 'Phân Tích Phong Độ 5 Trục (GPI)',
-  database: 'Thư Viện Mùa 19 & Ma Trận Đồ',
-  mac: 'TFTOverlay macOS App',
-  'mac-app': 'TFTOverlay macOS Native App',
-  pricing: 'Nâng Cấp TFTOverlay Plus',
+  gpi: 'Phân Tích GPI 5 Trục',
+  database: 'Thư Viện Mùa 19',
+  'mac-app': 'TFTOverlay macOS App',
+  pricing: 'TFTOverlay Plus',
   account: 'Tài Khoản & Bản Quyền'
 };
+
+const EMPTY_HEX_SVG = `<svg class="hc-empty-svg" viewBox="0 0 56 62" aria-hidden="true"><polygon class="hc-empty-poly" points="28,1.5 54,16 54,46 28,60.5 2,46 2,16"/></svg>`;
+const LOCK_ICON_SVG = `<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
 
 function esc(str) {
   return String(str ?? '')
@@ -71,9 +101,11 @@ function norm(str) {
 
 function showToast(msg) {
   const el = document.getElementById('web-toast');
+  if (!el) return;
   el.textContent = msg;
   el.classList.remove('hidden');
-  setTimeout(() => el.classList.add('hidden'), 2600);
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => el.classList.add('hidden'), 2600);
 }
 
 async function api(url, opts = {}) {
@@ -91,7 +123,11 @@ function formatVND(amount) {
   return amount ? `${Number(amount).toLocaleString('vi-VN')}đ` : '0đ';
 }
 
-function computeActiveTraitsClient(unitObjects) {
+function unitIconFallback(apiName) {
+  return `https://cdn.metatft.com/file/metatft/champions/${String(apiName).toLowerCase()}.png`;
+}
+
+function computeActiveTraitsClient(unitObjects, extraEmblems = 0) {
   const traitByName = new Map((state.db.traits || []).map((t) => [t.nameVI, t]));
   const seen = new Set();
   const counts = new Map();
@@ -119,42 +155,47 @@ function computeActiveTraitsClient(unitObjects) {
       else if (bpIdx === 1 && bps.length >= 3) { tierStyle = 'silver'; tierOrder = 3; }
       else { tierStyle = 'gold'; tierOrder = 2; }
     }
-    out.push({ apiName: t.apiName, nameVI, descVI: t.descVI || '', count, activeBp, breakpoints: bps, tierStyle, tierOrder, iconUrl: t.iconUrl });
+    out.push({ apiName: t.apiName, nameVI, descVI: t.descVI || '', isUnique: Boolean(t.isUnique), count, activeBp, breakpoints: bps, tierStyle, tierOrder, iconUrl: t.iconUrl });
   }
-  return out.sort((a, b) => a.tierOrder - b.tierOrder || b.count - a.count);
+  const nonUniqueActive = out.filter((x) => !x.isUnique).length + extraEmblems;
+  return {
+    list: out.sort((a, b) => a.tierOrder - b.tierOrder || b.count - a.count),
+    nonUniqueActive
+  };
 }
 
 function renderTraitHexPill(tr, compact = false) {
   return `
     <span class="trait-hex-pill ${esc(tr.tierStyle)}" data-tip-trait="${esc(tr.nameVI)}">
       <span class="trait-hex-icon ${esc(tr.tierStyle)}">
-        ${tr.iconUrl ? `<img src="${esc(tr.iconUrl)}" alt="${esc(tr.nameVI)}" loading="lazy"/>` : ''}
+        ${tr.iconUrl ? `<img src="${esc(tr.iconUrl)}" alt="${esc(tr.nameVI)}" loading="lazy" onerror="this.style.display='none'"/>` : ''}
       </span>
       <span>${tr.count}${compact ? '' : ' ' + esc(tr.nameVI)}</span>
     </span>
   `;
 }
 
-function renderHexUnit(u, items = [], { threeStar = false, onBoard = false, isCarry = false } = {}) {
+function renderCircularUnit(u, items = [], { threeStar = false, stars = 1, showName = true, showUnlock = true } = {}) {
+  const starTxt = (threeStar || stars === 3) ? '★★★' : (stars === 2 ? '★★' : '');
+  const unlockTip = u.unlockVI ? `Mở khóa Set 19: ${u.unlockVI}` : 'Tướng Mở Khóa Set 19';
   return `
-    <div class="moba-hex-tile" data-tip-unit="${esc(u.apiName)}">
-      ${threeStar ? `<div class="hex-stars">★★★</div>` : ''}
-      <div class="moba-hex-outer cost-${esc(u.cost)} ${isCarry || u.isCarry ? 'carry-glow' : ''}" ${onBoard ? 'style="width:46px;height:50px;"' : ''}>
-        <div class="moba-hex-inner">
-          <img src="${esc(u.iconUrl)}" alt="${esc(u.nameVI)}" loading="lazy" />
-        </div>
+    <div class="champ-circle-tile" data-tip-unit="${esc(u.apiName)}">
+      ${starTxt ? `<div class="champ-stars-top">${starTxt}</div>` : ''}
+      ${showUnlock && u.isUnlockable ? `<span class="champ-unlock-badge" title="${esc(unlockTip)}">${LOCK_ICON_SVG}</span>` : ''}
+      <div class="champ-circle-frame cost-${esc(u.cost || 1)}">
+        <img src="${esc(u.iconUrl || unitIconFallback(u.apiName))}" alt="${esc(u.nameVI)}" loading="lazy" onerror="this.style.opacity='0.25'" />
       </div>
-      ${items.length ? `<div class="hex-items-row">${items.slice(0, 3).filter((i) => i.iconUrl).map((i) => `<img src="${esc(i.iconUrl)}" alt="${esc(i.nameVI)}" data-tip-item="${esc(i.nameVI)}" />`).join('')}</div>` : ''}
-      <div class="hex-name">${esc(u.nameVI)}</div>
+      ${items && items.length ? `<div class="champ-items-dock">${items.slice(0, 3).filter((i) => i.iconUrl).map((i) => `<img src="${esc(i.iconUrl)}" alt="${esc(i.nameVI)}" data-tip-item="${esc(i.nameVI)}" />`).join('')}</div>` : ''}
+      ${showName ? `<div class="champ-name-lbl">${esc(u.nameVI)}</div>` : ''}
     </div>
   `;
 }
 
-const EMPTY_HEX_SVG = `<svg class="hc-empty-hex-svg" viewBox="0 0 46 50" aria-hidden="true"><polygon class="hc-empty-poly" points="23,1.5 44,13 44,37 23,48.5 2,37 2,13"/></svg>`;
-
-function renderHoneycombBoard(positions, unitLookupMap, { unitItemsMap = null, threeStarSet = new Set(), carrySet = new Set(), onCellClick = null, selectedKey = null } = {}) {
+function renderHoneycombBoard(positions, unitLookupMap, { unitItemsMap = null, threeStarSet = new Set(), starMap = null, coreSet = new Set(), interactive = false, selectedKey = null, size = 'normal' } = {}) {
   const posMap = new Map();
   for (const p of positions || []) posMap.set(`${p.row}-${p.col}`, p.unitApi);
+  const sizeCls = size === 'mini' ? 'mini-board' : (size === 'builder' ? 'builder-board' : '');
+
   let html = '';
   for (let r = 0; r < 4; r++) {
     let rowHtml = '';
@@ -162,53 +203,82 @@ function renderHoneycombBoard(positions, unitLookupMap, { unitItemsMap = null, t
       const key = `${r}-${c}`;
       const apiName = posMap.get(key);
       const u = apiName ? unitLookupMap.get(apiName) : null;
-      const clickAttr = onCellClick ? `data-cell-key="${key}"` : '';
+      const clickAttr = interactive ? `data-cell-key="${key}"` : '';
       if (u) {
         const items = unitItemsMap ? (unitItemsMap.get(apiName) || []) : (u.items || []);
-        rowHtml += `<div class="hc-cell ${selectedKey === key ? 'selected-cell' : ''}" ${clickAttr}>${renderHexUnit(u, items, { threeStar: threeStarSet.has(apiName), onBoard: true, isCarry: carrySet.has(apiName) || u.isCarry })}</div>`;
+        const stars = starMap ? (starMap.get(apiName) || 1) : (threeStarSet.has(apiName) ? 3 : 1);
+        const starStr = stars === 3 ? '★★★' : (stars === 2 ? '★★' : '');
+        const isCore = coreSet.has(apiName);
+        rowHtml += `
+          <div class="hc-slot ${selectedKey === key ? 'selected' : ''}" ${clickAttr} ${interactive ? `data-has-unit="1" draggable="true"` : ''} data-tip-unit="${esc(u.apiName)}">
+            ${starStr ? `<div class="hc-stars">${starStr}</div>` : ''}
+            ${isCore ? `<div class="hc-core-crown" title="Tướng Chủ Lực">★</div>` : ''}
+            <div class="hc-hex-outer cost-${esc(u.cost || 1)} ${selectedKey === key ? 'selected' : ''}">
+              <div class="hc-hex-inner">
+                <img src="${esc(u.iconUrl || unitIconFallback(u.apiName))}" alt="${esc(u.nameVI)}" loading="lazy" onerror="this.style.opacity='0.25'" />
+              </div>
+            </div>
+            ${items.length ? `<div class="hc-items-bar">${items.slice(0, 3).filter((i) => i.iconUrl).map((i, idx) => `<img src="${esc(i.iconUrl)}" alt="${esc(i.nameVI)}" data-tip-item="${esc(i.nameVI)}" ${interactive ? `data-item-idx="${idx}"` : ''} />`).join('')}</div>` : ''}
+          </div>
+        `;
       } else {
-        rowHtml += `<div class="hc-cell" ${clickAttr}><div class="hc-empty-hex-wrap ${selectedKey === key ? 'selected' : ''}">${EMPTY_HEX_SVG}${onCellClick ? '<span class="hc-plus">+</span>' : ''}</div></div>`;
+        rowHtml += `
+          <div class="hc-slot ${selectedKey === key ? 'selected' : ''}" ${clickAttr}>
+            ${EMPTY_HEX_SVG}
+          </div>
+        `;
       }
     }
     html += `<div class="hc-row ${r % 2 === 1 ? 'stagger' : ''}">${rowHtml}</div>`;
   }
-  return `<div class="honeycomb-board">${html}</div>`;
+  return `<div class="honeycomb-board ${sizeCls}">${html}</div>`;
 }
 
-// NAVIGATION & GLOBAL SEARCH
-function switchView(viewName) {
+// NAVIGATION & HASH ROUTING
+function switchView(viewName, { updateHash = true } = {}) {
   state.activeView = viewName;
   hideTooltip();
-  document.querySelectorAll('.nav-tab').forEach((t) => t.classList.toggle('active', t.dataset.view === viewName));
-  document.querySelectorAll('.rail-btn[data-view]').forEach((t) => t.classList.toggle('active', t.dataset.view === viewName));
+  const navViewMatch = viewName === 'comp-guide' ? 'comps' : viewName;
+  document.querySelectorAll('.rail-nav-btn[data-view]').forEach((t) => t.classList.toggle('active', t.dataset.view === navViewMatch));
+  document.querySelectorAll('.hq-link[data-view]').forEach((t) => t.classList.toggle('active', t.dataset.view === navViewMatch));
   document.querySelectorAll('.app-view').forEach((s) => s.classList.toggle('hidden', s.id !== `view-${viewName}`));
   document.getElementById('topbar-view-label').textContent = VIEW_LABELS[viewName] || 'TFTOverlay';
+  if (updateHash && viewName !== 'comp-guide') {
+    const nextHash = `#${viewName}`;
+    if (window.location.hash !== nextHash) history.replaceState(null, '', nextHash);
+  }
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
-document.getElementById('app-nav-tabs').addEventListener('click', (e) => {
-  const btn = e.target.closest('.nav-tab');
-  if (btn) switchView(btn.dataset.view);
-});
 document.querySelector('.moba-rail').addEventListener('click', (e) => {
-  const btn = e.target.closest('.rail-btn[data-view]');
+  const btn = e.target.closest('.rail-nav-btn[data-view]');
   if (btn) switchView(btn.dataset.view);
 });
-document.getElementById('rail-home-btn').addEventListener('click', () => switchView('comps'));
-document.getElementById('brand-home-link').addEventListener('click', (e) => { e.preventDefault(); switchView('comps'); });
-document.getElementById('sidebar-plus-card').addEventListener('click', () => switchView('pricing'));
+document.querySelector('.header-quick-nav').addEventListener('click', (e) => {
+  const btn = e.target.closest('.hq-link[data-view]');
+  if (btn) switchView(btn.dataset.view);
+});
+document.getElementById('brand-home-link').addEventListener('click', (e) => {
+  e.preventDefault();
+  activateCompSubTab('meta');
+  switchView('comps');
+});
+document.getElementById('btn-header-plus').addEventListener('click', () => switchView('pricing'));
 document.getElementById('btn-goto-pricing')?.addEventListener('click', () => switchView('pricing'));
 document.getElementById('hero-btn-builder')?.addEventListener('click', () => switchView('builder'));
-document.getElementById('hero-btn-smeech')?.addEventListener('click', () => switchView('smeech'));
-document.getElementById('hero-btn-openers')?.addEventListener('click', () => switchView('openers'));
+document.getElementById('rail-btn-search')?.addEventListener('click', () => document.getElementById('global-search').focus());
 
+// GLOBAL SEARCH (⌘K)
 const globalSearchEl = document.getElementById('global-search');
 const globalPopEl = document.getElementById('global-search-popover');
-document.getElementById('rail-btn-search').addEventListener('click', () => globalSearchEl.focus());
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
     globalSearchEl.focus();
+  }
+  if (e.key === 'Escape') {
+    globalPopEl.classList.add('hidden');
+    document.getElementById('items-filter-popover')?.classList.add('hidden');
   }
 });
 
@@ -216,35 +286,48 @@ globalSearchEl.addEventListener('input', (e) => {
   const q = norm(e.target.value);
   if (q.length < 2) { globalPopEl.classList.add('hidden'); return; }
   const hits = [];
-  for (const c of state.db.comps) if (norm(c.title).includes(q)) hits.push({ label: c.title, tag: `Đội hình · Tier ${c.tier}`, view: 'comps', query: c.title });
-  for (const u of state.db.units) if (norm(u.nameVI).includes(q)) hits.push({ label: `${u.nameVI} (${u.cost}v)`, tag: 'Tướng', view: 'database', dbtab: 'units', query: u.nameVI });
+  for (const c of state.db.curatedPlaybooks) {
+    if (norm(c.title).includes(q)) hits.push({ label: `★ ${c.title}`, tag: `Giáo Án · Tier ${c.tier}`, view: 'comp-guide', compId: c.id });
+  }
+  for (const c of state.db.comps) {
+    if (norm(c.title).includes(q)) hits.push({ label: c.title, tag: `Đội hình · Tier ${c.tier}`, view: 'comp-guide', compId: c.id });
+  }
+  for (const u of state.db.units) if (norm(u.nameVI).includes(q)) hits.push({ label: `${u.nameVI} (${u.cost}v)`, tag: 'Tướng Mùa 19', view: 'database', dbtab: 'units', query: u.nameVI });
   for (const a of state.db.artifacts) if (norm(a.nameVI).includes(q)) hits.push({ label: a.nameVI, tag: 'Tạo Tác Ornn', view: 'ornn-aug', id: a.apiName });
   for (const aug of state.db.augments) if (norm(aug.nameVI).includes(q)) hits.push({ label: aug.nameVI, tag: `Lõi · ${aug.tier}`, view: 'database', dbtab: 'augments', query: aug.nameVI });
-  globalPopEl.innerHTML = hits.slice(0, 10).map((h, i) => `
-    <div class="gs-item" data-gs-idx="${i}"><span>${esc(h.label)}</span><span class="moba-tag">${esc(h.tag)}</span></div>
+
+  globalPopEl.innerHTML = hits.slice(0, 12).map((h, i) => `
+    <div class="gs-item" data-gs-idx="${i}"><span>${esc(h.label)}</span><span class="style-pill">${esc(h.tag)}</span></div>
   `).join('') || `<div class="gs-item muted">Không có kết quả cho "${esc(e.target.value)}"</div>`;
-  globalPopEl._hits = hits.slice(0, 10);
+  globalPopEl._hits = hits.slice(0, 12);
   globalPopEl.classList.remove('hidden');
 });
+
 globalPopEl.addEventListener('click', (e) => {
   const row = e.target.closest('.gs-item');
   if (!row || !globalPopEl._hits) return;
   const hit = globalPopEl._hits[Number(row.dataset.gsIdx)];
   if (!hit) return;
   globalPopEl.classList.add('hidden');
-  switchView(hit.view);
-  if (hit.view === 'comps') {
-    state.compFilters.query = hit.query;
-    document.getElementById('comps-search').value = hit.query;
-    renderCompsList();
+  if (hit.view === 'comp-guide') {
+    openCompGuide(hit.compId);
   } else if (hit.view === 'database') {
+    switchView('database');
     activateDbTab(hit.dbtab);
+    if (hit.dbtab === 'units') { state.unitFilters.query = hit.query; document.getElementById('units-search').value = hit.query; renderUnitsTable(); }
+    if (hit.dbtab === 'augments') { state.augmentFilters.query = hit.query; document.getElementById('augments-search').value = hit.query; renderAugmentsGrid(); }
   } else if (hit.view === 'ornn-aug') {
+    switchView('ornn-aug');
     state.ornnView.mode = 'artifacts'; state.ornnView.selectedId = hit.id; renderOrnnAugView();
   }
 });
 
-// FLOATING MOBALYTICS GAME TOOLTIP ENGINE
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.global-search-wrap')) globalPopEl.classList.add('hidden');
+  if (!e.target.closest('.items-filter-anchor')) document.getElementById('items-filter-popover')?.classList.add('hidden');
+});
+
+// FLOATING GAME TOOLTIP ENGINE
 const tooltipEl = document.getElementById('moba-tooltip');
 function hideTooltip() { tooltipEl.classList.add('hidden'); }
 function positionTooltip(x, y) {
@@ -256,27 +339,27 @@ function positionTooltip(x, y) {
 }
 
 document.addEventListener('mouseover', (e) => {
-  const uEl = e.target.closest('[data-tip-unit]');
   const iEl = e.target.closest('[data-tip-item]');
+  const uEl = e.target.closest('[data-tip-unit]');
   const tEl = e.target.closest('[data-tip-trait]');
   const aEl = e.target.closest('[data-tip-aug]');
   let html = '';
 
   if (iEl) {
     const nm = iEl.dataset.tipItem;
-    const it = state.db.items.find((x) => x.nameVI === nm);
+    const it = state.db.items.find((x) => x.nameVI === nm) || state.db.components.find((x) => x.nameVI === nm);
     if (!it) return;
     html = `
       <div class="tip-body">
         <div style="display:flex;align-items:center;gap:9px;">
-          <img src="${esc(it.iconUrl)}" style="width:36px;height:36px;border-radius:7px;border:1px solid var(--gold);" alt=""/>
+          <img src="${esc(it.iconUrl)}" style="width:36px;height:36px;border-radius:6px;border:1px solid var(--gold);" alt=""/>
           <div>
-            <strong style="font-size:13px;color:var(--gold-bright);">${esc(it.nameVI)}</strong>
-            <div class="muted" style="font-size:11px;">${esc(it.category)} · Tier ${esc(it.tier)} · TB ${Number(it.avgPlacement).toFixed(2)}</div>
+            <strong style="font-size:13px;color:var(--gold);">${esc(it.nameVI)}</strong>
+            <div class="muted" style="font-size:11px;">${esc(it.category || 'Mảnh thành phần')}${it.tier ? ` · Tier ${esc(it.tier)} · TB ${Number(it.avgPlacement).toFixed(2)}` : ''}</div>
           </div>
         </div>
         ${(it.recipe || []).length === 2 ? `<div class="recipe-pill" style="margin-top:8px;"><img src="${esc(it.recipe[0].iconUrl || '')}" alt=""/><span>${esc(it.recipe[0].nameVI)}</span><span>+</span><img src="${esc(it.recipe[1].iconUrl || '')}" alt=""/><span>${esc(it.recipe[1].nameVI)}</span></div>` : ''}
-        <div class="tip-desc">${esc(it.descVI)}</div>
+        <div class="tip-desc">${esc(it.descVI || 'Mảnh trang bị cơ bản để ghép đồ chuẩn.')}</div>
       </div>
     `;
   } else if (uEl) {
@@ -288,9 +371,9 @@ document.addEventListener('mouseover', (e) => {
         <div class="tip-hero-inner">
           <div>
             <strong style="font-size:15px;">${esc(u.nameVI)}</strong>
-            <div style="font-size:11px;color:var(--cyan);">${esc((u.traitsVI || []).join(' · '))}</div>
+            <div style="font-size:11px;color:var(--gold);">${esc((u.traitsVI || []).join(' · '))}</div>
           </div>
-          <span class="moba-tag" style="color:var(--gold-bright);border-color:var(--gold);">${u.cost} Vàng</span>
+          <span class="style-pill" style="color:var(--gold);border:1px solid rgba(242,191,67,0.45);">${u.cost} Vàng</span>
         </div>
       </div>
       <div class="tip-body">
@@ -299,7 +382,7 @@ document.addEventListener('mouseover', (e) => {
           <span>Top 4: <strong>${Math.round(u.top4Rate)}%</strong></span>
           <span>Thắng: <strong>${Number(u.winRate).toFixed(1)}%</strong></span>
         </div>
-        ${u.unlockVI ? `<div style="color:var(--gold-bright);font-size:11px;margin-bottom:6px;">Mở khóa: ${esc(u.unlockVI)}</div>` : ''}
+        ${u.unlockVI ? `<div style="color:var(--gold);font-size:11px;margin-bottom:6px;">Mở khóa: ${esc(u.unlockVI)}</div>` : ''}
         <div class="item-icons-row">${(u.bestItems || []).slice(0, 3).map((b) => `<img src="${esc(b.iconUrl || '')}" title="${esc(b.nameVI)}" alt=""/>`).join('')}</div>
       </div>
     `;
@@ -348,133 +431,205 @@ document.addEventListener('mouseout', (e) => {
   if (e.target.closest('[data-tip-unit],[data-tip-item],[data-tip-trait],[data-tip-aug]')) hideTooltip();
 });
 
-// SHOWCASE TABS & AUTH/CHECKOUT MODALS
-document.getElementById('showcase-tabs').addEventListener('click', (e) => {
-  const btn = e.target.closest('.sc-tab'); if (!btn) return;
-  document.querySelectorAll('.sc-tab').forEach((b) => b.classList.remove('active'));
-  btn.classList.add('active');
-  document.getElementById('showcase-img').src = btn.dataset.img;
-  document.getElementById('showcase-caption').textContent = btn.dataset.cap;
-});
-document.querySelectorAll('[data-close]').forEach((btn) => {
-  btn.addEventListener('click', () => document.getElementById(btn.dataset.close).classList.add('hidden'));
-});
-function openAuthModal(mode = 'register') {
-  state.authMode = mode;
-  document.getElementById('auth-error').classList.add('hidden');
-  document.getElementById('tab-register').classList.toggle('active', mode === 'register');
-  document.getElementById('tab-login').classList.toggle('active', mode === 'login');
-  document.getElementById('field-display-name-wrap').classList.toggle('hidden', mode === 'login');
-  document.getElementById('auth-submit-btn').textContent = mode === 'register' ? 'Tạo Tài Khoản & Tiếp Tục' : 'Đăng Nhập';
-  document.getElementById('auth-modal').classList.remove('hidden');
+// SHARED DATA LOOKUP HELPERS
+function findCompOrPlaybookById(id) {
+  return (state.db.curatedPlaybooks || []).find((x) => x.id === id)
+    || (state.db.comps || []).find((x) => x.id === id)
+    || (state.db.comps || []).find((x) => x.curatedPlaybookId === id);
 }
-document.getElementById('tab-register').addEventListener('click', () => openAuthModal('register'));
-document.getElementById('tab-login').addEventListener('click', () => openAuthModal('login'));
-document.getElementById('auth-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const errEl = document.getElementById('auth-error'); errEl.classList.add('hidden');
-  const email = document.getElementById('auth-email').value.trim();
-  const password = document.getElementById('auth-password').value;
-  const displayName = document.getElementById('auth-name').value.trim() || email.split('@')[0];
-  try {
-    const endpoint = state.authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
-    const data = await api(endpoint, { method: 'POST', body: JSON.stringify(state.authMode === 'register' ? { email, displayName, password } : { email, password }) });
-    state.user = data.user;
-    document.getElementById('auth-modal').classList.add('hidden');
-    showToast(`Chào mừng ${data.user.displayName}!`);
-    await refreshSessionUI();
-    if (state.pendingPlanIdAfterAuth) { const pid = state.pendingPlanIdAfterAuth; state.pendingPlanIdAfterAuth = null; await startCheckout(pid); }
-  } catch (err) { errEl.textContent = err.message; errEl.classList.remove('hidden'); }
-});
 
-// HELPER: LOAD ANY COMP / BOARD INTO BUILDER 4x7
-function loadCompIntoBuilder(unitApis, positions = [], carryItemLookup = new Map()) {
+function loadCompIntoBuilder(unitApis, positions = [], carryItemLookup = new Map(), meta = {}) {
   const byApi = new Map(state.db.units.map((u) => [u.apiName, u]));
-  state.builder.cells.clear();
-  const placed = (positions && positions.length)
-    ? positions
-    : unitApis.slice(0, 10).map((apiName, i) => ({ unitApi: apiName, row: i < 4 ? 0 : 3, col: i % 7 }));
-  for (const p of placed.slice(0, 10)) {
-    const u = byApi.get(p.unitApi);
-    if (!u) continue;
-    const rawItems = carryItemLookup.get(p.unitApi) || [];
-    const mappedItems = rawItems.slice(0, 3).map((x) => state.db.items.find((it) => it.nameVI === (x.nameVI || x))).filter(Boolean);
-    state.builder.cells.set(`${p.row}-${p.col}`, { apiName: u.apiName, star3: false, items: mappedItems });
+  state.builder.editingId = meta.editingId || null;
+  state.builder.title = meta.title || 'Đội Hình Tùy Chỉnh';
+  state.builder.playstyle = meta.playstyle || 'Fast 8';
+  state.builder.notes = meta.notes || '';
+  state.builder.emblems = Number(meta.emblems || 0);
+  state.builder.stages.early.clear();
+  state.builder.stages.mid.clear();
+  state.builder.stages.final.clear();
+  state.builder.activeStage = 'final';
+  state.builder.selectedCellKey = null;
+
+  if (Array.isArray(meta.slots) && meta.slots.length) {
+    for (const s of meta.slots.slice(0, 10)) {
+      const u = byApi.get(s.apiName);
+      if (!u) continue;
+      const mappedItems = (s.items || []).slice(0, 3).map((x) => state.db.items.find((it) => it.nameVI === (x.nameVI || x))).filter(Boolean);
+      state.builder.stages.final.set(`${s.row}-${s.col}`, { apiName: u.apiName, star: s.star || 1, isCore: Boolean(s.isCore), items: mappedItems });
+    }
+    if (meta.stages) {
+      for (const stKey of ['early', 'mid']) {
+        for (const s of (meta.stages[stKey] || []).slice(0, 10)) {
+          const u = byApi.get(s.apiName);
+          if (!u) continue;
+          const mappedItems = (s.items || []).slice(0, 3).map((x) => state.db.items.find((it) => it.nameVI === (x.nameVI || x))).filter(Boolean);
+          state.builder.stages[stKey].set(`${s.row}-${s.col}`, { apiName: u.apiName, star: s.star || 1, isCore: Boolean(s.isCore), items: mappedItems });
+        }
+      }
+    }
+  } else {
+    const placed = (positions && positions.length)
+      ? positions
+      : (unitApis || []).slice(0, 10).map((apiName, i) => ({ unitApi: apiName, row: i < 4 ? 0 : 3, col: i % 7 }));
+    for (const p of placed.slice(0, 10)) {
+      const u = byApi.get(p.unitApi);
+      if (!u) continue;
+      const rawItems = carryItemLookup.get(p.unitApi) || [];
+      const mappedItems = rawItems.slice(0, 3).map((x) => state.db.items.find((it) => it.nameVI === (x.nameVI || x))).filter(Boolean);
+      state.builder.stages.final.set(`${p.row}-${p.col}`, {
+        apiName: u.apiName,
+        star: meta.threeStarSet?.has(u.apiName) ? 3 : 1,
+        isCore: carryItemLookup.has(u.apiName),
+        items: mappedItems
+      });
+    }
+    // Pre-populate early and mid stage tabs if source comp provided stages
+    if (Array.isArray(meta.compSteps) && meta.compSteps.length >= 2) {
+      const earlyStp = meta.compSteps[0];
+      const midStp = meta.compSteps[Math.min(1, meta.compSteps.length - 1)];
+      for (const p of (earlyStp.positions || []).slice(0, 10)) {
+        const u = byApi.get(p.unitApi);
+        if (u) state.builder.stages.early.set(`${p.row}-${p.col}`, { apiName: u.apiName, star: 1, isCore: false, items: [] });
+      }
+      for (const p of (midStp.positions || []).slice(0, 10)) {
+        const u = byApi.get(p.unitApi);
+        if (u) state.builder.stages.mid.set(`${p.row}-${p.col}`, { apiName: u.apiName, star: 1, isCore: false, items: [] });
+      }
+    }
   }
+
+  document.getElementById('builder-comp-title').value = state.builder.title;
+  document.getElementById('builder-playstyle').value = Array.from(document.getElementById('builder-playstyle').options).some((o) => o.value === state.builder.playstyle)
+    ? state.builder.playstyle : 'Fast 8';
+  document.getElementById('builder-notes-input').value = state.builder.notes;
+  document.querySelectorAll('#builder-stage-tabs .pill').forEach((p) => p.classList.toggle('active', p.dataset.bstage === 'final'));
   switchView('builder');
   renderBuilderView();
 }
 
-// 1. TOP-3 S-TIER SPOTLIGHT + COMPS TIER LIST
-function renderSpotlightGrid() {
-  const el = document.getElementById('comps-spotlight-grid');
-  const top3 = state.db.comps.slice(0, 3);
-  el.innerHTML = top3.map((c) => `
-    <div class="spot-card" data-spot-id="${esc(c.id)}">
-      <div class="spot-banner" style="background-image:url('${esc(c.splashUrl || '')}')">
-        <div class="spot-banner-inner">
-          <div class="moba-tier ${esc(c.tier)}" style="width:28px;height:31px;font-size:13px;">${esc(c.tier)}</div>
-          <div style="min-width:0;">
-            <div style="font-weight:800;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.title)}</div>
-            <div style="font-size:11px;color:var(--cyan);font-weight:700;">${esc(c.style)} · ${esc(c.damageType)}</div>
-          </div>
-        </div>
-      </div>
-      <div class="spot-body">
-        <div class="traits-strip">
-          ${(c.activeTraits || []).slice(0, 4).map((tr) => renderTraitHexPill(tr)).join('')}
-        </div>
-        <div class="spot-units">
-          ${(c.units || []).slice(0, 6).map((u) => renderHexUnit(u, [], { isCarry: u.isCarry })).join('')}
-        </div>
-        <div class="spot-foot">
-          <span>TB: <strong class="metric-good">${Number(c.avgPlacement).toFixed(2)}</strong></span>
-          <span>Top 4: <strong>${Math.round(c.top4Rate)}%</strong></span>
-          <span style="color:var(--gold-bright);">Mở Game Plan →</span>
-        </div>
-      </div>
-    </div>
-  `).join('');
-
-  el.querySelectorAll('[data-spot-id]').forEach((card) => {
-    card.addEventListener('click', () => {
-      const id = card.dataset.spotId;
-      const comp = state.db.comps.find((x) => x.id === id);
-      state.expandedComps.set(id, Math.max(0, (comp?.steps?.length || 1) - 1));
-      renderCompsList();
-      document.querySelector(`[data-toggle-comp="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
-  });
+// =========================================================================
+// VIEW 1: TEAM COMPS HUB (TIER LIST, STATS, CURATED, MY COMPS, RECOMMENDER)
+// =========================================================================
+function activateCompSubTab(tabName) {
+  state.compSubTab = tabName;
+  document.querySelectorAll('#comps-subtabs .u-tab').forEach((t) => t.classList.toggle('active', t.dataset.comptab === tabName));
+  document.getElementById('comps-pane-meta').classList.toggle('hidden', tabName !== 'meta' && tabName !== 'curated');
+  document.getElementById('comps-pane-stats').classList.toggle('hidden', tabName !== 'stats');
+  document.getElementById('comps-pane-my').classList.toggle('hidden', tabName !== 'my-comps');
+  document.getElementById('comps-filter-bar').classList.toggle('hidden', tabName === 'my-comps');
+  if (tabName === 'stats') renderCompsStatsTable();
+  else if (tabName === 'my-comps') renderMyCompsList();
+  else renderCompsList();
 }
+
+document.getElementById('comps-subtabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('.u-tab');
+  if (btn) activateCompSubTab(btn.dataset.comptab);
+});
 
 function populateTraitFilterSelect() {
   const sel = document.getElementById('comps-trait-filter');
   const traits = (state.db.traits || []).filter((t) => !t.isUnique).sort((a, b) => a.nameVI.localeCompare(b.nameVI, 'vi'));
-  sel.innerHTML = `<option value="all">Mọi Tộc / Hệ</option>` + traits.map((t) => `<option value="${esc(t.nameVI)}">${esc(t.nameVI)}</option>`).join('');
+  const html = `<option value="all">Mọi Tộc / Hệ</option>` + traits.map((t) => `<option value="${esc(t.nameVI)}">${esc(t.nameVI)}</option>`).join('');
+  sel.innerHTML = html;
+  const builderTraitSel = document.getElementById('builder-trait-select');
+  if (builderTraitSel) builderTraitSel.innerHTML = `<option value="all">✱ Mọi Tộc / Hệ</option>` + traits.map((t) => `<option value="${esc(t.nameVI)}">${esc(t.nameVI)}</option>`).join('');
 }
 
-function renderCompsList() {
-  hideTooltip();
+function getFilteredComps() {
   const q = norm(state.compFilters.query);
-  const filtered = state.db.comps
-    .filter((c) => {
-      if (state.compFilters.tier !== 'all' && c.tier !== state.compFilters.tier) return false;
-      if (state.compFilters.style !== 'all' && !String(c.style).toLowerCase().includes(state.compFilters.style.toLowerCase())) return false;
-      if (state.compFilters.dmg !== 'all' && c.damageType !== state.compFilters.dmg) return false;
-      if (state.compFilters.trait !== 'all' && !(c.activeTraits || []).some((t) => t.nameVI === state.compFilters.trait)) return false;
-      if (!q) return true;
-      if (norm(c.title).includes(q)) return true;
-      if ((c.topTraits || []).some((t) => norm(t).includes(q))) return true;
-      return (c.units || []).some((u) => norm(u.nameVI).includes(q));
-    })
-    .slice()
-    .sort((a, b) => {
+  const standaloneCurated = (state.db.curatedPlaybooks || []).filter((pb) => !pb.linkedCompId);
+  const basePool = state.compSubTab === 'curated'
+    ? (state.db.curatedPlaybooks || [])
+    : [...standaloneCurated, ...(state.db.comps || [])];
+
+  const selectedItems = state.compFilters.items || [];
+
+  const filtered = basePool.filter((c) => {
+    if (state.compFilters.tier !== 'all' && c.tier !== state.compFilters.tier) return false;
+    if (state.compFilters.style !== 'all') {
+      if (state.compFilters.style.startsWith('dmg:')) {
+        const wanted = state.compFilters.style.slice(4);
+        if (!String(c.damageType || '').includes(wanted)) return false;
+      } else if (!String(c.style || '').toLowerCase().includes(state.compFilters.style.toLowerCase())) {
+        return false;
+      }
+    }
+    if (state.compFilters.trait !== 'all' && !(c.activeTraits || []).some((t) => t.nameVI === state.compFilters.trait)) return false;
+    if (selectedItems.length > 0) {
+      const compItemSet = new Set();
+      for (const cr of c.carries || []) {
+        for (const it of cr.items || []) {
+          compItemSet.add(it.nameVI);
+          for (const rc of it.recipe || []) compItemSet.add(rc.nameVI);
+        }
+      }
+      for (const cp of c.componentCounts || []) compItemSet.add(cp.nameVI);
+      if (!selectedItems.every((nm) => compItemSet.has(nm))) return false;
+    }
+    if (!q) return true;
+    if (norm(c.title).includes(q)) return true;
+    if ((c.topTraits || []).some((t) => norm(t).includes(q))) return true;
+    return (c.units || []).some((u) => norm(u.nameVI).includes(q));
+  }).slice();
+
+  if (state.compSubTab !== 'curated' || state.compFilters.sort !== 'avg') {
+    filtered.sort((a, b) => {
       if (state.compFilters.sort === 'top4') return b.top4Rate - a.top4Rate;
       if (state.compFilters.sort === 'win') return b.winRate - a.winRate;
       if (state.compFilters.sort === 'pick') return b.pickRate - a.pickRate;
       return a.avgPlacement - b.avgPlacement;
     });
+  }
+  return filtered;
+}
 
+function renderAugments3x3HTML(c) {
+  const byR = c.augmentsByRarity || { Silver: [], Gold: [], Prismatic: [] };
+  const cols = [
+    { key: 'Silver', label: 'BẠC' },
+    { key: 'Gold', label: 'VÀNG' },
+    { key: 'Prismatic', label: 'K.CƯƠNG' }
+  ];
+  return `
+    <div class="aug-3tier-grid">
+      ${cols.map((col) => `
+        <div class="aug-tier-col">
+          <div class="aug-tier-hdr">${col.label}</div>
+          ${(byR[col.key] || []).slice(0, 3).map((ag) => `
+            <span class="aug-square-chip ${esc(col.key)}" data-tip-aug="${esc(ag.apiName)}">
+              <img src="${esc(ag.iconUrl)}" alt="${esc(ag.nameVI)}" loading="lazy" />
+            </span>
+          `).join('')}
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderLevelTimelineHTML(c) {
+  const steps = c.levelingSteps || [];
+  return `
+    <div class="moba-level-timeline">
+      <span class="micro-label" style="margin:0 4px 0 0;">LỘ TRÌNH CẤP:</span>
+      ${steps.map((lv, idx) => `
+        ${idx > 0 ? '<span class="priority-arrow">›</span>' : ''}
+        <div class="lv-node ${lv.level >= 8 ? 'key' : ''}" title="${esc(lv.action)}">
+          <span class="lv-num">${lv.level}</span>
+          <div class="lv-stage-meta">
+            <strong>${esc(lv.stage)}</strong>
+            <span class="muted">${esc(lv.action.split('·')[0].trim().slice(0, 26))}</span>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderCompsList() {
+  hideTooltip();
+  const filtered = getFilteredComps();
   const unitMap = new Map(state.db.units.map((u) => [u.apiName, u]));
   const el = document.getElementById('comps-list');
 
@@ -482,10 +637,8 @@ function renderCompsList() {
     const isExpanded = state.expandedComps.has(c.id);
     const stepIdx = Math.min(state.expandedComps.get(c.id) ?? Math.max(0, (c.steps || []).length - 1), Math.max(0, (c.steps || []).length - 1));
     const step = (c.steps || [])[stepIdx];
-    const dmgCls = c.damageType === 'AD' ? 'ad' : (c.damageType === 'AP' ? 'ap' : '');
-    const diffCls = c.difficulty === 'Dễ' ? 'easy' : (c.difficulty === 'Khó' ? 'hard' : '');
+    const diffCls = c.difficulty === 'Dễ' ? 'easy' : (c.difficulty === 'Khó' ? 'hard' : 'medium');
     const starSet = new Set(c.threeStarApis || []);
-    const carrySet = new Set((c.carries || []).map((x) => x.unitApi));
 
     let detailHTML = '';
     if (isExpanded && step) {
@@ -496,96 +649,70 @@ function renderCompsList() {
       for (const cr of c.carries || []) itemMap.set(cr.unitApi, cr.items || []);
       for (const h of step.itemHolders || []) itemMap.set(h.holderApi, h.items || []);
 
+      const leadCarry = c.carries?.[0];
+      const fallbackDesc = `Đội hình ${c.style} (${c.damageType}) xoay quanh ${(c.topTraits || []).slice(0, 2).join(' + ')}${leadCarry ? ` với chủ lực ${leadCarry.unitNameVI}` : ''}. Hạng TB ${Number(c.avgPlacement).toFixed(2)} · Top 4 ${Math.round(c.top4Rate)}%.`;
+
       detailHTML = `
         <div class="comp-detail">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
-            <div class="filter-pills">
-              ${(c.steps || []).map((s, idx) => `
-                <button class="pill step-switch-btn ${idx === stepIdx ? 'active' : ''}" data-comp-id="${esc(c.id)}" data-step-idx="${idx}">
-                  Lv.${s.targetLevel} · ${esc(s.stageHint)}
-                </button>
-              `).join('')}
-            </div>
-            <div class="comp-shop-strip" style="margin:0;">
-              <span class="muted" style="font-size:11.5px;align-self:center;font-weight:700;">Ưu tiên Đi Chợ:</span>
-              ${(c.carouselPriority || []).map((cp, idx) => `
-                ${idx > 0 ? '<span class="priority-arrow">›</span>' : ''}
-                <span class="shop-comp-pill"><img src="${esc(cp.iconUrl || '')}" alt="" />${esc(cp.shortLabel)}</span>
-              `).join('')}
-            </div>
-          </div>
-
-          <div class="leveling-strip">
-            ${(c.levelingSteps || []).map((lv) => `
-              <div class="lv-step-box">
-                <strong>${esc(lv.stage)} · Cấp ${lv.level}</strong>
-                <div class="muted">${esc(lv.action)}</div>
-              </div>
-            `).join('')}
-          </div>
-
-          <div class="comp-detail-grid">
+          <div class="drawer-top-bar">
             <div>
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
-                <span class="card-subhead" style="margin:0;">Sơ Đồ Lục Giác 4×7 · ${esc(step.title)}</span>
-                <div style="display:flex;gap:6px;">
-                  <button class="btn btn-indigo btn-xs send-to-builder-btn" data-comp-id="${esc(c.id)}">Chỉnh trong Builder</button>
-                  <button class="btn btn-gold btn-xs copy-comp-code-btn" data-code="${esc(c.teamCode)}" data-title="${esc(c.title)}">Chép mã Team Planner</button>
-                </div>
+              <div class="micro-label" style="margin-bottom:4px;">TỔNG QUAN CHIẾN THUẬT</div>
+              <div class="drawer-general-note">${esc(c.curatedGuide?.generalNote || fallbackDesc)}</div>
+            </div>
+            <div class="drawer-cta-cluster">
+              <button class="btn btn-gold btn-sm open-guide-btn" data-comp-id="${esc(c.id)}">Xem Giáo Án Chi Tiết</button>
+              <button class="btn btn-dark btn-sm send-to-builder-btn" data-comp-id="${esc(c.id)}">Sửa trong Builder</button>
+              <button class="btn btn-dark btn-sm copy-comp-code-btn" data-code="${esc(c.teamCode)}" data-title="${esc(c.title)}">Chép mã 02...</button>
+            </div>
+          </div>
+
+          <div class="drawer-3col">
+            <div>
+              <div class="micro-label">TỘC / HỆ KÍCH HOẠT</div>
+              <div class="synergy-hex-grid" style="margin-bottom:14px;">
+                ${(c.activeTraits || []).map((tr) => renderTraitHexPill(tr)).join('')}
               </div>
-              ${renderHoneycombBoard(step.positions, compUnitMap, { unitItemsMap: itemMap, threeStarSet: starSet, carrySet })}
-              <div class="comp-shop-strip">
-                <span class="muted" style="font-size:11.5px;align-self:center;font-weight:700;">Tổng mảnh đồ cần:</span>
-                ${(c.componentCounts || []).map((cp) => `
-                  <span class="shop-comp-pill"><img src="${esc(cp.iconUrl || '')}" alt="" />${esc(cp.shortLabel)} ×${cp.count}</span>
+              <div class="micro-label">ƯU TIÊN ĐI CHỢ</div>
+              <div class="carousel-chain" style="margin-bottom:14px;">
+                ${(c.carouselPriority || []).map((cp, idx) => `
+                  ${idx > 0 ? '<span class="priority-arrow">›</span>' : ''}
+                  <span class="car-item-box" data-tip-item="${esc(cp.nameVI)}"><img src="${esc(cp.iconUrl || '')}" alt="${esc(cp.shortLabel)}" /></span>
                 `).join('')}
+              </div>
+              <div class="micro-label">TƯỚNG CHỦ LỰC</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                ${(c.carries || []).slice(0, 3).map((cr) => {
+                  const uObj = compUnitMap.get(cr.unitApi) || { apiName: cr.unitApi, nameVI: cr.unitNameVI, cost: cr.cost, iconUrl: cr.iconUrl };
+                  return renderCircularUnit(uObj, cr.items || [], { threeStar: starSet.has(cr.unitApi), showUnlock: false });
+                }).join('')}
               </div>
             </div>
 
-            <div style="display:flex;flex-direction:column;gap:12px;">
-              <div class="moba-card" style="background:var(--well);">
-                <div class="card-subhead">Trang Bị Chủ Lực &amp; Món Thay Thế</div>
-                ${(c.carries || []).slice(0, 3).map((cr) => `
-                  <div class="holder-row">
-                    ${cr.splashUrl ? `<div class="holder-splash" style="background-image:url('${esc(cr.splashUrl)}')"></div>` : ''}
-                    <div class="holder-head">
-                      <span style="font-weight:800;font-size:13.5px;color:#fff;">${esc(cr.unitNameVI)}</span>
-                      <div class="holder-recipes">
-                        ${(cr.items || []).slice(0, 3).map((it) => `
-                          <span class="recipe-pill" data-tip-item="${esc(it.nameVI)}">
-                            ${(it.recipe || []).length === 2 ? `<img src="${esc(it.recipe[0].iconUrl || '')}" alt=""/><span>+</span><img src="${esc(it.recipe[1].iconUrl || '')}" alt=""/><span>→</span>` : ''}
-                            <img class="res-icon" src="${esc(it.iconUrl || '')}" alt="" />
-                            <span>${esc(it.nameVI)}</span>
-                          </span>
-                        `).join('')}
-                      </div>
-                    </div>
-                    ${(cr.altItems || []).length ? `
-                      <div class="alt-items-bar">
-                        <span>Thay thế:</span>
-                        ${cr.altItems.map((al) => `<img src="${esc(al.iconUrl || '')}" alt="${esc(al.nameVI)}" data-tip-item="${esc(al.nameVI)}" /><span data-tip-item="${esc(al.nameVI)}">${esc(al.nameVI)}</span>`).join('')}
-                      </div>
-                    ` : ''}
-                  </div>
-                `).join('')}
-              </div>
+            <div>
+              <div class="micro-label">LÕI KHUYÊN DÙNG</div>
+              ${renderAugments3x3HTML(c)}
+            </div>
 
-              <div class="moba-card" style="background:var(--well);">
-                <div class="card-subhead">Lõi Nâng Cấp Khuyên Dùng Cho Bài</div>
-                <div class="rec-aug-list">
-                  ${(c.recommendedAugments || []).map((ag) => `
-                    <div class="rec-aug-chip" data-tip-aug="${esc(ag.apiName)}">
-                      <img src="${esc(ag.iconUrl)}" alt="${esc(ag.nameVI)}" />
-                      <div style="min-width:0;">
-                        <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">[${esc(ag.tier)}] ${esc(ag.nameVI)}</div>
-                        <div class="muted" style="font-size:10px;">Vòng ${esc((ag.rounds || []).join(' · '))}</div>
-                      </div>
-                    </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+                <span class="micro-label" style="margin:0;">ĐỘI HÌNH &amp; VỊ TRÍ (${esc(step.title)})</span>
+                <div class="filter-pills">
+                  ${(c.steps || []).map((s, idx) => `
+                    <button class="pill step-switch-btn ${idx === stepIdx ? 'active' : ''}" data-comp-id="${esc(c.id)}" data-step-idx="${idx}">
+                      Lv.${s.targetLevel}
+                    </button>
                   `).join('')}
                 </div>
               </div>
+              ${renderHoneycombBoard(step.positions, compUnitMap, {
+                unitItemsMap: itemMap,
+                threeStarSet: starSet,
+                coreSet: new Set((c.carries || []).map((x) => x.unitApi))
+              })}
             </div>
           </div>
+
+          ${renderLevelTimelineHTML(c)}
         </div>
       `;
     }
@@ -593,50 +720,47 @@ function renderCompsList() {
     return `
       <div class="comp-card ${isExpanded ? 'expanded' : ''}">
         <div class="comp-row" data-toggle-comp="${esc(c.id)}">
-          ${c.splashUrl ? `<div class="comp-splash-bg" style="background-image:url('${esc(c.splashUrl)}')"></div>` : ''}
-          <div class="comp-meta">
-            <div class="moba-tier ${esc(c.tier)}">${esc(c.tier)}</div>
-            <div style="min-width:0;">
-              <div class="comp-title">${esc(c.title)}</div>
-              <div class="comp-badges">
-                <span class="moba-tag ${dmgCls}">${esc(c.damageType)}</span>
-                <span class="moba-tag">${esc(c.style)}</span>
-                <span class="moba-tag ${diffCls}">${esc(c.difficulty)}</span>
-              </div>
+          ${c.splashUrl ? `<div class="comp-row-bg-art" style="background-image:url('${esc(c.splashUrl)}')"></div>` : ''}
+          <div class="comp-tier-strip ${esc(c.tier)}">
+            <span class="moba-tier ${esc(c.tier)}">${esc(c.tier)}</span>
+          </div>
+
+          <div class="comp-row-info">
+            <div class="comp-title-line">
+              <a href="#comp/${esc(c.id)}" class="comp-title-link" data-open-guide="${esc(c.id)}">
+                <span class="comp-title-text">${esc(c.title)}</span>
+              </a>
+            </div>
+            <div class="comp-meta-chips">
+              <span class="diff-pill ${diffCls}">${esc(c.difficulty)}</span>
+              <span class="style-pill">19.1</span>
+              <span class="style-pill">${esc(c.style)}</span>
+              ${c.isCurated ? `<span class="curated-pill-badge">★ Giáo Án</span>` : ''}
             </div>
           </div>
 
-          <div class="comp-center-col">
-            <div class="traits-strip">
-              ${(c.activeTraits || []).slice(0, 6).map((tr) => renderTraitHexPill(tr)).join('')}
-            </div>
-            <div class="comp-units">
-              ${(c.units || []).slice(0, 9).map((u) => renderHexUnit(u, u.items || [], { threeStar: starSet.has(u.apiName) })).join('')}
-            </div>
+          <div class="comp-champions-strip">
+            ${(c.units || []).slice(0, 10).map((u) => renderCircularUnit(u, u.items || [], { threeStar: starSet.has(u.apiName) })).join('')}
           </div>
 
-          <div class="comp-metrics">
-            <div class="metric-cell"><small>TB Hạng</small><strong class="${c.avgPlacement <= 4.05 ? 'metric-good' : ''}">${Number(c.avgPlacement).toFixed(2)}</strong></div>
-            <div class="metric-cell">
-              <small>Top 4</small><strong>${Math.round(c.top4Rate)}%</strong>
-              <div class="metric-bar-track"><div class="metric-bar-fill" style="width:${Math.min(100, Math.round(c.top4Rate))}%"></div></div>
+          <div class="comp-row-actions">
+            <div class="comp-row-metrics-mini">
+              <span class="${c.avgPlacement <= 4.05 ? 'metric-good' : ''}">TB ${Number(c.avgPlacement).toFixed(2)}</span>
+              <span class="muted">Top4 ${Math.round(c.top4Rate)}%</span>
             </div>
-            <div class="metric-cell">
-              <small>Thắng</small><strong>${Number(c.winRate).toFixed(1)}%</strong>
-              <div class="metric-bar-track"><div class="metric-bar-fill win" style="width:${Math.min(100, Math.round(c.winRate * 3.5))}%"></div></div>
-            </div>
-          </div>
-
-          <div class="comp-actions">
-            <button class="btn btn-indigo btn-xs send-to-builder-btn" data-comp-id="${esc(c.id)}" title="Mở trong Team Builder 4×7">Builder</button>
-            <button class="btn btn-gold btn-xs copy-comp-code-btn" data-code="${esc(c.teamCode)}" data-title="${esc(c.title)}">Chép mã</button>
+            <button class="btn-icon-sq copy-comp-code-btn" data-code="${esc(c.teamCode)}" data-title="${esc(c.title)}" title="Chép mã Team Planner 02...TFTSet19">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            </button>
+            <button class="btn-gold-circle open-guide-btn" data-comp-id="${esc(c.id)}" title="Mở Giáo Án Chi Tiết &amp; Stage 2-4">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+            </button>
             <span class="muted" style="font-size:13px;padding-left:2px;">${isExpanded ? '▴' : '▾'}</span>
           </div>
         </div>
         ${detailHTML}
       </div>
     `;
-  }).join('') || `<div class="moba-card muted">Không tìm thấy đội hình phù hợp.</div>`;
+  }).join('') || `<div class="moba-card muted">Không tìm thấy đội hình phù hợp với bộ lọc hiện tại.</div>`;
 
   el.querySelectorAll('.copy-comp-code-btn').forEach((btn) => {
     btn.addEventListener('click', (e) => {
@@ -645,14 +769,26 @@ function renderCompsList() {
       showToast(`Đã chép mã đội hình ${btn.dataset.title}!`);
     });
   });
+  el.querySelectorAll('.open-guide-btn, [data-open-guide]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openCompGuide(btn.dataset.compId || btn.dataset.openGuide);
+    });
+  });
   el.querySelectorAll('.send-to-builder-btn').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      const comp = state.db.comps.find((x) => x.id === btn.dataset.compId);
+      const comp = findCompOrPlaybookById(btn.dataset.compId);
       if (!comp) return;
       const finalStp = comp.steps?.[comp.steps.length - 1];
       const crMap = new Map((comp.carries || []).map((cr) => [cr.unitApi, cr.items || []]));
-      loadCompIntoBuilder(finalStp?.unitApis || comp.units.map((u) => u.apiName), finalStp?.positions || [], crMap);
+      loadCompIntoBuilder(finalStp?.unitApis || comp.units.map((u) => u.apiName), finalStp?.positions || [], crMap, {
+        title: comp.title,
+        playstyle: comp.style,
+        threeStarSet: new Set(comp.threeStarApis || []),
+        compSteps: comp.steps || []
+      });
     });
   });
   el.querySelectorAll('[data-toggle-comp]').forEach((row) => {
@@ -660,7 +796,7 @@ function renderCompsList() {
       const id = row.dataset.toggleComp;
       if (state.expandedComps.has(id)) state.expandedComps.delete(id);
       else {
-        const comp = state.db.comps.find((x) => x.id === id);
+        const comp = findCompOrPlaybookById(id);
         state.expandedComps.set(id, Math.max(0, (comp?.steps?.length || 1) - 1));
       }
       renderCompsList();
@@ -675,26 +811,1073 @@ function renderCompsList() {
   });
 }
 
-document.getElementById('comps-search').addEventListener('input', (e) => { state.compFilters.query = e.target.value; renderCompsList(); });
-document.getElementById('comps-tier-filters').addEventListener('click', (e) => {
-  const p = e.target.closest('.pill'); if (!p) return;
-  document.querySelectorAll('#comps-tier-filters .pill').forEach((x) => x.classList.remove('active'));
-  p.classList.add('active'); state.compFilters.tier = p.dataset.tier; renderCompsList();
-});
-document.getElementById('comps-style-filters').addEventListener('click', (e) => {
-  const p = e.target.closest('.pill'); if (!p) return;
-  document.querySelectorAll('#comps-style-filters .pill').forEach((x) => x.classList.remove('active'));
-  p.classList.add('active'); state.compFilters.style = p.dataset.style; renderCompsList();
-});
-document.getElementById('comps-dmg-filters').addEventListener('click', (e) => {
-  const p = e.target.closest('.pill'); if (!p) return;
-  document.querySelectorAll('#comps-dmg-filters .pill').forEach((x) => x.classList.remove('active'));
-  p.classList.add('active'); state.compFilters.dmg = p.dataset.dmg; renderCompsList();
-});
-document.getElementById('comps-trait-filter').addEventListener('change', (e) => { state.compFilters.trait = e.target.value; renderCompsList(); });
-document.getElementById('comps-sort').addEventListener('change', (e) => { state.compFilters.sort = e.target.value; renderCompsList(); });
+function renderCompsStatsTable() {
+  const filtered = getFilteredComps();
+  const tbody = document.getElementById('comps-stats-tbody');
+  tbody.innerHTML = filtered.map((c) => `
+    <tr>
+      <td><span class="moba-tier ${esc(c.tier)}" style="width:24px;height:27px;font-size:12px;">${esc(c.tier)}</span></td>
+      <td>
+        <a href="#comp/${esc(c.id)}" class="comp-title-link" data-stats-guide="${esc(c.id)}" style="font-weight:700;">${esc(c.title)}</a>
+        <div class="muted" style="font-size:11px;">${esc(c.style)} · ${esc(c.difficulty)}${c.isCurated ? ' · ★ Giáo Án' : ''}</div>
+      </td>
+      <td><div class="traits-strip">${(c.activeTraits || []).slice(0, 3).map((tr) => renderTraitHexPill(tr, true)).join('')}</div></td>
+      <td>
+        <div class="item-icons-row">
+          ${(c.units || []).slice(0, 7).map((u) => `<img src="${esc(u.iconUrl)}" data-tip-unit="${esc(u.apiName)}" style="border-radius:999px;" alt="" />`).join('')}
+        </div>
+      </td>
+      <td class="${c.avgPlacement <= 4.05 ? 'metric-good' : ''}">${Number(c.avgPlacement).toFixed(2)}</td>
+      <td>
+        <div>${Math.round(c.top4Rate)}%</div>
+        <div class="metric-bar-track" style="width:58px;"><div class="metric-bar-fill" style="width:${Math.round(c.top4Rate)}%"></div></div>
+      </td>
+      <td>${Number(c.winRate).toFixed(1)}%</td>
+      <td class="muted">${Number(c.pickRate || 1.2).toFixed(1)}%</td>
+      <td><button class="btn btn-dark btn-xs" data-stats-guide="${esc(c.id)}">Xem</button></td>
+    </tr>
+  `).join('');
+  tbody.querySelectorAll('[data-stats-guide]').forEach((b) => b.addEventListener('click', (e) => {
+    e.preventDefault();
+    openCompGuide(b.dataset.statsGuide);
+  }));
+}
 
-// 2. EARLY GAME OPENERS
+// ITEMS FILTER POPOVER IN TEAM COMPS
+function renderItemsFilterPopover() {
+  const pop = document.getElementById('items-filter-popover');
+  const activeSet = new Set(state.compFilters.items || []);
+  const dot = document.getElementById('items-filter-count');
+  dot.textContent = String(activeSet.size);
+  dot.classList.toggle('hidden', activeSet.size === 0);
+
+  pop.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <strong style="font-size:12px;">Lọc bài theo Mảnh / Đồ (tối đa 4)</strong>
+      <button class="btn btn-link-muted btn-xs" id="pop-clear-items" type="button">Bỏ chọn</button>
+    </div>
+    <div class="pop-item-grid">
+      ${(state.db.components || []).map((c) => `
+        <button type="button" class="pop-comp-btn ${activeSet.has(c.nameVI) ? 'active' : ''}" data-pop-item="${esc(c.nameVI)}">
+          <img src="${esc(c.iconUrl)}" alt="" /><span>${esc(c.shortLabel)}</span>
+        </button>
+      `).join('')}
+    </div>
+  `;
+  pop.querySelector('#pop-clear-items').addEventListener('click', () => {
+    state.compFilters.items = [];
+    renderItemsFilterPopover();
+    renderCompsList();
+  });
+  pop.querySelectorAll('[data-pop-item]').forEach((btn) => btn.addEventListener('click', () => {
+    const nm = btn.dataset.popItem;
+    const idx = state.compFilters.items.indexOf(nm);
+    if (idx >= 0) state.compFilters.items.splice(idx, 1);
+    else if (state.compFilters.items.length < 4) state.compFilters.items.push(nm);
+    renderItemsFilterPopover();
+    if (state.compSubTab === 'stats') renderCompsStatsTable();
+    else renderCompsList();
+  }));
+}
+document.getElementById('btn-items-filter').addEventListener('click', (e) => {
+  e.stopPropagation();
+  renderItemsFilterPopover();
+  document.getElementById('items-filter-popover').classList.toggle('hidden');
+});
+
+// INLINE RECOMMENDER DRAWER (Recommend Me a Comp)
+function renderRecommenderDrawer() {
+  const picker = document.getElementById('rec-component-picker');
+  picker.innerHTML = (state.db.components || []).map((c) => `
+    <button type="button" class="pop-comp-btn" data-rec-add="${esc(c.nameVI)}" data-rec-icon="${esc(c.iconUrl)}">
+      <img src="${esc(c.iconUrl)}" alt="" /><span>${esc(c.shortLabel)}</span>
+    </button>
+  `).join('');
+  picker.querySelectorAll('[data-rec-add]').forEach((b) => b.addEventListener('click', () => {
+    if (state.recComponents.length >= 6) state.recComponents.shift();
+    state.recComponents.push({ nameVI: b.dataset.recAdd, iconUrl: b.dataset.recIcon });
+    renderRecommenderDrawer();
+  }));
+
+  const selEl = document.getElementById('rec-selected-comps');
+  selEl.innerHTML = state.recComponents.length
+    ? state.recComponents.map((c, idx) => `<button type="button" class="selected-comp-chip" data-rec-rm="${idx}"><img src="${esc(c.iconUrl)}" alt=""/>${esc(c.nameVI)} ×</button>`).join('')
+    : `<span class="muted" style="font-size:12px;">Chưa chọn mảnh nào — bấm vào mảnh ở trên để chấm điểm.</span>`;
+  selEl.querySelectorAll('[data-rec-rm]').forEach((b) => b.addEventListener('click', () => {
+    state.recComponents.splice(Number(b.dataset.recRm), 1);
+    renderRecommenderDrawer();
+  }));
+
+  const resEl = document.getElementById('rec-results-list');
+  const poolNames = state.recComponents.map((x) => x.nameVI);
+  const itemsByName = new Map(state.db.items.map((x) => [x.nameVI, x]));
+  const allCandidates = [...(state.db.curatedPlaybooks || []).filter((pb) => !pb.linkedCompId), ...(state.db.comps || [])];
+
+  const ranked = allCandidates.map((comp) => {
+    const desired = [];
+    for (const cr of comp.carries || []) for (const it of cr.items || []) desired.push(it.nameVI);
+    const inv = [...poolNames];
+    const craftable = [];
+    for (const nm of desired) {
+      const rec = itemsByName.get(nm);
+      if (!rec || (rec.compositionVI || []).length !== 2) continue;
+      const [c1, c2] = rec.compositionVI;
+      const i1 = inv.indexOf(c1); if (i1 === -1) continue;
+      const i2 = inv.findIndex((x, k) => k !== i1 && x === c2); if (i2 === -1) continue;
+      craftable.push(nm);
+      inv.splice(Math.max(i1, i2), 1);
+      inv.splice(Math.min(i1, i2), 1);
+    }
+    const baseTierScore = comp.tier === 'S' ? 14 : (comp.tier === 'A' ? 8 : 2);
+    const score = Math.min(99, 42 + craftable.length * 24 + baseTierScore);
+    return { comp, craftable, score };
+  }).sort((a, b) => b.score - a.score || a.comp.avgPlacement - b.comp.avgPlacement).slice(0, 3);
+
+  resEl.innerHTML = ranked.map((r, idx) => `
+    <div class="rec-card" data-rec-open="${esc(r.comp.id)}">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="moba-tier ${esc(r.comp.tier)}" style="width:22px;height:24px;font-size:11px;">${esc(r.comp.tier)}</span>
+        <strong style="color:var(--emerald);font-family:'JetBrains Mono',monospace;">#${idx + 1} · ${r.score}%</strong>
+      </div>
+      <div style="font-weight:700;font-size:13px;">${esc(r.comp.title)}</div>
+      <div class="muted" style="font-size:11.5px;">Ghép ngay: <strong style="color:var(--gold);">${esc(r.craftable.join(', ') || 'Chờ mảnh hợp bài')}</strong></div>
+      <div class="muted" style="font-size:11px;">TB ${Number(r.comp.avgPlacement).toFixed(2)} · Top 4 ${Math.round(r.comp.top4Rate)}%</div>
+    </div>
+  `).join('');
+  resEl.querySelectorAll('[data-rec-open]').forEach((card) => card.addEventListener('click', () => openCompGuide(card.dataset.recOpen)));
+}
+
+document.getElementById('btn-recommend-comp').addEventListener('click', () => {
+  state.recDrawerOpen = !state.recDrawerOpen;
+  document.getElementById('recommender-drawer').classList.toggle('hidden', !state.recDrawerOpen);
+  if (state.recDrawerOpen) renderRecommenderDrawer();
+});
+document.getElementById('btn-rec-close').addEventListener('click', () => {
+  state.recDrawerOpen = false;
+  document.getElementById('recommender-drawer').classList.add('hidden');
+});
+document.getElementById('btn-rec-clear').addEventListener('click', () => { state.recComponents = []; renderRecommenderDrawer(); });
+document.getElementById('btn-rec-full-flex').addEventListener('click', () => switchView('flex'));
+
+// FILTER LISTENERS FOR TEAM COMPS
+document.getElementById('comps-search').addEventListener('input', (e) => {
+  state.compFilters.query = e.target.value;
+  if (state.compSubTab === 'stats') renderCompsStatsTable(); else renderCompsList();
+});
+document.getElementById('comps-tier-filters').addEventListener('click', (e) => {
+  const b = e.target.closest('.seg-btn'); if (!b) return;
+  document.querySelectorAll('#comps-tier-filters .seg-btn').forEach((x) => x.classList.remove('active'));
+  b.classList.add('active'); state.compFilters.tier = b.dataset.tier;
+  if (state.compSubTab === 'stats') renderCompsStatsTable(); else renderCompsList();
+});
+document.getElementById('comps-style-select').addEventListener('change', (e) => {
+  state.compFilters.style = e.target.value;
+  if (state.compSubTab === 'stats') renderCompsStatsTable(); else renderCompsList();
+});
+document.getElementById('comps-trait-filter').addEventListener('change', (e) => {
+  state.compFilters.trait = e.target.value;
+  if (state.compSubTab === 'stats') renderCompsStatsTable(); else renderCompsList();
+});
+document.getElementById('comps-sort').addEventListener('change', (e) => {
+  state.compFilters.sort = e.target.value;
+  if (state.compSubTab === 'stats') renderCompsStatsTable(); else renderCompsList();
+});
+document.getElementById('btn-reset-comp-filters').addEventListener('click', () => {
+  state.compFilters = { query: '', tier: 'all', style: 'all', dmg: 'all', trait: 'all', sort: 'avg', items: [] };
+  document.getElementById('comps-search').value = '';
+  document.getElementById('comps-style-select').value = 'all';
+  document.getElementById('comps-trait-filter').value = 'all';
+  document.getElementById('comps-sort').value = 'avg';
+  document.querySelectorAll('#comps-tier-filters .seg-btn').forEach((x) => x.classList.toggle('active', x.dataset.tier === 'all'));
+  renderItemsFilterPopover();
+  if (state.compSubTab === 'stats') renderCompsStatsTable(); else renderCompsList();
+});
+
+// =========================================================================
+// VIEW 2: DEDICATED FULL MOBALYTICS COMP GUIDE (#comp/<id>)
+// =========================================================================
+function openCompGuide(compId, { updateHash = true } = {}) {
+  const c = findCompOrPlaybookById(compId);
+  if (!c) { showToast('Không tìm thấy giáo án đội hình.'); return; }
+  state.activeGuideCompId = c.id;
+  state.guideState.compId = c.id;
+  state.guideState.stepIdx = Math.max(0, (c.steps || []).length - 1);
+  state.guideState.itemTab = 'carries';
+  if (updateHash) history.replaceState(null, '', `#comp/${encodeURIComponent(c.id)}`);
+  renderCompGuideView();
+  switchView('comp-guide', { updateHash: false });
+}
+
+function buildSynthesizedDecisionNotes(c) {
+  if (c.curatedGuide) return c.curatedGuide;
+  const lead = c.carries?.[0];
+  const topTraits = (c.topTraits || []).slice(0, 2).join(' + ');
+  const unlockUnits = (c.units || []).filter((u) => u.isUnlockable && u.unlockVI);
+  return {
+    authorTag: 'Dữ liệu MetaRank 1.56M trận · Set 19',
+    patch: '19.1',
+    sources: ['MetaTFT Stats', 'Set 19 Unlock Rules'],
+    commitWhen: [
+      `Mở nhiều mảnh phù hợp cho ${lead?.unitNameVI || 'chủ lực'} (${(c.carouselPriority || []).slice(0, 2).map((x) => x.nameVI).join(' / ') || 'Kiếm/Cung/Gậy'}).`,
+      `Ra khung ${topTraits || c.style} sớm ở Stage 2-1/3-2 hoặc nhận được Lõi bổ trợ đúng hệ.`,
+      c.style.toLowerCase().includes('reroll') ? 'Nhặt được 3+ bản sao tướng chủ lực trước vòng Đá.' : 'Kinh tế ổn định giữ được >65 máu vào Stage 4-2.'
+    ],
+    avoidWhen: [
+      `Còn ít máu ở Stage 4 nhưng thiếu hoàn toàn trang bị cho ${lead?.unitNameVI || 'chủ lực'}.`,
+      'Bị 2+ nhà tranh trực tiếp cùng chủ lực 4-5 vàng khiến bể tướng cạn.'
+    ],
+    unlockSecrets: unlockUnits.length
+      ? unlockUnits.map((u) => `${u.nameVI} (${u.cost}v): ${u.unlockVI}`)
+      : ['Không yêu cầu điều kiện mở khóa ẩn bắt buộc — tập trung giữ mốc vàng và roll đúng cấp.'],
+    positioningTips: [
+      'Xếp tướng chống chịu dàn đều hàng 1-2 bảo vệ sát thương chủ lực ở góc hàng 4.',
+      'Đặt chủ lực phép chéo góc với nguồn khống chế hoặc sát thủ đối phương.'
+    ],
+    pivotRoutes: (c.alternativeUnits || []).map((a) => `${a.fromNameVI} → ${a.toNameVI} (${a.sharedTrait})`)
+  };
+}
+
+function renderCompGuideView() {
+  const root = document.getElementById('comp-guide-root');
+  const c = findCompOrPlaybookById(state.activeGuideCompId);
+  if (!c) { root.innerHTML = ''; return; }
+
+  const unitMap = new Map(state.db.units.map((u) => [u.apiName, u]));
+  const compUnitMap = new Map(unitMap);
+  for (const u of c.units || []) compUnitMap.set(u.apiName, u);
+
+  const starSet = new Set(c.threeStarApis || []);
+  const carrySet = new Set((c.carries || []).map((x) => x.unitApi));
+  const steps = c.steps || [];
+  const stepIdx = Math.min(state.guideState.stepIdx ?? Math.max(0, steps.length - 1), Math.max(0, steps.length - 1));
+  const activeStep = steps[stepIdx] || { targetLevel: 8, title: 'Đội hình đích', positions: [], itemHolders: [] };
+
+  const itemMap = new Map();
+  for (const cr of c.carries || []) itemMap.set(cr.unitApi, cr.items || []);
+  for (const h of activeStep.itemHolders || []) itemMap.set(h.holderApi, h.items || []);
+
+  const earlyStep = steps[0] || null;
+  const midStep = steps.length >= 3 ? steps[Math.min(1, steps.length - 2)] : (steps[1] || null);
+  const guide = buildSynthesizedDecisionNotes(c);
+  const diffCls = c.difficulty === 'Dễ' ? 'easy' : (c.difficulty === 'Khó' ? 'hard' : 'medium');
+
+  const renderPlanStageCard = (label, stp) => {
+    if (!stp) return '';
+    const stpUnits = (stp.unitApis || []).map((a) => compUnitMap.get(a)).filter(Boolean);
+    const stpItems = new Map();
+    for (const h of stp.itemHolders || []) stpItems.set(h.holderApi, h.items || []);
+    return `
+      <div class="stage-plan-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+          <div class="micro-label" style="margin:0;">${esc(label)} · ${esc(stp.title)} (${esc(stp.stageHint || `Lv.${stp.targetLevel}`)})</div>
+          <span class="gold-text" style="font-size:12px;font-weight:700;">${esc(stp.rollAction || '')}</span>
+        </div>
+        <div class="stage-plan-body">
+          <div class="stage-plan-traits">
+            ${(stp.activeTraits || []).map((tr) => renderTraitHexPill(tr)).join('') || '<span class="muted" style="font-size:11.5px;">Giữ bài 2★</span>'}
+          </div>
+          <div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+              ${stpUnits.map((u) => renderCircularUnit(u, stpItems.get(u.apiName) || [], { threeStar: starSet.has(u.apiName) })).join('')}
+            </div>
+            <div class="stage-plan-board-wrap">
+              ${renderHoneycombBoard(stp.positions, compUnitMap, { unitItemsMap: stpItems, size: 'mini' })}
+              <div class="stage-plan-notes" style="flex:1;min-width:210px;">
+                <strong style="font-size:12.5px;color:#fff;">${esc(stp.levelAction || `Lên Cấp ${stp.targetLevel}`)}</strong>
+                <ul>
+                  ${(stp.itemHolders || []).map((h) => `<li><strong>${esc(h.holderNameVI)}</strong> cầm đồ tạm${h.forCarryNameVI ? ` cho ${esc(h.forCarryNameVI)}` : ''}: ${(h.items || []).map((x) => x.nameVI).join(', ')}</li>`).join('')}
+                  ${(stp.checklist || []).map((ck) => `<li>${esc(ck)}</li>`).join('')}
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  };
+
+  root.innerHTML = `
+    <div class="guide-hero-header">
+      <div class="guide-back-row">
+        <button class="btn btn-dark btn-sm" id="btn-guide-back">← Quay lại Đội Hình Meta</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-dark btn-sm" id="btn-guide-builder">Sửa trong Team Builder</button>
+          <button class="btn btn-gold btn-sm" id="btn-guide-copy">Chép mã 02...TFTSet19</button>
+        </div>
+      </div>
+
+      <div class="guide-title-grid">
+        <div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span class="moba-tier ${esc(c.tier)}">${esc(c.tier)}</span>
+            <h1 style="margin:0;font-size:24px;">${esc(c.title)}</h1>
+            <span class="diff-pill ${diffCls}">${esc(c.difficulty)}</span>
+            ${c.isCurated ? `<span class="curated-pill-badge">★ Giáo Án Cao Thủ</span>` : ''}
+          </div>
+          <div class="muted" style="font-size:12.5px;margin-top:6px;">
+            ${esc(guide.authorTag)} · Patch ${esc(guide.patch || '19.1')} · ${esc(c.style)} (${esc(c.damageType)}) ·
+            Hạng TB <strong class="metric-good">${Number(c.avgPlacement).toFixed(2)}</strong> · Top 4 <strong>${Math.round(c.top4Rate)}%</strong>
+          </div>
+        </div>
+        <div class="synergy-hex-grid" style="max-width:440px;">
+          ${(c.activeTraits || []).map((tr) => renderTraitHexPill(tr)).join('')}
+        </div>
+      </div>
+    </div>
+
+    <div class="guide-columns">
+      <div class="guide-left-col">
+        <!-- Formation 4x7 Card -->
+        <div class="moba-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+            <div class="micro-label" style="margin:0;">SƠ ĐỒ ĐỘI HÌNH LỤC GIÁC 4×7 · ${esc(activeStep.title)}</div>
+            <div class="filter-pills">
+              ${steps.map((s, idx) => `
+                <button class="pill guide-step-btn ${idx === stepIdx ? 'active' : ''}" data-gstep="${idx}">Lv.${s.targetLevel} · ${esc(s.stageHint || '')}</button>
+              `).join('')}
+            </div>
+          </div>
+          <p class="muted" style="font-size:13px;margin:0 0 12px;">${esc(guide.generalNote || `Đội hình xoay quanh ${(c.topTraits || []).slice(0, 3).join(', ')}. Bấm từng mốc cấp để xem cách chuyển giao giữ máu.`)}</p>
+          ${renderHoneycombBoard(activeStep.positions, compUnitMap, { unitItemsMap: itemMap, threeStarSet: starSet, coreSet: carrySet })}
+          ${renderLevelTimelineHTML(c)}
+        </div>
+
+        <!-- 4 Decision / Unlock / Trap Cards -->
+        <div class="decision-split-grid">
+          <div class="decision-card commit">
+            <div class="micro-label" style="color:var(--emerald);margin:0;">KHI NÀO NÊN CHỐT BÀI</div>
+            <ul>${(guide.commitWhen || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+          </div>
+          <div class="decision-card avoid">
+            <div class="micro-label" style="color:var(--crimson);margin:0;">BẪY CẦN NÉ &amp; LỖI HAY GẶP</div>
+            <ul>${(guide.avoidWhen || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+          </div>
+          <div class="decision-card unlock">
+            <div class="micro-label" style="color:var(--gold);margin:0;">BÍ KÍP MỞ KHÓA TƯỚNG MÙA 19</div>
+            <ul>${(guide.unlockSecrets || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+          </div>
+          <div class="decision-card pos">
+            <div class="micro-label" style="color:var(--cyan);margin:0;">XẾP BÀI THỰC CHIẾN &amp; XOAY BÀI</div>
+            <ul>
+              ${(guide.positioningTips || []).map((x) => `<li>${esc(x)}</li>`).join('')}
+              ${(guide.pivotRoutes || []).length ? `<li><strong>Nhánh Pivot:</strong> ${esc(guide.pivotRoutes.join(' · '))}</li>` : ''}
+            </ul>
+          </div>
+        </div>
+
+        ${(c.alternativeUnits || []).length ? `
+          <div class="moba-card">
+            <div class="micro-label">TƯỚNG THAY THẾ LINH HOẠT (ALTERNATIVE CHAMPIONS)</div>
+            <div class="alt-champs-strip">
+              ${c.alternativeUnits.map((a) => `
+                <div class="alt-swap-pair">
+                  ${renderCircularUnit({ apiName: a.fromApi, nameVI: a.fromNameVI, cost: a.fromCost, iconUrl: a.fromIconUrl }, [], { showUnlock: false })}
+                  <span class="priority-arrow" style="color:var(--gold);font-size:18px;">›</span>
+                  ${renderCircularUnit({ apiName: a.toApi, nameVI: a.toNameVI, cost: a.toCost, iconUrl: a.toIconUrl }, [], { showUnlock: false })}
+                  <span class="style-pill">${esc(a.sharedTrait)}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        ${renderPlanStageCard('KẾ HOẠCH ĐẦU TRẬN (EARLY GAME PLAN)', earlyStep)}
+        ${midStep && midStep !== earlyStep ? renderPlanStageCard('KẾ HOẠCH GIỮA TRẬN (MID GAME PLAN)', midStep) : ''}
+      </div>
+
+      <!-- Sticky Right Column: Actions, Carousel, Augments, Carries Items | Alternative -->
+      <aside class="guide-right-col">
+        <button class="btn btn-gold btn-full" id="btn-guide-recommend">Gợi Ý Bài Khi Đang Thiếu Đồ</button>
+
+        <div class="moba-card">
+          <div class="micro-label">ƯU TIÊN ĐI CHỢ &amp; TỔNG MẢNH ĐỒ</div>
+          <div class="carousel-chain" style="margin-bottom:12px;">
+            ${(c.carouselPriority || []).map((cp, idx) => `
+              ${idx > 0 ? '<span class="priority-arrow">›</span>' : ''}
+              <span class="car-item-box" data-tip-item="${esc(cp.nameVI)}"><img src="${esc(cp.iconUrl || '')}" alt="${esc(cp.shortLabel)}" /></span>
+            `).join('')}
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            ${(c.componentCounts || []).map((cp) => `
+              <span class="recipe-pill"><img src="${esc(cp.iconUrl || '')}" alt="" />${esc(cp.shortLabel)} ×${cp.count}</span>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="moba-card">
+          <div class="micro-label">LÕI NÂNG CẤP KHUYÊN DÙNG</div>
+          ${renderAugments3x3HTML(c)}
+        </div>
+
+        <div class="moba-card">
+          <div class="moba-underline-tabs" style="margin-bottom:10px;">
+            <button class="u-tab ${state.guideState.itemTab === 'carries' ? 'active' : ''}" data-gitab="carries" style="font-size:13px;padding:4px 0 8px;">Trang Bị Chủ Lực</button>
+            <button class="u-tab ${state.guideState.itemTab === 'alt' ? 'active' : ''}" data-gitab="alt" style="font-size:13px;padding:4px 0 8px;">Đồ Thay Thế</button>
+          </div>
+          <div>
+            ${(c.carries || []).map((cr) => {
+              const list = state.guideState.itemTab === 'alt' ? (cr.altItems || []) : (cr.items || []);
+              return `
+                <div class="item-recipe-card">
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <img src="${esc(cr.iconUrl)}" style="width:28px;height:28px;border-radius:999px;border:1.5px solid var(--gold);" alt="" />
+                    <strong style="font-size:13.5px;">${esc(cr.unitNameVI)}</strong>
+                  </div>
+                  ${list.map((it) => `
+                    <div class="item-recipe-top" data-tip-item="${esc(it.nameVI)}">
+                      <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+                        <img src="${esc(it.iconUrl || '')}" style="width:24px;height:24px;border-radius:4px;border:1px solid var(--border-mid);" alt="" />
+                        <div style="min-width:0;">
+                          <div style="font-size:12px;font-weight:600;">${esc(it.nameVI)}</div>
+                          <div class="muted" style="font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px;">${esc(it.descVI || '')}</div>
+                        </div>
+                      </div>
+                      ${(it.recipe || []).length === 2 ? `<div class="recipe-pill"><img src="${esc(it.recipe[0].iconUrl || '')}" alt=""/><span>+</span><img src="${esc(it.recipe[1].iconUrl || '')}" alt=""/></div>` : ''}
+                    </div>
+                  `).join('') || `<div class="muted" style="font-size:11.5px;">Đồ linh hoạt tùy mảnh rớt.</div>`}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      </aside>
+    </div>
+  `;
+
+  root.querySelector('#btn-guide-back').addEventListener('click', () => switchView('comps'));
+  root.querySelector('#btn-guide-copy').addEventListener('click', () => {
+    navigator.clipboard?.writeText(c.teamCode);
+    showToast(`Đã chép mã ${c.title}!`);
+  });
+  root.querySelector('#btn-guide-builder').addEventListener('click', () => {
+    const crMap = new Map((c.carries || []).map((cr) => [cr.unitApi, cr.items || []]));
+    loadCompIntoBuilder(activeStep.unitApis || c.units.map((u) => u.apiName), activeStep.positions || [], crMap, {
+      title: c.title,
+      playstyle: c.style,
+      threeStarSet: starSet,
+      compSteps: steps
+    });
+  });
+  root.querySelector('#btn-guide-recommend').addEventListener('click', () => {
+    switchView('comps');
+    state.recDrawerOpen = true;
+    document.getElementById('recommender-drawer').classList.remove('hidden');
+    renderRecommenderDrawer();
+  });
+  root.querySelectorAll('.guide-step-btn').forEach((b) => b.addEventListener('click', () => {
+    state.guideState.stepIdx = Number(b.dataset.gstep);
+    renderCompGuideView();
+  }));
+  root.querySelectorAll('[data-gitab]').forEach((b) => b.addEventListener('click', () => {
+    state.guideState.itemTab = b.dataset.gitab;
+    renderCompGuideView();
+  }));
+}
+
+// =========================================================================
+// SAVED USER COMPS ("ĐỘI HÌNH CỦA TÔI") — LOCALSTORAGE + CLOUD SQLITE SYNC
+// =========================================================================
+function readLocalMyComps() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LOCAL_MY_COMPS_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalMyComps(list) {
+  try { localStorage.setItem(LOCAL_MY_COMPS_KEY, JSON.stringify(list.slice(0, 50))); } catch { /* ignore */ }
+}
+
+async function syncMyComps() {
+  const local = readLocalMyComps();
+  const byId = new Map(local.map((c) => [c.id, c]));
+  if (state.user) {
+    try {
+      const data = await api('/api/user-comps');
+      for (const sc of data.comps || []) {
+        const cur = byId.get(sc.id);
+        if (!cur || new Date(sc.updatedAt || 0) >= new Date(cur.updatedAt || 0)) {
+          byId.set(sc.id, sc);
+        }
+      }
+    } catch { /* ignore */ }
+  }
+  state.myComps = Array.from(byId.values()).sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
+  writeLocalMyComps(state.myComps);
+  const badge = document.getElementById('tab-count-mycomps');
+  if (badge) badge.textContent = String(state.myComps.length);
+  if (state.compSubTab === 'my-comps') renderMyCompsList();
+}
+
+function renderMyCompsList() {
+  const container = document.getElementById('my-comps-list');
+  const unitByApi = new Map(state.db.units.map((u) => [u.apiName, u]));
+  const itemByName = new Map(state.db.items.map((it) => [it.nameVI, it]));
+
+  if (!state.myComps.length) {
+    container.innerHTML = `
+      <div class="moba-card" style="text-align:center;padding:34px 20px;">
+        <div style="font-size:15px;font-weight:700;margin-bottom:6px;">Bạn chưa lưu đội hình tùy chỉnh nào</div>
+        <p class="muted" style="font-size:13px;margin:0 0 14px;">Vào Team Builder 4×7 để sắp xếp tướng, gắn đồ chuẩn, rồi bấm <b>LƯU ĐỘI HÌNH</b>.</p>
+        <button class="btn btn-gold btn-sm" id="btn-empty-create-comp">+ Tạo Đội Hình Đầu Tiên</button>
+      </div>
+    `;
+    container.querySelector('#btn-empty-create-comp')?.addEventListener('click', () => switchView('builder'));
+    return;
+  }
+
+  container.innerHTML = state.myComps.map((mc) => {
+    const slots = Array.isArray(mc.slots) ? mc.slots : [];
+    const previewUnits = slots.map((s) => {
+      const u = unitByApi.get(s.apiName);
+      if (!u) return null;
+      const items = (s.items || []).map((nm) => itemByName.get(nm)).filter(Boolean);
+      return { ...u, star: s.star || 1, isCarry: Boolean(s.isCore), items };
+    }).filter(Boolean);
+    const activeTr = computeActiveTraitsClient(previewUnits, mc.emblems || 0);
+
+    return `
+      <div class="comp-card">
+        <div class="comp-row" style="cursor:default;">
+          <div class="comp-tier-strip B"><span class="moba-tier B">★</span></div>
+          <div class="comp-row-info">
+            <div class="comp-title-line"><span class="comp-title-text">${esc(mc.title)}</span></div>
+            <div class="comp-meta-chips">
+              <span class="style-pill">${esc(mc.playstyle || 'Fast 8')}</span>
+              <span class="style-pill">${slots.length} tướng</span>
+              ${activeTr.nonUniqueActive >= 9 ? `<span class="curated-pill-badge">Mở Smeech (${activeTr.nonUniqueActive} tộc)</span>` : ''}
+            </div>
+          </div>
+          <div class="comp-champions-strip">
+            ${previewUnits.map((u) => renderCircularUnit(u, u.items, { stars: u.star, showUnlock: true })).join('') || '<span class="muted">Bàn cờ trống</span>'}
+          </div>
+          <div class="comp-row-actions">
+            <button class="btn btn-dark btn-xs mc-edit-btn" data-mc-id="${esc(mc.id)}">Sửa trong Builder</button>
+            <button class="btn btn-dark btn-xs mc-copy-btn" data-code="${esc(mc.teamCode || '')}" data-title="${esc(mc.title)}">Chép mã</button>
+            <button class="btn btn-danger-outline btn-xs mc-del-btn" data-mc-id="${esc(mc.id)}">Xóa</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  container.querySelectorAll('.mc-edit-btn').forEach((b) => b.addEventListener('click', () => {
+    const mc = state.myComps.find((x) => x.id === b.dataset.mcId);
+    if (!mc) return;
+    loadCompIntoBuilder([], [], new Map(), {
+      editingId: mc.id,
+      title: mc.title,
+      playstyle: mc.playstyle,
+      notes: mc.notes,
+      emblems: mc.emblems || 0,
+      slots: mc.slots || [],
+      stages: mc.stages || null
+    });
+  }));
+  container.querySelectorAll('.mc-copy-btn').forEach((b) => b.addEventListener('click', () => {
+    if (!b.dataset.code) { showToast('Đội hình chưa có tướng hợp lệ.'); return; }
+    navigator.clipboard?.writeText(b.dataset.code);
+    showToast(`Đã chép mã ${b.dataset.title}!`);
+  }));
+  container.querySelectorAll('.mc-del-btn').forEach((b) => b.addEventListener('click', async () => {
+    const id = b.dataset.mcId;
+    state.myComps = state.myComps.filter((x) => x.id !== id);
+    writeLocalMyComps(state.myComps);
+    document.getElementById('tab-count-mycomps').textContent = String(state.myComps.length);
+    if (state.user) {
+      try { await api(`/api/user-comps/${encodeURIComponent(id)}`, { method: 'DELETE' }); } catch { /* ignore */ }
+    }
+    renderMyCompsList();
+    showToast('Đã xóa đội hình.');
+  }));
+}
+
+document.getElementById('btn-new-my-comp').addEventListener('click', () => {
+  state.builder.editingId = null;
+  state.builder.title = 'Đội Hình Mới Mùa 19';
+  state.builder.stages.early.clear();
+  state.builder.stages.mid.clear();
+  state.builder.stages.final.clear();
+  document.getElementById('builder-comp-title').value = state.builder.title;
+  switchView('builder');
+  renderBuilderView();
+});
+
+// =========================================================================
+// VIEW 3: MOBALYTICS 3-COLUMN DRAG & DROP COMP BUILDER
+// =========================================================================
+function getCurrentBuilderBoard() {
+  return state.builder.stages[state.builder.activeStage];
+}
+
+function encodeTeamCode(unitApis) {
+  const byApi = new Map(state.db.units.map((u) => [u.apiName, u]));
+  const valid = unitApis.map((a) => byApi.get(a)).filter((u) => u && u.code).slice(0, 10)
+    .sort((a, b) => a.cost - b.cost || a.nameVI.localeCompare(b.nameVI));
+  let code = '02';
+  for (let i = 0; i < 10; i++) code += i < valid.length ? String(valid[i].code).toLowerCase().padStart(3, '0') : '000';
+  return code + (state.db.tftSet || 'TFTSet19');
+}
+
+function serializeStageCells(cellMap) {
+  const out = [];
+  for (const [key, entry] of cellMap.entries()) {
+    const [r, c] = key.split('-').map(Number);
+    out.push({
+      row: r,
+      col: c,
+      apiName: entry.apiName,
+      star: entry.star || 1,
+      isCore: Boolean(entry.isCore),
+      items: (entry.items || []).map((it) => it.nameVI || it)
+    });
+  }
+  return out;
+}
+
+function renderBuilderView() {
+  const unitMap = new Map(state.db.units.map((u) => [u.apiName, u]));
+  const board = getCurrentBuilderBoard();
+  const positions = [], placedApis = [], itemsMap = new Map(), starMap = new Map(), coreSet = new Set();
+  let totalGold = 0, usedSlots = 0;
+
+  for (const [cellKey, entry] of board.entries()) {
+    const [r, c] = cellKey.split('-').map(Number);
+    const u = unitMap.get(entry.apiName);
+    positions.push({ row: r, col: c, unitApi: entry.apiName });
+    placedApis.push(entry.apiName);
+    itemsMap.set(entry.apiName, entry.items || []);
+    starMap.set(entry.apiName, entry.star || 1);
+    if (entry.isCore) coreSet.add(entry.apiName);
+    if (u) {
+      totalGold += (u.cost || 1) * (entry.star === 3 ? 9 : (entry.star === 2 ? 3 : 1));
+      usedSlots += u.apiName === 'DA_BaronNashor19' ? 2 : 1;
+    }
+  }
+
+  document.getElementById('builder-unit-count').textContent = String(usedSlots);
+  document.getElementById('builder-gold-cost').textContent = `${totalGold}v`;
+  document.getElementById('builder-emblem-count').textContent = `${state.builder.emblems} Ấn`;
+  document.getElementById('builder-live-code').textContent = placedApis.length ? encodeTeamCode(placedApis) : 'Đặt tướng lên bàn để tạo mã 02...TFTSet19';
+
+  // Honeycomb 4x7 Arena
+  const honeyEl = document.getElementById('builder-honeycomb');
+  honeyEl.innerHTML = renderHoneycombBoard(positions, unitMap, {
+    unitItemsMap: itemsMap,
+    starMap,
+    coreSet,
+    interactive: true,
+    selectedKey: state.builder.selectedCellKey,
+    size: 'builder'
+  });
+
+  // Wire Click, Double-Click (Core Toggle), Right-Click (Delete Unit/Item), and Drag-and-Drop
+  honeyEl.querySelectorAll('.hc-slot[data-cell-key]').forEach((cell) => {
+    const key = cell.dataset.cellKey;
+    cell.addEventListener('click', (e) => {
+      const now = Date.now();
+      const entry = board.get(key);
+      if (entry && state.builder.lastClickKey === key && (now - state.builder.lastClickTs) < 340) {
+        entry.isCore = !entry.isCore;
+        state.builder.lastClickKey = null;
+        renderBuilderView();
+        return;
+      }
+      state.builder.lastClickKey = key;
+      state.builder.lastClickTs = now;
+      state.builder.selectedCellKey = key;
+      renderBuilderView();
+    });
+
+    cell.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const entry = board.get(key);
+      if (!entry) return;
+      const itemImg = e.target.closest('[data-item-idx]');
+      if (itemImg) {
+        entry.items.splice(Number(itemImg.dataset.itemIdx), 1);
+      } else {
+        board.delete(key);
+        if (state.builder.selectedCellKey === key) state.builder.selectedCellKey = null;
+      }
+      renderBuilderView();
+    });
+
+    if (cell.dataset.hasUnit === '1') {
+      cell.addEventListener('dragstart', (e) => {
+        const payload = { kind: 'board-cell', fromKey: key };
+        state.builder.draggingPayload = payload;
+        e.dataTransfer?.setData('text/plain', JSON.stringify(payload));
+      });
+    }
+
+    cell.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      cell.classList.add('drag-over');
+    });
+    cell.addEventListener('dragleave', () => cell.classList.remove('drag-over'));
+    cell.addEventListener('drop', (e) => {
+      e.preventDefault();
+      cell.classList.remove('drag-over');
+      let payload = state.builder.draggingPayload;
+      try {
+        const raw = e.dataTransfer?.getData('text/plain');
+        if (raw) payload = JSON.parse(raw);
+      } catch { /* use state fallback */ }
+      state.builder.draggingPayload = null;
+      if (!payload) return;
+
+      if (payload.kind === 'board-cell') {
+        if (payload.fromKey === key) return;
+        const fromData = board.get(payload.fromKey);
+        const destData = board.get(key);
+        if (!fromData) return;
+        if (destData) board.set(payload.fromKey, destData);
+        else board.delete(payload.fromKey);
+        board.set(key, fromData);
+        state.builder.selectedCellKey = key;
+        renderBuilderView();
+      } else if (payload.kind === 'pool-unit') {
+        if (!board.has(key) && board.size >= 10) { showToast('Tối đa 10 tướng trên bàn!'); return; }
+        board.set(key, { apiName: payload.apiName, star: 1, isCore: false, items: [] });
+        state.builder.selectedCellKey = key;
+        renderBuilderView();
+      } else if (payload.kind === 'pool-item') {
+        const entry = board.get(key);
+        if (!entry) { showToast('Hãy thả trang bị trực tiếp lên tướng trên bàn!'); return; }
+        const itObj = state.db.items.find((x) => x.nameVI === payload.nameVI);
+        if (!itObj) return;
+        if (entry.items.length >= 3) entry.items.shift();
+        entry.items.push(itObj);
+        state.builder.selectedCellKey = key;
+        renderBuilderView();
+      }
+    });
+  });
+
+  // Quick controls bar above arena for selected slot
+  const selActEl = document.getElementById('builder-selected-actions');
+  const selEntry = state.builder.selectedCellKey ? board.get(state.builder.selectedCellKey) : null;
+  if (selEntry && unitMap.get(selEntry.apiName)) {
+    const su = unitMap.get(selEntry.apiName);
+    const nextStar = selEntry.star === 3 ? 1 : (selEntry.star + 1);
+    selActEl.innerHTML = `
+      <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+        <span style="font-size:12px;color:var(--gold);font-weight:700;">${esc(su.nameVI)}</span>
+        <button type="button" class="btn btn-dark btn-xs" id="btn-sel-star">${'★'.repeat(selEntry.star)} → ${'★'.repeat(nextStar)}</button>
+        <button type="button" class="btn ${selEntry.isCore ? 'btn-gold' : 'btn-dark'} btn-xs" id="btn-sel-core">${selEntry.isCore ? '★ Chủ lực' : 'Đặt Chủ lực'}</button>
+        <button type="button" class="btn btn-danger-outline btn-xs" id="btn-sel-del">Xóa</button>
+      </div>
+    `;
+    document.getElementById('btn-sel-star').onclick = () => { selEntry.star = nextStar; renderBuilderView(); };
+    document.getElementById('btn-sel-core').onclick = () => { selEntry.isCore = !selEntry.isCore; renderBuilderView(); };
+    document.getElementById('btn-sel-del').onclick = () => { board.delete(state.builder.selectedCellKey); renderBuilderView(); };
+  } else {
+    selActEl.innerHTML = '';
+  }
+
+  // Left Panel: Live Synergies & Smeech Progress
+  const uniqueUnits = Array.from(new Set(placedApis)).map((a) => unitMap.get(a)).filter(Boolean);
+  const activeRes = computeActiveTraitsClient(uniqueUnits, state.builder.emblems);
+  document.getElementById('builder-active-trait-count').textContent = String(activeRes.list.length);
+  const smeechEl = document.getElementById('builder-smeech-meter');
+  smeechEl.textContent = activeRes.nonUniqueActive >= 9
+    ? `✓ Đủ ${activeRes.nonUniqueActive} Tộc/Hệ — Mở Smeech!`
+    : `Smeech 9 Tộc: ${activeRes.nonUniqueActive} / 9 Tộc không độc nhất`;
+  smeechEl.classList.toggle('unlocked', activeRes.nonUniqueActive >= 9);
+
+  const traitCounts = new Map();
+  for (const u of uniqueUnits) for (const tr of u.traitsVI || []) traitCounts.set(tr, (traitCounts.get(tr) || 0) + 1);
+  const activeSet = new Set(activeRes.list.map((x) => x.nameVI));
+  const traitByName = new Map((state.db.traits || []).map((t) => [t.nameVI, t]));
+  const inactiveRows = Array.from(traitCounts.entries()).filter(([nm]) => !activeSet.has(nm)).sort((a, b) => b[1] - a[1]);
+
+  document.getElementById('builder-synergies-list').innerHTML = (activeRes.list.length || inactiveRows.length)
+    ? activeRes.list.map((tr) => `<div class="syn-row active">${renderTraitHexPill(tr)}<strong>${tr.count} / ${esc(tr.breakpoints.join('·'))}</strong></div>`).join('') +
+      inactiveRows.map(([nm, cnt]) => {
+        const t = traitByName.get(nm);
+        return `<div class="syn-row"><span style="display:flex;align-items:center;gap:6px;">${t?.iconUrl ? `<img src="${esc(t.iconUrl)}" style="width:14px;height:14px;opacity:0.6;" alt=""/>` : ''}${esc(nm)}</span><span class="muted">${cnt} / ${esc((t?.breakpoints || [2]).join('·'))}</span></div>`;
+      }).join('')
+    : `<div class="muted" style="font-size:12px;">Kéo hoặc bấm tướng vào bàn 4×7 để xem mốc Tộc/Hệ.</div>`;
+
+  // Right Panel: Core Champions & Shopping Components
+  const coreEntries = Array.from(board.entries()).filter(([, e]) => e.isCore || (e.items && e.items.length));
+  document.getElementById('builder-core-list').innerHTML = coreEntries.length
+    ? coreEntries.map(([cellKey, e]) => {
+        const u = unitMap.get(e.apiName);
+        if (!u) return '';
+        return `
+          <div class="core-unit-row">
+            <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+              <img src="${esc(u.iconUrl)}" style="width:26px;height:26px;border-radius:999px;border:1.5px solid var(--gold);" alt="" />
+              <strong style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(u.nameVI)}</strong>
+            </div>
+            <div class="item-icons-row">
+              ${(e.items || []).map((it, idx) => `<img src="${esc(it.iconUrl || '')}" data-tip-item="${esc(it.nameVI)}" data-core-cell="${esc(cellKey)}" data-core-item="${idx}" style="cursor:pointer;" title="Bấm để gỡ trang bị" alt=""/>`).join('') || '<span class="muted" style="font-size:11px;">Trống 0/3</span>'}
+            </div>
+          </div>
+        `;
+      }).join('')
+    : `<div class="muted" style="font-size:12px;">Nhấp đúp tướng trên bàn hoặc gắn đồ để ghim Chủ Lực.</div>`;
+
+  document.querySelectorAll('[data-core-cell]').forEach((img) => img.addEventListener('click', () => {
+    const entry = board.get(img.dataset.coreCell);
+    if (!entry) return;
+    entry.items.splice(Number(img.dataset.coreItem), 1);
+    renderBuilderView();
+  }));
+
+  const compNeeds = new Map();
+  for (const entry of board.values()) {
+    for (const it of entry.items || []) for (const cn of it.compositionVI || []) compNeeds.set(cn, (compNeeds.get(cn) || 0) + 1);
+  }
+  const compDefMap = new Map(state.db.components.map((c) => [c.nameVI, c]));
+  document.getElementById('builder-components-strip').innerHTML = Array.from(compNeeds.entries()).map(([nm, cnt]) => {
+    const def = compDefMap.get(nm);
+    return `<span class="recipe-pill"><img src="${esc(def?.iconUrl || '')}" alt=""/>${esc(def?.shortLabel || nm)} ×${cnt}</span>`;
+  }).join('') || `<span class="muted" style="font-size:11.5px;">Gắn trang bị để đếm mảnh.</span>`;
+
+  // Bottom Pool Grid
+  document.getElementById('builder-item-cat-pills').classList.toggle('hidden', state.builder.paletteMode !== 'items');
+  document.querySelectorAll('#builder-mode-switch .switch-opt').forEach((b) => b.classList.toggle('active', b.dataset.mode === state.builder.paletteMode));
+
+  const q = norm(state.builder.paletteQuery);
+  const palEl = document.getElementById('builder-palette-grid');
+  if (state.builder.paletteMode === 'units') {
+    let list = state.db.units.filter((u) => {
+      if (state.builder.costFilter !== 'all') {
+        if (state.builder.costFilter === '5') { if (u.cost < 5) return false; }
+        else if (u.cost !== Number(state.builder.costFilter)) return false;
+      }
+      if (state.builder.traitFilter !== 'all' && !(u.traitsVI || []).includes(state.builder.traitFilter)) return false;
+      return !q || norm(u.nameVI).includes(q) || (u.traitsVI || []).some((t) => norm(t).includes(q));
+    }).slice();
+    list.sort((a, b) => state.builder.sortBy === 'alpha'
+      ? a.nameVI.localeCompare(b.nameVI, 'vi')
+      : (b.cost - a.cost || a.avgPlacement - b.avgPlacement));
+
+    palEl.innerHTML = list.map((u) => `
+      <button type="button" class="pool-champ-btn" draggable="true" data-add-unit="${esc(u.apiName)}" data-tip-unit="${esc(u.apiName)}">
+        <div class="champ-circle-frame cost-${esc(u.cost)}" style="width:44px;height:44px;">
+          <img src="${esc(u.iconUrl)}" alt="${esc(u.nameVI)}" loading="lazy" />
+        </div>
+        <span style="max-width:64px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(u.nameVI)}</span>
+      </button>
+    `).join('');
+    palEl.querySelectorAll('[data-add-unit]').forEach((btn) => {
+      btn.addEventListener('dragstart', (e) => {
+        const payload = { kind: 'pool-unit', apiName: btn.dataset.addUnit };
+        state.builder.draggingPayload = payload;
+        e.dataTransfer?.setData('text/plain', JSON.stringify(payload));
+      });
+      btn.addEventListener('click', () => {
+        let targetKey = state.builder.selectedCellKey;
+        if (!targetKey || board.has(targetKey)) {
+          const empty = [];
+          for (let r = 0; r < 4; r++) for (let c = 0; c < 7; c++) if (!board.has(`${r}-${c}`)) empty.push(`${r}-${c}`);
+          targetKey = state.builder.selectedCellKey && !board.has(state.builder.selectedCellKey) ? state.builder.selectedCellKey : empty[0];
+        }
+        if (!targetKey) { showToast('Bàn cờ đã đầy!'); return; }
+        if (!board.has(targetKey) && board.size >= 10) { showToast('Tối đa 10 tướng!'); return; }
+        board.set(targetKey, { apiName: btn.dataset.addUnit, star: 1, isCore: false, items: [] });
+        state.builder.selectedCellKey = targetKey;
+        renderBuilderView();
+      });
+    });
+  } else {
+    const list = state.db.items.filter((it) => {
+      if (state.builder.itemCatFilter !== 'all' && !String(it.category).includes(state.builder.itemCatFilter)) return false;
+      return !q || norm(it.nameVI).includes(q) || norm(it.descVI).includes(q);
+    });
+    palEl.innerHTML = list.map((it) => `
+      <button type="button" class="pool-champ-btn" draggable="true" data-add-item="${esc(it.nameVI)}" data-tip-item="${esc(it.nameVI)}">
+        <img class="pool-item-square" src="${esc(it.iconUrl)}" alt="${esc(it.nameVI)}" loading="lazy" />
+        <span style="max-width:64px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(it.nameVI)}</span>
+      </button>
+    `).join('');
+    const itemByName = new Map(state.db.items.map((x) => [x.nameVI, x]));
+    palEl.querySelectorAll('[data-add-item]').forEach((btn) => {
+      btn.addEventListener('dragstart', (e) => {
+        const payload = { kind: 'pool-item', nameVI: btn.dataset.addItem };
+        state.builder.draggingPayload = payload;
+        e.dataTransfer?.setData('text/plain', JSON.stringify(payload));
+      });
+      btn.addEventListener('click', () => {
+        const entry = state.builder.selectedCellKey ? board.get(state.builder.selectedCellKey) : null;
+        if (!entry) { showToast('Hãy bấm chọn 1 tướng trên bàn hoặc kéo trang bị lên tướng!'); return; }
+        const itObj = itemByName.get(btn.dataset.addItem); if (!itObj) return;
+        if (entry.items.length >= 3) entry.items.shift();
+        entry.items.push(itObj);
+        renderBuilderView();
+      });
+    });
+  }
+}
+
+// Builder Controls Event Wiring
+document.getElementById('builder-comp-title').addEventListener('input', (e) => { state.builder.title = e.target.value; });
+document.getElementById('builder-playstyle').addEventListener('change', (e) => { state.builder.playstyle = e.target.value; });
+document.getElementById('builder-notes-input').addEventListener('input', (e) => { state.builder.notes = e.target.value; });
+document.getElementById('btn-emb-dec').addEventListener('click', () => { state.builder.emblems = Math.max(0, state.builder.emblems - 1); renderBuilderView(); });
+document.getElementById('btn-emb-inc').addEventListener('click', () => { state.builder.emblems = Math.min(5, state.builder.emblems + 1); renderBuilderView(); });
+
+document.getElementById('builder-stage-tabs').addEventListener('click', (e) => {
+  const p = e.target.closest('.pill'); if (!p) return;
+  document.querySelectorAll('#builder-stage-tabs .pill').forEach((x) => x.classList.remove('active'));
+  p.classList.add('active');
+  state.builder.activeStage = p.dataset.bstage;
+  state.builder.selectedCellKey = null;
+  renderBuilderView();
+});
+
+document.getElementById('builder-mode-switch').addEventListener('click', (e) => {
+  const b = e.target.closest('.switch-opt'); if (!b) return;
+  state.builder.paletteMode = b.dataset.mode;
+  renderBuilderView();
+});
+document.getElementById('builder-palette-search').addEventListener('input', (e) => { state.builder.paletteQuery = e.target.value; renderBuilderView(); });
+document.getElementById('builder-sort-toggle').addEventListener('click', (e) => {
+  state.builder.sortBy = state.builder.sortBy === 'cost' ? 'alpha' : 'cost';
+  e.target.textContent = state.builder.sortBy === 'cost' ? 'Giá vàng ↓' : 'Tên A–Z';
+  renderBuilderView();
+});
+document.getElementById('builder-cost-pills').addEventListener('click', (e) => {
+  const b = e.target.closest('.seg-btn'); if (!b) return;
+  document.querySelectorAll('#builder-cost-pills .seg-btn').forEach((x) => x.classList.remove('active'));
+  b.classList.add('active'); state.builder.costFilter = b.dataset.bcost; renderBuilderView();
+});
+document.getElementById('builder-trait-select').addEventListener('change', (e) => { state.builder.traitFilter = e.target.value; renderBuilderView(); });
+document.getElementById('builder-item-cat-pills').addEventListener('click', (e) => {
+  const p = e.target.closest('.pill'); if (!p) return;
+  document.querySelectorAll('#builder-item-cat-pills .pill').forEach((x) => x.classList.remove('active'));
+  p.classList.add('active'); state.builder.itemCatFilter = p.dataset.bitemcat; renderBuilderView();
+});
+document.getElementById('btn-builder-clear-filters').addEventListener('click', () => {
+  state.builder.paletteQuery = '';
+  state.builder.costFilter = 'all';
+  state.builder.traitFilter = 'all';
+  state.builder.itemCatFilter = 'all';
+  document.getElementById('builder-palette-search').value = '';
+  document.getElementById('builder-trait-select').value = 'all';
+  document.querySelectorAll('#builder-cost-pills .seg-btn').forEach((x) => x.classList.toggle('active', x.dataset.bcost === 'all'));
+  renderBuilderView();
+});
+
+document.getElementById('btn-builder-clear').addEventListener('click', () => {
+  getCurrentBuilderBoard().clear();
+  state.builder.selectedCellKey = null;
+  renderBuilderView();
+});
+document.getElementById('btn-builder-bis').addEventListener('click', () => {
+  const board = getCurrentBuilderBoard();
+  if (!board.size) { showToast('Hãy đặt tướng lên bàn trước!'); return; }
+  const unitMap = new Map(state.db.units.map((u) => [u.apiName, u]));
+  const itemByName = new Map(state.db.items.map((x) => [x.nameVI, x]));
+  const targets = Array.from(board.values())
+    .sort((a, b) => (b.isCore ? 1 : 0) - (a.isCore ? 1 : 0) || ((unitMap.get(b.apiName)?.cost || 1) - (unitMap.get(a.apiName)?.cost || 1)))
+    .slice(0, 3);
+  let attached = 0;
+  for (const entry of targets) {
+    const u = unitMap.get(entry.apiName);
+    const recItems = (u?.bestItems || []).slice(0, 3).map((b) => itemByName.get(b.nameVI)).filter(Boolean);
+    if (recItems.length) {
+      entry.items = recItems;
+      entry.isCore = true;
+      attached++;
+    }
+  }
+  renderBuilderView();
+  showToast(`Đã tự động gắn đồ chuẩn cho ${attached} chủ lực!`);
+});
+
+document.getElementById('btn-builder-copy').addEventListener('click', () => {
+  const apis = Array.from(getCurrentBuilderBoard().values()).map((x) => x.apiName);
+  if (!apis.length) { showToast('Hãy đặt ít nhất 1 tướng lên bàn!'); return; }
+  const code = encodeTeamCode(apis);
+  navigator.clipboard?.writeText(code);
+  showToast(`Đã chép mã ${code}`);
+});
+
+document.getElementById('btn-builder-share').addEventListener('click', () => {
+  const slots = serializeStageCells(state.builder.stages.final);
+  if (!slots.length) { showToast('Hãy đặt tướng lên bàn trước khi chia sẻ!'); return; }
+  const compact = {
+    t: state.builder.title,
+    p: state.builder.playstyle,
+    e: state.builder.emblems,
+    u: slots.map((s) => [s.row, s.col, s.apiName, s.star, s.isCore ? 1 : 0, s.items])
+  };
+  const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(compact))));
+  const shareUrl = `${window.location.origin}/#builder/${encoded}`;
+  history.replaceState(null, '', `#builder/${encoded}`);
+  navigator.clipboard?.writeText(shareUrl);
+  showToast('Đã chép liên kết chia sẻ đội hình!');
+});
+
+document.getElementById('btn-builder-save').addEventListener('click', async () => {
+  const finalSlots = serializeStageCells(state.builder.stages.final);
+  if (!finalSlots.length) { showToast('Hãy đặt ít nhất 1 tướng trên Đội hình đích để lưu!'); return; }
+  const title = (document.getElementById('builder-comp-title').value || '').trim() || 'Đội Hình Tự Tạo';
+  const teamCode = encodeTeamCode(finalSlots.map((s) => s.apiName));
+  const compId = state.builder.editingId || `ucomp_${Date.now().toString(36)}`;
+  const payload = {
+    id: compId,
+    title,
+    playstyle: state.builder.playstyle,
+    teamCode,
+    emblems: state.builder.emblems,
+    notes: state.builder.notes,
+    slots: finalSlots,
+    stages: {
+      early: serializeStageCells(state.builder.stages.early),
+      mid: serializeStageCells(state.builder.stages.mid)
+    },
+    updatedAt: new Date().toISOString()
+  };
+
+  state.builder.editingId = compId;
+  state.myComps = [payload, ...state.myComps.filter((x) => x.id !== compId)];
+  writeLocalMyComps(state.myComps);
+  document.getElementById('tab-count-mycomps').textContent = String(state.myComps.length);
+
+  if (state.user) {
+    try {
+      const res = await api('/api/user-comps', { method: 'POST', body: JSON.stringify(payload) });
+      if (res?.comp?.id) state.builder.editingId = res.comp.id;
+      showToast(`Đã lưu "${title}" vào Kho & Tài khoản!`);
+    } catch (err) {
+      showToast(`Đã lưu trên trình duyệt (${err.message})`);
+    }
+  } else {
+    showToast(`Đã lưu "${title}" vào Đội Hình Của Tôi!`);
+  }
+});
+
+document.getElementById('btn-builder-import').addEventListener('click', () => {
+  const raw = document.getElementById('builder-import-input').value.trim();
+  if (!raw.startsWith('02') || raw.length < 32) { showToast('Mã cần bắt đầu bằng 02...TFTSet19'); return; }
+  const body = raw.slice(2, 32).toLowerCase();
+  const byCode = new Map(state.db.units.filter((u) => u.code).map((u) => [String(u.code).toLowerCase().padStart(3, '0'), u]));
+  const board = getCurrentBuilderBoard();
+  board.clear();
+  let placed = 0;
+  for (let i = 0; i < 10; i++) {
+    const chunk = body.slice(i * 3, i * 3 + 3); if (chunk === '000') continue;
+    const u = byCode.get(chunk) || byCode.get(chunk.replace(/^0+/, ''));
+    if (u) {
+      board.set(`${u.role === 'tank' || u.role === 'fighter' ? 0 : 3}-${placed % 7}`, { apiName: u.apiName, star: 1, isCore: false, items: [] });
+      placed++;
+    }
+  }
+  renderBuilderView();
+  showToast(`Đã nhập ${placed} tướng từ mã Team Planner!`);
+});
+
+// =========================================================================
+// VIEW 4–10: OPENERS, PRO FLEX, SMEECH, ORNN, GPI, DATABASE & AUTH/BILLING
+// =========================================================================
 function renderOpenersView() {
   const unitMap = new Map(state.db.units.map((u) => [u.apiName, u]));
   const el = document.getElementById('openers-grid');
@@ -707,175 +1890,27 @@ function renderOpenersView() {
           <div class="opener-splash-inner">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
               <strong style="font-size:14.5px;">${esc(op.title)}</strong>
-              <span class="moba-tag" style="color:var(--gold-bright);">${esc(op.stageHint)} · Lv.${op.level}</span>
+              <span class="style-pill" style="color:var(--gold);">${esc(op.stageHint)} · Lv.${op.level}</span>
             </div>
-            <div class="traits-strip">
+            <div class="synergy-hex-grid">
               ${(op.activeTraits || []).map((tr) => renderTraitHexPill(tr)).join('')}
             </div>
           </div>
         </div>
         <div class="muted" style="font-size:12px;">${esc(op.holderNote)}</div>
-        ${renderHoneycombBoard(op.positions, localMap)}
+        ${renderHoneycombBoard(op.positions, localMap, { size: 'mini' })}
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
           <span class="muted" style="font-size:11px;font-weight:700;">Xoay sang:</span>
           ${(op.pivotComps || []).map((pc) => `
-            <button class="btn btn-ghost btn-xs jump-comp-btn" data-comp-title="${esc(pc.title)}">[${esc(pc.tier)}] ${esc(pc.title)}</button>
+            <button class="btn btn-dark btn-xs jump-comp-btn" data-comp-id="${esc(pc.id)}">[${esc(pc.tier)}] ${esc(pc.title)}</button>
           `).join('')}
         </div>
       </div>
     `;
   }).join('');
-  el.querySelectorAll('.jump-comp-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      switchView('comps');
-      state.compFilters.query = btn.dataset.compTitle;
-      document.getElementById('comps-search').value = btn.dataset.compTitle;
-      renderCompsList();
-    });
-  });
+  el.querySelectorAll('.jump-comp-btn').forEach((btn) => btn.addEventListener('click', () => openCompGuide(btn.dataset.compId)));
 }
 
-// 3. TEAM BUILDER 4x7
-function encodeTeamCode(unitApis) {
-  const byApi = new Map(state.db.units.map((u) => [u.apiName, u]));
-  const valid = unitApis.map((a) => byApi.get(a)).filter((u) => u && u.code).slice(0, 10)
-    .sort((a, b) => a.cost - b.cost || a.nameVI.localeCompare(b.nameVI));
-  let code = '02';
-  for (let i = 0; i < 10; i++) code += i < valid.length ? String(valid[i].code).toLowerCase().padStart(3, '0') : '000';
-  return code + (state.db.tftSet || 'TFTSet19');
-}
-
-function renderBuilderView() {
-  const unitMap = new Map(state.db.units.map((u) => [u.apiName, u]));
-  const positions = [], placedApis = [], itemsMap = new Map(), threeStarSet = new Set();
-  for (const [cellKey, entry] of state.builder.cells.entries()) {
-    const [r, c] = cellKey.split('-').map(Number);
-    positions.push({ row: r, col: c, unitApi: entry.apiName });
-    placedApis.push(entry.apiName);
-    itemsMap.set(entry.apiName, entry.items || []);
-    if (entry.star3) threeStarSet.add(entry.apiName);
-  }
-  document.getElementById('builder-unit-count').textContent = String(placedApis.length);
-  document.getElementById('builder-live-code').textContent = placedApis.length ? encodeTeamCode(placedApis) : 'Đặt tướng để tạo mã...';
-
-  const honeyEl = document.getElementById('builder-honeycomb');
-  honeyEl.innerHTML = renderHoneycombBoard(positions, unitMap, { unitItemsMap: itemsMap, threeStarSet, onCellClick: true, selectedKey: state.builder.selectedCellKey });
-  honeyEl.querySelectorAll('[data-cell-key]').forEach((cell) => {
-    cell.addEventListener('click', () => { state.builder.selectedCellKey = cell.dataset.cellKey; renderBuilderView(); });
-  });
-
-  const selActEl = document.getElementById('builder-selected-actions');
-  const selEntry = state.builder.selectedCellKey ? state.builder.cells.get(state.builder.selectedCellKey) : null;
-  if (selEntry && unitMap.get(selEntry.apiName)) {
-    const su = unitMap.get(selEntry.apiName);
-    selActEl.innerHTML = `
-      <div style="display:flex;gap:6px;align-items:center;">
-        <span style="font-size:12px;color:var(--gold-bright);font-weight:700;">${esc(su.nameVI)}</span>
-        <button class="btn btn-ghost btn-xs" id="btn-toggle-star3">${selEntry.star3 ? 'Bỏ ★★★' : 'Đặt ★★★'}</button>
-        <button class="btn btn-danger-outline btn-xs" id="btn-remove-builder-cell">Xóa khỏi ô</button>
-      </div>
-    `;
-    document.getElementById('btn-toggle-star3').onclick = () => { selEntry.star3 = !selEntry.star3; renderBuilderView(); };
-    document.getElementById('btn-remove-builder-cell').onclick = () => { state.builder.cells.delete(state.builder.selectedCellKey); renderBuilderView(); };
-  } else selActEl.innerHTML = '';
-
-  const uniqueUnits = Array.from(new Set(placedApis)).map((a) => unitMap.get(a)).filter(Boolean);
-  const activeTraits = computeActiveTraitsClient(uniqueUnits);
-  const traitCounts = new Map();
-  for (const u of uniqueUnits) for (const tr of u.traitsVI || []) traitCounts.set(tr, (traitCounts.get(tr) || 0) + 1);
-  const activeSet = new Set(activeTraits.map((x) => x.nameVI));
-  const traitByName = new Map((state.db.traits || []).map((t) => [t.nameVI, t]));
-
-  const inactiveRows = Array.from(traitCounts.entries()).filter(([nm]) => !activeSet.has(nm)).sort((a, b) => b[1] - a[1]);
-  document.getElementById('builder-synergies-list').innerHTML = activeTraits.length || inactiveRows.length
-    ? activeTraits.map((tr) => `<div class="syn-row active">${renderTraitHexPill(tr)}<strong>${tr.count} / ${esc(tr.breakpoints.join('·'))}</strong></div>`).join('') +
-      inactiveRows.map(([nm, cnt]) => {
-        const t = traitByName.get(nm);
-        return `<div class="syn-row"><span style="display:flex;align-items:center;gap:6px;">${t?.iconUrl ? `<img src="${esc(t.iconUrl)}" style="width:14px;height:14px;opacity:0.6;" alt=""/>` : ''}${esc(nm)}</span><span class="muted">${cnt} / ${esc((t?.breakpoints || [2]).join('·'))}</span></div>`;
-      }).join('')
-    : `<div class="muted" style="font-size:12px;">Đặt tướng lên bàn để kích hoạt Tộc/Hệ.</div>`;
-
-  const compNeeds = new Map();
-  for (const entry of state.builder.cells.values()) {
-    for (const it of entry.items || []) for (const cn of it.compositionVI || []) compNeeds.set(cn, (compNeeds.get(cn) || 0) + 1);
-  }
-  const compDefMap = new Map(state.db.components.map((c) => [c.nameVI, c]));
-  document.getElementById('builder-components-strip').innerHTML = Array.from(compNeeds.entries()).map(([nm, cnt]) => {
-    const def = compDefMap.get(nm);
-    return `<span class="shop-comp-pill"><img src="${esc(def?.iconUrl || '')}" alt=""/>${esc(def?.shortLabel || nm)} ×${cnt}</span>`;
-  }).join('') || `<span class="muted" style="font-size:11.5px;">Gắn trang bị cho tướng để đếm mảnh.</span>`;
-
-  const q = norm(state.builder.paletteQuery);
-  const palEl = document.getElementById('builder-palette-grid');
-  if (state.builder.paletteMode === 'units') {
-    const list = state.db.units.filter((u) => !q || norm(u.nameVI).includes(q) || (u.traitsVI || []).some((t) => norm(t).includes(q)));
-    palEl.innerHTML = list.map((u) => `
-      <button class="pal-btn" data-add-unit="${esc(u.apiName)}" data-tip-unit="${esc(u.apiName)}">
-        <img src="${esc(u.iconUrl)}" alt="${esc(u.nameVI)}" style="border:1.5px solid ${u.cost >= 5 ? '#ffb938' : (u.cost === 4 ? '#c44dff' : '#2ea8ff')};" />
-        <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70px;">${esc(u.nameVI)}</span>
-      </button>
-    `).join('');
-    palEl.querySelectorAll('[data-add-unit]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        let targetKey = state.builder.selectedCellKey;
-        if (!targetKey) {
-          outer: for (let r = 0; r < 4; r++) for (let c = 0; c < 7; c++) if (!state.builder.cells.has(`${r}-${c}`)) { targetKey = `${r}-${c}`; break outer; }
-        }
-        if (!targetKey) { showToast('Bàn đã đầy 28 ô!'); return; }
-        if (!state.builder.cells.has(targetKey) && state.builder.cells.size >= 10) { showToast('Tối đa 10 tướng!'); return; }
-        state.builder.cells.set(targetKey, { apiName: btn.dataset.addUnit, star3: false, items: [] });
-        state.builder.selectedCellKey = targetKey;
-        renderBuilderView();
-      });
-    });
-  } else {
-    const list = state.db.items.filter((it) => !q || norm(it.nameVI).includes(q));
-    palEl.innerHTML = list.map((it) => `
-      <button class="pal-btn" data-add-item="${esc(it.nameVI)}" data-tip-item="${esc(it.nameVI)}">
-        <img src="${esc(it.iconUrl)}" alt="${esc(it.nameVI)}" />
-        <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70px;">${esc(it.nameVI)}</span>
-      </button>
-    `).join('');
-    const itemByName = new Map(state.db.items.map((x) => [x.nameVI, x]));
-    palEl.querySelectorAll('[data-add-item]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const entry = state.builder.selectedCellKey ? state.builder.cells.get(state.builder.selectedCellKey) : null;
-        if (!entry) { showToast('Hãy bấm chọn 1 tướng trên bàn trước!'); return; }
-        const itObj = itemByName.get(btn.dataset.addItem); if (!itObj) return;
-        if (entry.items.length >= 3) entry.items.shift();
-        entry.items.push(itObj); renderBuilderView();
-      });
-    });
-  }
-}
-
-document.getElementById('builder-palette-mode').addEventListener('click', (e) => {
-  const p = e.target.closest('.pill'); if (!p) return;
-  document.querySelectorAll('#builder-palette-mode .pill').forEach((x) => x.classList.remove('active'));
-  p.classList.add('active'); state.builder.paletteMode = p.dataset.mode; renderBuilderView();
-});
-document.getElementById('builder-palette-search').addEventListener('input', (e) => { state.builder.paletteQuery = e.target.value; renderBuilderView(); });
-document.getElementById('btn-builder-clear').addEventListener('click', () => { state.builder.cells.clear(); state.builder.selectedCellKey = null; renderBuilderView(); });
-document.getElementById('btn-builder-copy').addEventListener('click', () => {
-  const apis = Array.from(state.builder.cells.values()).map((x) => x.apiName);
-  if (!apis.length) { showToast('Hãy đặt ít nhất 1 tướng lên bàn!'); return; }
-  const code = encodeTeamCode(apis); navigator.clipboard?.writeText(code); showToast(`Đã chép mã ${code}`);
-});
-document.getElementById('btn-builder-import').addEventListener('click', () => {
-  const raw = document.getElementById('builder-import-input').value.trim();
-  if (!raw.startsWith('02') || raw.length < 32) { showToast('Mã cần bắt đầu bằng 02...TFTSet19'); return; }
-  const body = raw.slice(2, 32).toLowerCase();
-  const byCode = new Map(state.db.units.filter((u) => u.code).map((u) => [String(u.code).toLowerCase().padStart(3, '0'), u]));
-  state.builder.cells.clear(); let placed = 0;
-  for (let i = 0; i < 10; i++) {
-    const chunk = body.slice(i * 3, i * 3 + 3); if (chunk === '000') continue;
-    const u = byCode.get(chunk) || byCode.get(chunk.replace(/^0+/, ''));
-    if (u) { state.builder.cells.set(`${u.role === 'tank' || u.role === 'fighter' ? 0 : 3}-${placed % 7}`, { apiName: u.apiName, star3: false, items: [] }); placed++; }
-  }
-  renderBuilderView(); showToast(`Đã nhập ${placed} tướng từ mã đội hình!`);
-});
-
-// 4. FLEX EXPLORER (3-COLUMN)
 function renderFlexView() {
   const picker = document.getElementById('flex-component-picker');
   picker.innerHTML = state.db.components.map((c) => `
@@ -883,13 +1918,11 @@ function renderFlexView() {
       <img src="${esc(c.iconUrl)}" alt="${esc(c.shortLabel)}" /><span>${esc(c.shortLabel)}</span>
     </button>
   `).join('');
-  picker.querySelectorAll('[data-flex-add]').forEach((b) => {
-    b.addEventListener('click', () => {
-      if (state.flexComponents.length >= 6) state.flexComponents.shift();
-      state.flexComponents.push({ nameVI: b.dataset.flexAdd, iconUrl: b.dataset.flexIcon });
-      renderFlexResults();
-    });
-  });
+  picker.querySelectorAll('[data-flex-add]').forEach((b) => b.addEventListener('click', () => {
+    if (state.flexComponents.length >= 6) state.flexComponents.shift();
+    state.flexComponents.push({ nameVI: b.dataset.flexAdd, iconUrl: b.dataset.flexIcon });
+    renderFlexResults();
+  }));
 
   const uq = norm(state.flexUnitQuery);
   const uPicker = document.getElementById('flex-unit-picker');
@@ -898,15 +1931,13 @@ function renderFlexView() {
       <img src="${esc(u.iconUrl)}" alt="${esc(u.nameVI)}" /><span style="white-space:nowrap;overflow:hidden;max-width:52px;">${esc(u.nameVI)}</span>
     </button>
   `).join('');
-  uPicker.querySelectorAll('[data-flex-unit]').forEach((b) => {
-    b.addEventListener('click', () => {
-      const apiName = b.dataset.flexUnit;
-      const idx = state.flexHeldUnitApis.indexOf(apiName);
-      if (idx >= 0) state.flexHeldUnitApis.splice(idx, 1);
-      else if (state.flexHeldUnitApis.length < 8) state.flexHeldUnitApis.push(apiName);
-      renderFlexView();
-    });
-  });
+  uPicker.querySelectorAll('[data-flex-unit]').forEach((b) => b.addEventListener('click', () => {
+    const apiName = b.dataset.flexUnit;
+    const idx = state.flexHeldUnitApis.indexOf(apiName);
+    if (idx >= 0) state.flexHeldUnitApis.splice(idx, 1);
+    else if (state.flexHeldUnitApis.length < 8) state.flexHeldUnitApis.push(apiName);
+    renderFlexView();
+  }));
   renderFlexResults();
 }
 
@@ -929,7 +1960,7 @@ function renderFlexResults() {
   const prevEl = document.getElementById('flex-preview-panel');
   if (!state.flexComponents.length && !state.flexHeldUnitApis.length) {
     resEl.innerHTML = `<div class="muted" style="font-size:12.5px;">Chọn ít nhất 1 mảnh đồ hoặc tướng ở Cột 1 để gợi ý đội hình.</div>`;
-    prevEl.innerHTML = `<div class="card-subhead">Chi Tiết Đội Hình</div><div class="muted" style="font-size:12.5px;">Sơ đồ Lục giác và hướng dẫn Đi chợ sẽ hiện tại đây.</div>`;
+    prevEl.innerHTML = `<div class="micro-label">Chi Tiết Đội Hình</div><div class="muted" style="font-size:12.5px;">Sơ đồ Lục giác và hướng dẫn Đi chợ sẽ hiện tại đây.</div>`;
     return;
   }
 
@@ -964,7 +1995,7 @@ function renderFlexResults() {
       return `
         <div class="flex-match-card pro-locked">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <strong style="color:var(--gold-bright);">#1 Phương án Tối Ưu Nhất (Plus)</strong>
+            <strong style="color:var(--gold);">#1 Phương án Tối Ưu Nhất (Plus)</strong>
             <span class="badge-plus">${m.score}% KHỚP</span>
           </div>
           <div class="muted" style="font-size:12px;margin:4px 0 8px;">Ghép ngay ${m.craftable.length} đồ chuẩn (<code>${esc(m.craftable.join(', ') || 'Đồ đa dụng')}</code>).</div>
@@ -976,9 +2007,9 @@ function renderFlexResults() {
       <div class="flex-match-card ${m.comp.id === state.flexSelectedCompId ? 'selected' : ''}" data-select-flex="${esc(m.comp.id)}">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <strong>#${idx + 1} [${esc(m.comp.tier)}] ${esc(m.comp.title)}</strong>
-          <span style="color:var(--emerald);font-weight:700;font-family:'JetBrains Mono',monospace;">${m.score}%</span>
+          <span class="metric-good" style="font-family:'JetBrains Mono',monospace;">${m.score}%</span>
         </div>
-        <div class="muted" style="font-size:11.5px;margin-top:3px;">Slam: <strong style="color:var(--cyan);">${esc(m.craftable.join(', ') || 'Tích thêm mảnh')}</strong> · TB ${Number(m.comp.avgPlacement).toFixed(2)}</div>
+        <div class="muted" style="font-size:11.5px;margin-top:3px;">Slam: <strong style="color:var(--gold);">${esc(m.craftable.join(', ') || 'Tích thêm mảnh')}</strong> · TB ${Number(m.comp.avgPlacement).toFixed(2)}</div>
       </div>
     `;
   }).join('');
@@ -994,24 +2025,28 @@ function renderFlexResults() {
     for (const u of c.units || []) compUnitMap.set(u.apiName, u);
     const itemMap = new Map((c.carries || []).map((cr) => [cr.unitApi, cr.items || []]));
     prevEl.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;">
         <strong>[${esc(c.tier)}] ${esc(c.title)}</strong>
-        <button class="btn btn-gold btn-xs copy-flex-code" data-code="${esc(c.teamCode)}">Chép mã</button>
+        <div style="display:flex;gap:5px;">
+          <button class="btn btn-dark btn-xs open-flex-guide" data-id="${esc(c.id)}">Giáo Án</button>
+          <button class="btn btn-gold btn-xs copy-flex-code" data-code="${esc(c.teamCode)}">Chép mã</button>
+        </div>
       </div>
-      <div class="traits-strip" style="margin-bottom:9px;">${(c.activeTraits || []).map((tr) => renderTraitHexPill(tr)).join('')}</div>
-      ${finalStep ? renderHoneycombBoard(finalStep.positions, compUnitMap, { unitItemsMap: itemMap, threeStarSet: new Set(c.threeStarApis || []) }) : ''}
-      <div class="comp-shop-strip">
-        <span class="muted" style="font-size:11.5px;align-self:center;font-weight:700;">Đi chợ:</span>
-        ${(c.carouselPriority || []).map((cp, i) => `${i > 0 ? '<span class="priority-arrow">›</span>' : ''}<span class="shop-comp-pill"><img src="${esc(cp.iconUrl || '')}" alt=""/>${esc(cp.shortLabel)}</span>`).join('')}
+      <div class="synergy-hex-grid" style="margin-bottom:9px;">${(c.activeTraits || []).map((tr) => renderTraitHexPill(tr)).join('')}</div>
+      ${finalStep ? renderHoneycombBoard(finalStep.positions, compUnitMap, { unitItemsMap: itemMap, threeStarSet: new Set(c.threeStarApis || []), size: 'mini' }) : ''}
+      <div class="carousel-chain" style="margin-top:10px;">
+        <span class="muted" style="font-size:11.5px;font-weight:700;">Đi chợ:</span>
+        ${(c.carouselPriority || []).map((cp, i) => `${i > 0 ? '<span class="priority-arrow">›</span>' : ''}<span class="car-item-box" data-tip-item="${esc(cp.nameVI)}"><img src="${esc(cp.iconUrl || '')}" alt=""/></span>`).join('')}
       </div>
     `;
     prevEl.querySelector('.copy-flex-code')?.addEventListener('click', (b) => { navigator.clipboard?.writeText(b.target.dataset.code); showToast(`Đã chép mã ${c.title}!`); });
+    prevEl.querySelector('.open-flex-guide')?.addEventListener('click', (b) => openCompGuide(b.target.dataset.id));
   }
 }
 document.getElementById('flex-unit-search').addEventListener('input', (e) => { state.flexUnitQuery = e.target.value; renderFlexView(); });
 document.getElementById('btn-clear-flex').addEventListener('click', () => { state.flexComponents = []; state.flexHeldUnitApis = []; renderFlexView(); });
 
-// 5. SMEECH 9 NON-UNIQUE TRAITS / JAZZ SOLVER
+// SMEECH 9 NON-UNIQUE TRAITS SOLVER
 function solveMultiTraitBoards() {
   const { lv, mode, emblems, maxCost } = state.smeechConfig;
   const traitByName = new Map((state.db.traits || []).map((t) => [t.nameVI, t]));
@@ -1053,7 +2088,7 @@ function solveMultiTraitBoards() {
 
   const resultsEl = document.getElementById('smeech-results');
   const unitMap = new Map(state.db.units.map((u) => [u.apiName, u]));
-  const top3 = beam.slice(0, 3).map((b) => ({ board: b, ev: evaluateBoard(b), traits: computeActiveTraitsClient(b) }));
+  const top3 = beam.slice(0, 3).map((b) => ({ board: b, ev: evaluateBoard(b), traits: computeActiveTraitsClient(b, emblems).list }));
 
   resultsEl.innerHTML = top3.map((sol, idx) => {
     const canUnlockSmeech = sol.ev.totalTraitsWithEmblems >= 9;
@@ -1064,18 +2099,18 @@ function solveMultiTraitBoards() {
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
           <div>
             <strong>Phương án #${idx + 1} · ${sol.ev.totalTraitsWithEmblems} Tộc/Hệ Kích Hoạt</strong>
-            <span class="moba-tag ${canUnlockSmeech ? 'easy' : ''}" style="margin-left:6px;">
+            <span class="diff-pill ${canUnlockSmeech ? 'easy' : 'medium'}" style="margin-left:6px;">
               ${canUnlockSmeech ? '✓ ĐỦ ĐIỀU KIỆN MỞ SMEECH' : 'Cần thêm Ấn/Tướng'}
             </span>
           </div>
           <div style="display:flex;gap:6px;">
-            <button class="btn btn-indigo btn-xs smeech-builder-btn" data-idx="${idx}">Mở trong Builder</button>
+            <button class="btn btn-dark btn-xs smeech-builder-btn" data-idx="${idx}">Mở trong Builder</button>
             <button class="btn btn-gold btn-xs smeech-copy-btn" data-code="${esc(code)}">Chép mã 02...</button>
           </div>
         </div>
-        <div class="traits-strip" style="margin-bottom:10px;">
+        <div class="synergy-hex-grid" style="margin-bottom:10px;">
           ${sol.traits.map((t) => renderTraitHexPill(t)).join('')}
-          ${emblems > 0 ? `<span class="moba-tag" style="color:var(--gold-bright);">+${emblems} Ấn Tộc Hệ</span>` : ''}
+          ${emblems > 0 ? `<span class="curated-pill-badge">+${emblems} Ấn Tộc Hệ</span>` : ''}
         </div>
         ${renderHoneycombBoard(pos, unitMap)}
       </div>
@@ -1083,15 +2118,12 @@ function solveMultiTraitBoards() {
   }).join('');
 
   resultsEl.querySelectorAll('.smeech-copy-btn').forEach((btn) => btn.addEventListener('click', () => { navigator.clipboard?.writeText(btn.dataset.code); showToast('Đã chép mã Smeech!'); }));
-  resultsEl.querySelectorAll('.smeech-builder-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const b = top3[Number(btn.dataset.idx)].board;
-      const pos = b.map((u, i) => ({ unitApi: u.apiName, row: u.role === 'tank' || u.role === 'fighter' ? 0 : 3, col: i % 7 }));
-      loadCompIntoBuilder(b.map((u) => u.apiName), pos);
-    });
-  });
+  resultsEl.querySelectorAll('.smeech-builder-btn').forEach((btn) => btn.addEventListener('click', () => {
+    const b = top3[Number(btn.dataset.idx)].board;
+    const pos = b.map((u, i) => ({ unitApi: u.apiName, row: u.role === 'tank' || u.role === 'fighter' ? 0 : 3, col: i % 7 }));
+    loadCompIntoBuilder(b.map((u) => u.apiName), pos, new Map(), { title: `Smeech ${lv} Slot (${emblems} Ấn)`, emblems });
+  }));
 }
-
 document.getElementById('smeech-level-pills').addEventListener('click', (e) => {
   const p = e.target.closest('.pill'); if (!p) return;
   document.querySelectorAll('#smeech-level-pills .pill').forEach((x) => x.classList.remove('active'));
@@ -1114,7 +2146,7 @@ document.getElementById('smeech-cost-pills').addEventListener('click', (e) => {
 });
 document.getElementById('btn-solve-smeech').addEventListener('click', solveMultiTraitBoards);
 
-// 6. ORNN ARTIFACTS & AUGMENTS COMP FINDER
+// ORNN ARTIFACTS & AUGMENTS COMP FINDER
 function renderOrnnAugView() {
   const q = norm(state.ornnView.query);
   const picker = document.getElementById('ornn-picker-list');
@@ -1145,20 +2177,20 @@ function renderOrnnAugView() {
       <div style="display:flex;gap:12px;align-items:center;margin-bottom:14px;">
         <img src="${esc(sel.iconUrl)}" style="width:48px;height:48px;border-radius:8px;border:1.5px solid var(--gold);" alt=""/>
         <div>
-          <h3 style="margin:0;">${esc(sel.nameVI)} <span class="moba-tag" style="margin-left:6px;">Tier ${esc(sel.tier)} · TB ${Number(sel.avgPlacement).toFixed(2)}</span></h3>
+          <h3 style="margin:0;">${esc(sel.nameVI)} <span class="style-pill" style="margin-left:6px;">Tier ${esc(sel.tier)} · TB ${Number(sel.avgPlacement).toFixed(2)}</span></h3>
           <div class="muted" style="font-size:12.5px;margin-top:3px;">${esc(sel.descVI)}</div>
         </div>
       </div>
-      <div class="card-subhead">Tướng Cầm Chuẩn Nhất</div>
-      <div class="comp-shop-strip" style="margin-bottom:16px;">
-        ${(sel.topHolders || []).map((h) => `<span class="shop-comp-pill" data-tip-unit="${esc(h.apiName)}"><img src="${esc(h.iconUrl || '')}" alt=""/>${esc(h.nameVI)}</span>`).join('') || '<span class="muted">Đa dụng nhiều tướng</span>'}
+      <div class="micro-label">Tướng Cầm Chuẩn Nhất</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;">
+        ${(sel.topHolders || []).map((h) => `<span class="recipe-pill" data-tip-unit="${esc(h.apiName)}"><img src="${esc(h.iconUrl || '')}" alt=""/>${esc(h.nameVI)}</span>`).join('') || '<span class="muted">Đa dụng nhiều tướng</span>'}
       </div>
-      <div class="card-subhead">Đội Hình Khai Thác Tốt Nhất</div>
+      <div class="micro-label">Đội Hình Khai Thác Tốt Nhất</div>
       <div style="display:flex;flex-direction:column;gap:8px;">
         ${matched.map((c) => `
           <div class="item-row-box">
             <div><span class="moba-tier ${esc(c.tier)}" style="width:22px;height:24px;font-size:11px;margin-right:6px;">${esc(c.tier)}</span><strong>${esc(c.title)}</strong> <span class="muted" style="font-size:12px;">· ${esc(c.style)} · TB ${Number(c.avgPlacement).toFixed(2)}</span></div>
-            <button class="btn btn-indigo btn-xs ornn-jump-comp" data-title="${esc(c.title)}">Mở đội hình</button>
+            <button class="btn btn-gold btn-xs ornn-jump-comp" data-id="${esc(c.id)}">Xem Giáo Án</button>
           </div>
         `).join('')}
       </div>
@@ -1169,26 +2201,24 @@ function renderOrnnAugView() {
     const listToShow = matched.length ? matched : state.db.comps.slice(0, 5);
     out.innerHTML = `
       <div style="display:flex;gap:12px;align-items:center;margin-bottom:14px;">
-        <img src="${esc(sel.iconUrl)}" style="width:48px;height:48px;border-radius:8px;border:1.5px solid var(--cyan);" alt=""/>
+        <img src="${esc(sel.iconUrl)}" style="width:48px;height:48px;border-radius:8px;border:1.5px solid var(--gold);" alt=""/>
         <div>
-          <h3 style="margin:0;">${esc(sel.nameVI)} <span class="moba-tag" style="margin-left:6px;">Tier ${esc(sel.tier)} · ${esc((sel.rounds || []).join('/'))}</span></h3>
+          <h3 style="margin:0;">${esc(sel.nameVI)} <span class="style-pill" style="margin-left:6px;">Tier ${esc(sel.tier)} · ${esc((sel.rounds || []).join('/'))}</span></h3>
           <div class="muted" style="font-size:12.5px;margin-top:3px;">${esc(sel.descVI)}</div>
         </div>
       </div>
-      <div class="card-subhead">Đội Hình Phù Hợp Với Lõi Này</div>
+      <div class="micro-label">Đội Hình Phù Hợp Với Lõi Này</div>
       <div style="display:flex;flex-direction:column;gap:8px;">
         ${listToShow.map((c) => `
           <div class="item-row-box">
             <div><span class="moba-tier ${esc(c.tier)}" style="width:22px;height:24px;font-size:11px;margin-right:6px;">${esc(c.tier)}</span><strong>${esc(c.title)}</strong> <span class="muted" style="font-size:12px;">· ${esc(c.style)} · TB ${Number(c.avgPlacement).toFixed(2)}</span></div>
-            <button class="btn btn-indigo btn-xs ornn-jump-comp" data-title="${esc(c.title)}">Mở đội hình</button>
+            <button class="btn btn-gold btn-xs ornn-jump-comp" data-id="${esc(c.id)}">Xem Giáo Án</button>
           </div>
         `).join('')}
       </div>
     `;
   }
-  out.querySelectorAll('.ornn-jump-comp').forEach((b) => b.addEventListener('click', () => {
-    switchView('comps'); state.compFilters.query = b.dataset.title; document.getElementById('comps-search').value = b.dataset.title; renderCompsList();
-  }));
+  out.querySelectorAll('.ornn-jump-comp').forEach((b) => b.addEventListener('click', () => openCompGuide(b.dataset.id)));
 }
 document.getElementById('ornn-mode-pills').addEventListener('click', (e) => {
   const p = e.target.closest('.pill'); if (!p) return;
@@ -1197,13 +2227,12 @@ document.getElementById('ornn-mode-pills').addEventListener('click', (e) => {
 });
 document.getElementById('ornn-search').addEventListener('input', (e) => { state.ornnView.query = e.target.value; renderOrnnAugView(); });
 
-// 7. DUAL-POLYGON GPI RADAR + SVG SCORE RING
+// 5-AXIS GPI RADAR
 const GPI_PRESETS = {
   challenger: { scores: [91, 88, 94, 85, 89], insights: ['Kinh tế cực chặt: Không rò rỉ mốc 30/40/50 vàng ở Stage 3.', 'Tỉ lệ chuẩn đồ chủ lực đạt 94% theo Meta 1.56M trận.', 'Nhịp lên Cấp 8 vòng 4-2 giữ trên 38 vàng để roll dứt điểm.'] },
   diamond: { scores: [78, 82, 85, 72, 76], insights: ['Thỉnh thoảng roll sớm 1–2 lần ở Cấp 6 gây chậm nhịp Cấp 8 1 vòng.', 'Cân nhắc ghép sớm đồ thủ giữ máu đầu Stage 3 thay vì ôm mảnh quá lâu.'] },
-  gold: { scores: [58, 64, 70, 55, 62], insights: ['Phát hiện rò rỉ lãi kép ở vòng 3-2 / 3-5 khi bấm XP làm tụt mốc 50 vàng.', 'Ưu tiên giữ 2★ đầu trận cầm hộ đồ thay vì chờ mua đúng tướng cuối mới ghép.'] }
+  gold: { scores: [58, 64, 70, 55, 62], insights: ['Phát hiện rò rỉ lãi kép ở vòng 3-2 / 3-5 khi lên cấp làm tụt mốc 50 vàng.', 'Ưu tiên giữ 2★ đầu trận cầm hộ đồ thay vì chờ mua đúng tướng cuối mới ghép.'] }
 };
-
 function renderGPIView(customData = null) {
   const preset = customData || GPI_PRESETS.challenger;
   const challBench = GPI_PRESETS.challenger.scores;
@@ -1214,23 +2243,21 @@ function renderGPIView(customData = null) {
   const circum = 2 * Math.PI * 22;
   const offset = circum * (1 - overall / 100);
   document.getElementById('gpi-score-ring').innerHTML = `
-    <div style="display:flex;align-items:center;gap:10px;">
-      <svg width="54" height="54" viewBox="0 0 54 54">
-        <circle cx="27" cy="27" r="22" fill="none" stroke="rgba(132,160,245,0.2)" stroke-width="4.5"/>
-        <circle cx="27" cy="27" r="22" fill="none" stroke="url(#gpiGrad)" stroke-width="4.5" stroke-linecap="round"
-          stroke-dasharray="${circum.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" transform="rotate(-90 27 27)"/>
-        <defs><linearGradient id="gpiGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#3ec5ff"/><stop offset="100%" stop-color="#f5a623"/></linearGradient></defs>
-        <text x="27" y="31.5" text-anchor="middle" fill="#ffd36a" font-size="14" font-weight="800" font-family="Rajdhani,sans-serif">${overall}</text>
-      </svg>
-    </div>
+    <svg width="54" height="54" viewBox="0 0 54 54">
+      <circle cx="27" cy="27" r="22" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="4.5"/>
+      <circle cx="27" cy="27" r="22" fill="none" stroke="url(#gpiGrad)" stroke-width="4.5" stroke-linecap="round"
+        stroke-dasharray="${circum.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" transform="rotate(-90 27 27)"/>
+      <defs><linearGradient id="gpiGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4dabff"/><stop offset="100%" stop-color="#f2bf43"/></linearGradient></defs>
+      <text x="27" y="31.5" text-anchor="middle" fill="#f2bf43" font-size="14" font-weight="800">${overall}</text>
+    </svg>
   `;
 
   const cx = 148, cy = 145, R = 102;
   const point = (idx, ratio) => { const a = (-90 + idx * 72) * (Math.PI / 180); return [cx + Math.cos(a) * R * ratio, cy + Math.sin(a) * R * ratio]; };
-  const rings = [0.25, 0.5, 0.75, 1.0].map((r) => `<polygon points="${labels.map((_, i) => point(i, r).join(',')).join(' ')}" fill="none" stroke="rgba(132,160,245,0.20)" stroke-width="1"/>`).join('');
+  const rings = [0.25, 0.5, 0.75, 1.0].map((r) => `<polygon points="${labels.map((_, i) => point(i, r).join(',')).join(' ')}" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>`).join('');
   const axes = labels.map((lbl, i) => {
     const [x2, y2] = point(i, 1), [lx, ly] = point(i, 1.22);
-    return `<line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="rgba(132,160,245,0.24)" stroke-width="1"/><text x="${lx}" y="${ly + 4}" text-anchor="middle" fill="#98a6d4" font-size="11.5" font-weight="700">${lbl}</text>`;
+    return `<line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="rgba(255,255,255,0.16)" stroke-width="1"/><text x="${lx}" y="${ly + 4}" text-anchor="middle" fill="#9b9bb4" font-size="11.5" font-weight="700">${lbl}</text>`;
   }).join('');
   const challPts = challBench.map((v, i) => point(i, v / 100).join(',')).join(' ');
   const polyPts = vals.map((v, i) => point(i, Math.max(0.15, v / 100)).join(',')).join(' ');
@@ -1238,9 +2265,9 @@ function renderGPIView(customData = null) {
   document.getElementById('gpi-svg-wrap').innerHTML = `
     <svg width="296" height="290" viewBox="0 0 296 290">
       ${rings}${axes}
-      <polygon points="${challPts}" fill="rgba(245,166,35,0.06)" stroke="#f5a623" stroke-width="1.4" stroke-dasharray="4 3"/>
-      <polygon points="${polyPts}" fill="rgba(62,197,255,0.26)" stroke="#3ec5ff" stroke-width="2.2"/>
-      ${vals.map((v, i) => { const [px, py] = point(i, Math.max(0.15, v / 100)); return `<circle cx="${px}" cy="${py}" r="4.2" fill="#ffd36a" stroke="#080c1c" stroke-width="1.5"/>`; }).join('')}
+      <polygon points="${challPts}" fill="rgba(242,191,67,0.06)" stroke="#f2bf43" stroke-width="1.4" stroke-dasharray="4 3"/>
+      <polygon points="${polyPts}" fill="rgba(77,171,255,0.24)" stroke="#4dabff" stroke-width="2.2"/>
+      ${vals.map((v, i) => { const [px, py] = point(i, Math.max(0.15, v / 100)); return `<circle cx="${px}" cy="${py}" r="4.2" fill="#f2bf43" stroke="#12121f" stroke-width="1.5"/>`; }).join('')}
     </svg>
   `;
   document.getElementById('gpi-axes-bars').innerHTML = labels.map((lbl, i) => `
@@ -1251,7 +2278,6 @@ function renderGPIView(customData = null) {
   `).join('');
   document.getElementById('gpi-insights-list').innerHTML = preset.insights.map((txt) => `<div class="insight-pill">${esc(txt)}</div>`).join('');
 }
-
 document.getElementById('gpi-preset-pills').addEventListener('click', (e) => {
   const p = e.target.closest('.pill'); if (!p) return;
   document.querySelectorAll('#gpi-preset-pills .pill').forEach((x) => x.classList.remove('active'));
@@ -1275,12 +2301,12 @@ document.getElementById('gpi-file-input').addEventListener('change', async (e) =
   } catch { showToast('File không đúng chuẩn TFTEoGStats.json'); }
 });
 
-// 8. DATABASE: UNITS, ITEMS + 10x10 MATRIX, AUGMENTS, CASHOUTS & ENCOUNTERS
+// DATABASE VIEW (UNITS, ITEMS + 10x10 MATRIX, AUGMENTS, ORNN ARTIFACTS, CASHOUTS)
 function activateDbTab(tabName) {
-  document.querySelectorAll('#db-subtabs .pill').forEach((p) => p.classList.toggle('active', p.dataset.dbtab === tabName));
+  document.querySelectorAll('#db-subtabs .u-tab').forEach((p) => p.classList.toggle('active', p.dataset.dbtab === tabName));
   document.querySelectorAll('.db-pane').forEach((pane) => pane.classList.toggle('hidden', pane.id !== `db-pane-${tabName}`));
 }
-document.getElementById('db-subtabs').addEventListener('click', (e) => { const p = e.target.closest('.pill'); if (p) activateDbTab(p.dataset.dbtab); });
+document.getElementById('db-subtabs').addEventListener('click', (e) => { const p = e.target.closest('.u-tab'); if (p) activateDbTab(p.dataset.dbtab); });
 
 function renderUnitsTable() {
   const q = norm(state.unitFilters.query);
@@ -1301,8 +2327,8 @@ function renderUnitsTable() {
   document.getElementById('units-tbody').innerHTML = filtered.map((u, idx) => `
     <tr>
       <td class="muted">${idx + 1}</td>
-      <td><div class="unit-cell">${renderHexUnit(u, [], {})}<div>${u.unlockVI ? `<div style="font-size:11px;color:var(--gold-bright);font-weight:500;">Mở khóa: ${esc(u.unlockVI)}</div>` : ''}</div></div></td>
-      <td><div class="traits-strip">${(u.traitObjs || []).map((t) => `<span class="moba-tag" data-tip-trait="${esc(t.nameVI)}">${t.iconUrl ? `<img src="${esc(t.iconUrl)}" style="width:12px;height:12px;vertical-align:middle;margin-right:3px;" alt=""/>` : ''}${esc(t.nameVI)}</span>`).join('')}</div></td>
+      <td><div class="unit-cell">${renderCircularUnit(u, [], {})}<div>${u.unlockVI ? `<div style="font-size:11px;color:var(--gold);font-weight:500;">Mở khóa: ${esc(u.unlockVI)}</div>` : ''}</div></div></td>
+      <td><div class="synergy-hex-grid">${(u.traitObjs || []).map((t) => `<span class="style-pill" data-tip-trait="${esc(t.nameVI)}">${t.iconUrl ? `<img src="${esc(t.iconUrl)}" style="width:12px;height:12px;vertical-align:middle;margin-right:3px;" alt=""/>` : ''}${esc(t.nameVI)}</span>`).join('')}</div></td>
       <td><span class="moba-tier ${esc(u.tier)}" style="width:24px;height:27px;font-size:12px;">${esc(u.tier)}</span></td>
       <td class="${u.avgPlacement <= 4.0 ? 'metric-good' : ''}">${Number(u.avgPlacement).toFixed(2)}</td>
       <td><div>${Math.round(u.top4Rate)}%</div><div class="metric-bar-track" style="width:64px;"><div class="metric-bar-fill" style="width:${Math.round(u.top4Rate)}%"></div></div></td>
@@ -1311,16 +2337,15 @@ function renderUnitsTable() {
     </tr>
   `).join('');
 }
-
 document.getElementById('units-search').addEventListener('input', (e) => { state.unitFilters.query = e.target.value; renderUnitsTable(); });
 document.getElementById('units-cost-filters').addEventListener('click', (e) => {
-  const p = e.target.closest('.pill'); if (!p) return;
-  document.querySelectorAll('#units-cost-filters .pill').forEach((x) => x.classList.remove('active'));
+  const p = e.target.closest('.seg-btn'); if (!p) return;
+  document.querySelectorAll('#units-cost-filters .seg-btn').forEach((x) => x.classList.remove('active'));
   p.classList.add('active'); state.unitFilters.cost = p.dataset.cost; renderUnitsTable();
 });
 document.getElementById('units-tier-filters').addEventListener('click', (e) => {
-  const p = e.target.closest('.pill'); if (!p) return;
-  document.querySelectorAll('#units-tier-filters .pill').forEach((x) => x.classList.remove('active'));
+  const p = e.target.closest('.seg-btn'); if (!p) return;
+  document.querySelectorAll('#units-tier-filters .seg-btn').forEach((x) => x.classList.remove('active'));
   p.classList.add('active'); state.unitFilters.tier = p.dataset.tier; renderUnitsTable();
 });
 document.getElementById('units-sort').addEventListener('change', (e) => { state.unitFilters.sort = e.target.value; renderUnitsTable(); });
@@ -1378,7 +2403,7 @@ function renderItemsMatrix10x10() {
     </tr>
   `).join('');
   document.getElementById('items-matrix-wrap').innerHTML = `
-    <div class="card-subhead">Ma Trận Ghép Đồ 10×10 Set 19 (Di chuột vào ô để xem công thức &amp; chỉ số)</div>
+    <div class="micro-label">Ma Trận Ghép Đồ 10×10 Set 19 (Di chuột vào ô để xem công thức &amp; chỉ số)</div>
     <div class="table-wrap"><table class="item-matrix-table"><thead><tr><th></th>${headCols}</tr></thead><tbody>${rowsHtml}</tbody></table></div>
   `;
 }
@@ -1414,8 +2439,8 @@ function renderAugmentsGrid() {
           <span class="moba-tier ${esc(a.tier)}" style="width:22px;height:25px;font-size:11px;">${esc(a.tier)}</span>
         </div>
         <div style="display:flex;gap:5px;margin-bottom:5px;">
-          <span class="moba-tag">${esc(rarityMap[a.rarity] || a.rarity)}</span>
-          <span class="moba-tag">${esc((a.rounds || []).join(' · '))}</span>
+          <span class="style-pill">${esc(rarityMap[a.rarity] || a.rarity)}</span>
+          <span class="style-pill">${esc((a.rounds || []).join(' · '))}</span>
         </div>
         <div class="muted" style="font-size:12px;">${esc(a.descVI)}</div>
       </div>
@@ -1434,12 +2459,31 @@ document.getElementById('augments-round-filters').addEventListener('click', (e) 
   p.classList.add('active'); state.augmentFilters.round = p.dataset.round; renderAugmentsGrid();
 });
 
+function renderDbArtifactsGrid() {
+  const q = norm(state.artifactQuery);
+  const filtered = (state.db.artifacts || []).filter((a) => !q || norm(a.nameVI).includes(q) || norm(a.descVI).includes(q));
+  document.getElementById('db-artifacts-grid').innerHTML = filtered.map((a) => `
+    <div class="aug-card Gold" data-tip-item="${esc(a.nameVI)}">
+      <img src="${esc(a.iconUrl)}" alt="${esc(a.nameVI)}" loading="lazy"/>
+      <div style="flex:1;min-width:0;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+          <strong style="font-size:13px;">${esc(a.nameVI)}</strong>
+          <span class="moba-tier ${esc(a.tier)}" style="width:22px;height:25px;font-size:11px;">${esc(a.tier)}</span>
+        </div>
+        <div class="muted" style="font-size:12px;margin-bottom:6px;">${esc(a.descVI)}</div>
+        <div class="item-icons-row">${(a.topHolders || []).map((h) => h.iconUrl ? `<img src="${esc(h.iconUrl)}" data-tip-unit="${esc(h.apiName)}" alt=""/>` : '').join('')}</div>
+      </div>
+    </div>
+  `).join('');
+}
+document.getElementById('db-artifacts-search').addEventListener('input', (e) => { state.artifactQuery = e.target.value; renderDbArtifactsGrid(); });
+
 function renderCashoutsAndEncounters() {
   const pillsEl = document.getElementById('cashout-table-pills');
   const tables = state.db.cashoutTables || [];
   if (!tables.some((t) => t.id === state.cashoutId) && tables[0]) state.cashoutId = tables[0].id;
   pillsEl.innerHTML = tables.map((t) => `
-    <button class="pill ${t.id === state.cashoutId ? 'active' : ''}" data-cashout="${esc(t.id)}" style="border:1px solid var(--border);background:${t.id === state.cashoutId ? 'var(--indigo)' : 'var(--surface)'};">
+    <button class="pill ${t.id === state.cashoutId ? 'active' : ''}" data-cashout="${esc(t.id)}" style="border:1px solid var(--border);background:${t.id === state.cashoutId ? 'var(--elevated)' : 'var(--card)'};color:#fff;">
       ${esc(t.title)}
     </button>
   `).join('');
@@ -1452,21 +2496,59 @@ function renderCashoutsAndEncounters() {
     ${active.tiers.map((tr) => `
       <div class="cashout-tier-row">
         <strong>${esc(tr.label)}</strong>
-        <span style="color:var(--gold-bright);font-family:'JetBrains Mono',monospace;">${esc(tr.approxGold)}</span>
-        <div>${tr.rewards.map((r) => `<span class="moba-tag" style="margin-right:5px;">${esc(r)}</span>`).join('')}</div>
+        <span style="color:var(--gold);font-family:'JetBrains Mono',monospace;">${esc(tr.approxGold)}</span>
+        <div>${tr.rewards.map((r) => `<span class="style-pill" style="margin-right:5px;">${esc(r)}</span>`).join('')}</div>
       </div>
     `).join('')}
   ` : '';
 
   document.getElementById('encounters-grid').innerHTML = (state.db.encounters || []).map((en) => `
     <div class="moba-card">
-      <div style="font-weight:700;font-size:14px;color:var(--gold-bright);margin-bottom:4px;">${esc(en.nameVI)}</div>
+      <div style="font-weight:700;font-size:14px;color:var(--gold);margin-bottom:4px;">${esc(en.nameVI)}</div>
       <div class="muted" style="font-size:12px;">${esc(en.descVI)}</div>
     </div>
   `).join('');
 }
 
-// PRICING, CHECKOUT & ACCOUNT DASHBOARD
+// SHOWCASE, AUTH, PRICING & ACCOUNT DASHBOARD
+document.getElementById('showcase-tabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('.sc-tab'); if (!btn) return;
+  document.querySelectorAll('.sc-tab').forEach((b) => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('showcase-img').src = btn.dataset.img;
+  document.getElementById('showcase-caption').textContent = btn.dataset.cap;
+});
+document.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', () => document.getElementById(btn.dataset.close).classList.add('hidden')));
+
+function openAuthModal(mode = 'register') {
+  state.authMode = mode;
+  document.getElementById('auth-error').classList.add('hidden');
+  document.getElementById('tab-register').classList.toggle('active', mode === 'register');
+  document.getElementById('tab-login').classList.toggle('active', mode === 'login');
+  document.getElementById('field-display-name-wrap').classList.toggle('hidden', mode === 'login');
+  document.getElementById('auth-submit-btn').textContent = mode === 'register' ? 'Tạo Tài Khoản & Tiếp Tục' : 'Đăng Nhập';
+  document.getElementById('auth-modal').classList.remove('hidden');
+}
+document.getElementById('tab-register').addEventListener('click', () => openAuthModal('register'));
+document.getElementById('tab-login').addEventListener('click', () => openAuthModal('login'));
+document.getElementById('auth-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const errEl = document.getElementById('auth-error'); errEl.classList.add('hidden');
+  const email = document.getElementById('auth-email').value.trim();
+  const password = document.getElementById('auth-password').value;
+  const displayName = document.getElementById('auth-name').value.trim() || email.split('@')[0];
+  try {
+    const endpoint = state.authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+    const data = await api(endpoint, { method: 'POST', body: JSON.stringify(state.authMode === 'register' ? { email, displayName, password } : { email, password }) });
+    state.user = data.user;
+    document.getElementById('auth-modal').classList.add('hidden');
+    showToast(`Chào mừng ${data.user.displayName}!`);
+    await refreshSessionUI();
+    await syncMyComps();
+    if (state.pendingPlanIdAfterAuth) { const pid = state.pendingPlanIdAfterAuth; state.pendingPlanIdAfterAuth = null; await startCheckout(pid); }
+  } catch (err) { errEl.textContent = err.message; errEl.classList.remove('hidden'); }
+});
+
 async function loadPlans() {
   const data = await api('/api/plans');
   state.plans = data.plans || [];
@@ -1480,7 +2562,7 @@ async function loadPlans() {
         <h3 style="margin:0;">${esc(p.name)}</h3>
         <div><div class="plan-price">${esc(formatVND(p.priceVND))}</div><div class="plan-usd">${isFree ? 'Không cần thẻ' : `(~$${p.priceUSD} USD) · ${p.maxDevices} máy Mac`}</div></div>
         <ul class="plan-features">${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
-        <button class="btn ${p.highlighted ? 'btn-gold' : 'btn-indigo'} btn-full plan-select-btn" data-plan="${esc(p.id)}">${isFree ? 'Tải bản Starter' : `Chọn ${p.name}`}</button>
+        <button class="btn ${p.highlighted ? 'btn-gold' : 'btn-primary'} btn-full plan-select-btn" data-plan="${esc(p.id)}">${isFree ? 'Tải bản Starter' : `Chọn ${p.name}`}</button>
       </div>
     `;
   }).join('');
@@ -1530,14 +2612,14 @@ async function refreshSessionUI() {
   const nav = document.getElementById('nav-actions');
   if (!state.user) {
     state.hasActivePro = false;
-    nav.innerHTML = `<button class="btn btn-ghost btn-sm" id="btn-open-login">Đăng nhập</button><button class="btn btn-indigo btn-sm" id="btn-open-register">Đăng ký Plus</button>`;
+    nav.innerHTML = `<button class="btn btn-dark btn-sm" id="btn-open-login">Đăng nhập</button><button class="btn btn-primary btn-sm" id="btn-open-register">Đăng ký</button>`;
     document.getElementById('btn-open-login').addEventListener('click', () => openAuthModal('login'));
     document.getElementById('btn-open-register').addEventListener('click', () => openAuthModal('register'));
     if (state.activeView === 'account') switchView('comps');
     renderFlexResults();
     return;
   }
-  nav.innerHTML = `<button class="btn btn-ghost btn-sm" id="btn-open-account">${esc(state.user.displayName)}${state.user.role === 'admin' ? ' · Admin' : ''}</button>`;
+  nav.innerHTML = `<button class="btn btn-dark btn-sm" id="btn-open-account">${esc(state.user.displayName)}${state.user.role === 'admin' ? ' · Admin' : ''}</button>`;
   document.getElementById('btn-open-account').addEventListener('click', () => switchView('account'));
   await refreshDashboard();
 }
@@ -1553,7 +2635,7 @@ async function refreshDashboard() {
     const licBox = document.getElementById('dash-licenses-list');
     licBox.innerHTML = !data.licenses.length
       ? `<div class="muted">Bạn chưa có gói Plus nào. <a href="#" id="dash-goto-plans" class="cyan-text">Chọn gói</a></div>`
-      : data.licenses.map((l) => `<div class="item-row-box"><div><div style="font-weight:700;">${esc(l.planName)} <span class="moba-tag">${esc(l.status)}</span></div><div style="margin-top:4px;"><code>${esc(l.licenseKey)}</code></div><div class="muted" style="font-size:11.5px;margin-top:4px;">Tối đa ${l.maxDevices} máy Mac</div></div><button class="btn btn-gold btn-sm copy-key-btn" data-key="${esc(l.licenseKey)}">Chép mã</button></div>`).join('');
+      : data.licenses.map((l) => `<div class="item-row-box"><div><div style="font-weight:700;">${esc(l.planName)} <span class="style-pill">${esc(l.status)}</span></div><div style="margin-top:4px;"><code>${esc(l.licenseKey)}</code></div><div class="muted" style="font-size:11.5px;margin-top:4px;">Tối đa ${l.maxDevices} máy Mac</div></div><button class="btn btn-gold btn-sm copy-key-btn" data-key="${esc(l.licenseKey)}">Chép mã</button></div>`).join('');
     document.getElementById('dash-goto-plans')?.addEventListener('click', (e) => { e.preventDefault(); switchView('pricing'); });
     licBox.querySelectorAll('.copy-key-btn').forEach((b) => b.addEventListener('click', () => { navigator.clipboard?.writeText(b.dataset.key); showToast('Đã chép mã bản quyền'); }));
 
@@ -1600,8 +2682,35 @@ document.getElementById('btn-save-ota').addEventListener('click', async () => {
   try { await api('/api/admin/ota-hud', { method: 'PUT', body: JSON.stringify({ layouts: JSON.parse(document.getElementById('admin-ota-json').value) }) }); showToast('Đã cập nhật OTA HUD!'); }
   catch (err) { showToast(`Lỗi JSON: ${err.message}`); }
 });
-document.getElementById('btn-logout').addEventListener('click', async () => { await api('/api/auth/logout', { method: 'POST' }); state.user = null; await refreshSessionUI(); showToast('Đã đăng xuất'); });
+document.getElementById('btn-logout').addEventListener('click', async () => { await api('/api/auth/logout', { method: 'POST' }); state.user = null; await refreshSessionUI(); await syncMyComps(); showToast('Đã đăng xuất'); });
 
+// HASH NAVIGATION RESOLVER
+function applyHashRoute() {
+  const hash = window.location.hash || '';
+  if (hash.startsWith('#comp/')) {
+    const id = decodeURIComponent(hash.slice(6));
+    if (id && state.db.comps.length) openCompGuide(id, { updateHash: false });
+    return;
+  }
+  if (hash.startsWith('#builder/')) {
+    const payloadStr = hash.slice(9);
+    try {
+      const compact = JSON.parse(decodeURIComponent(escape(atob(payloadStr))));
+      const slots = (compact.u || []).map((arr) => ({
+        row: arr[0], col: arr[1], apiName: arr[2], star: arr[3] || 1, isCore: Boolean(arr[4]), items: arr[5] || []
+      }));
+      loadCompIntoBuilder([], [], new Map(), { title: compact.t || 'Đội Hình Chia Sẻ', playstyle: compact.p || 'Fast 8', emblems: compact.e || 0, slots });
+      return;
+    } catch { /* ignore invalid share hash */ }
+  }
+  const cleanView = hash.replace(/^#/, '');
+  if (cleanView && VIEW_LABELS[cleanView] && cleanView !== 'comp-guide') {
+    switchView(cleanView, { updateHash: false });
+  }
+}
+window.addEventListener('hashchange', applyHashRoute);
+
+// BOOTSTRAP
 async function loadReleaseAndMeta() {
   try {
     const rel = await api('/api/releases/latest');
@@ -1614,17 +2723,18 @@ async function loadReleaseAndMeta() {
     const full = await api('/api/meta/database');
     state.db = full;
     const setNum = String(full.tftSet || 'TFTSet19').replace('TFTSet', 'Mùa ');
-    document.getElementById('header-set-pill').textContent = `${setNum} · Prismatic Tour`;
-    document.getElementById('nav-count-comps').textContent = String(full.counts.comps || 63);
+    document.getElementById('header-set-pill').textContent = setNum;
     document.getElementById('hero-kpi-comps').textContent = String(full.counts.comps || 63);
     document.getElementById('hero-kpi-units').textContent = String(full.counts.units || 94);
-    if (full.totalMatchesAnalyzed) {
-      document.getElementById('hero-kpi-matches').textContent = `${(full.totalMatchesAnalyzed / 1_000_000).toFixed(2)}M+`;
-    }
-    document.getElementById('meta-stats-summary').textContent = `${full.counts.comps} đội hình · ${full.counts.units} tướng · ${full.counts.artifacts} Tạo Tác`;
+    const curatedCount = full.counts.curatedPlaybooks || (full.curatedPlaybooks || []).length || 7;
+    document.getElementById('tab-count-curated').textContent = String(curatedCount);
+    document.getElementById('intro-curated-count').textContent = String(curatedCount);
+    const matchStr = full.totalMatchesAnalyzed ? `${(full.totalMatchesAnalyzed / 1_000_000).toFixed(2)}M+` : '1.56M+';
+    document.getElementById('hero-kpi-matches').textContent = matchStr;
+    document.getElementById('header-meta-stats').textContent = `Patch 19.1 · ${matchStr} trận · ${curatedCount} giáo án · SQLite`;
 
     populateTraitFilterSelect();
-    renderSpotlightGrid();
+    renderItemsFilterPopover();
     renderCompsList();
     renderOpenersView();
     renderBuilderView();
@@ -1637,6 +2747,7 @@ async function loadReleaseAndMeta() {
     renderItemsTable();
     renderItemsMatrix10x10();
     renderAugmentsGrid();
+    renderDbArtifactsGrid();
     renderCashoutsAndEncounters();
   } catch { /* ignore */ }
 }
@@ -1645,6 +2756,8 @@ async function bootstrap() {
   await Promise.all([loadPlans(), loadReleaseAndMeta()]);
   try { state.user = (await api('/api/auth/me')).user; } catch { state.user = null; }
   await refreshSessionUI();
+  await syncMyComps();
+  applyHashRoute();
 }
 
 bootstrap();

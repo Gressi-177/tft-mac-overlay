@@ -4,12 +4,18 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { REPO_ROOT } from './db.mjs';
 
-export const RELEASE_VERSION = '3.2.0';
+export const RELEASE_VERSION = '3.4.0';
 const ZIP_NAME = `TFTOverlay-macOS-arm64-v${RELEASE_VERSION}.zip`;
+export const FALLBACK_RELEASE_URL =
+  process.env.RELEASE_DOWNLOAD_URL ||
+  `https://github.com/Gressi-177/tft-mac-overlay/releases/download/v${RELEASE_VERSION}/${ZIP_NAME}`;
+
+const FALLBACK_SIZE_BYTES = 2054510;
+const FALLBACK_SHA256 = '9c37c433ca507c3ad144fdb6a13595f895416d7499138dca7031bf4a8b2e0312';
 
 export function resolveReleaseZipPath() {
-  if (process.env.RELEASE_ZIP_PATH && fs.existsSync(process.env.RELEASE_ZIP_PATH)) {
-    return process.env.RELEASE_ZIP_PATH;
+  if (process.env.RELEASE_ZIP_PATH) {
+    return fs.existsSync(process.env.RELEASE_ZIP_PATH) ? process.env.RELEASE_ZIP_PATH : null;
   }
   const distDir = path.join(REPO_ROOT, 'dist');
   const appPath = path.join(distDir, 'TFTOverlay.app');
@@ -34,9 +40,10 @@ let cachedMeta = null;
 
 export function getLatestReleaseMetadata(db) {
   const zipPath = resolveReleaseZipPath();
-  let sizeBytes = 0;
-  let sha256 = '';
-  let available = false;
+  let sizeBytes = FALLBACK_SIZE_BYTES;
+  let sha256 = FALLBACK_SHA256;
+  let available = true;
+  let hostedExternally = true;
 
   if (zipPath && fs.existsSync(zipPath)) {
     const stat = fs.statSync(zipPath);
@@ -52,6 +59,7 @@ export function getLatestReleaseMetadata(db) {
     sizeBytes = cachedMeta.sizeBytes;
     sha256 = cachedMeta.sha256;
     available = true;
+    hostedExternally = false;
   }
 
   const countRow = db.prepare('SELECT COUNT(*) AS cnt FROM download_events').get();
@@ -66,6 +74,7 @@ export function getLatestReleaseMetadata(db) {
     sizeMB: sizeBytes > 0 ? Number((sizeBytes / (1024 * 1024)).toFixed(2)) : 0,
     sha256,
     downloadCount: (countRow?.cnt || 0),
-    downloadUrl: '/api/releases/download'
+    downloadUrl: '/api/releases/download',
+    externalRedirectUrl: hostedExternally ? FALLBACK_RELEASE_URL : null
   };
 }

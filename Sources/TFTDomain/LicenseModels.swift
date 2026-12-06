@@ -91,20 +91,31 @@ public actor CloudLicenseClient {
     }
 
     public static func loadSaved(from url: URL = licenseFileURL) -> LicenseStatus? {
-        guard let data = try? Data(contentsOf: url),
-              let status = try? JSONDecoder().decode(LicenseStatus.self, from: data),
-              status.isValid else {
+        let status: LicenseStatus?
+        if url == licenseFileURL {
+            status = TFTLocalDatabase.shared.loadCodableValue(LicenseStatus.self, forKey: "license_status")
+        } else if let data = try? Data(contentsOf: url),
+                  let decoded = try? JSONDecoder().decode(LicenseStatus.self, from: data) {
+            status = decoded
+        } else {
+            status = nil
+        }
+        guard let validStatus = status, validStatus.isValid else {
             return nil
         }
-        if let exp = status.expiresAt,
+        if let exp = validStatus.expiresAt,
            let expDate = ISO8601DateFormatter().date(from: exp),
            expDate <= Date() {
             return nil
         }
-        return status
+        return validStatus
     }
 
     public static func save(_ status: LicenseStatus, to url: URL = licenseFileURL) throws {
+        if url == licenseFileURL {
+            try TFTLocalDatabase.shared.saveCodableValue(status, forKey: "license_status")
+            return
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(status)
@@ -112,7 +123,11 @@ public actor CloudLicenseClient {
     }
 
     public static func clearSaved(at url: URL = licenseFileURL) {
-        try? FileManager.default.removeItem(at: url)
+        if url == licenseFileURL {
+            TFTLocalDatabase.shared.removeValue(forKey: "license_status")
+        } else {
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
     public static func anonymizedHardwareId() -> String {
@@ -146,7 +161,7 @@ public actor CloudLicenseClient {
                 hardwareId: Self.anonymizedHardwareId(),
                 deviceName: devName,
                 macosVersion: osStr,
-                appVersion: "3.0.0"
+                appVersion: "3.3.0"
             )
         )
 
@@ -209,7 +224,7 @@ public actor CloudLicenseClient {
                 hardwareId: Self.anonymizedHardwareId(),
                 deviceName: devName,
                 macosVersion: osStr,
-                appVersion: "3.0.0"
+                appVersion: "3.3.0"
             )
         )
 
@@ -231,11 +246,7 @@ public actor CloudLicenseClient {
         }
 
         if let ota = decoded.otaHudLayouts, !ota.isEmpty {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            if let otaData = try? encoder.encode(ota) {
-                try? otaData.write(to: HUDCalibrationStore.otaLayoutFileURL, options: .atomic)
-            }
+            HUDCalibrationStore.saveOTALayouts(ota)
         }
 
         let status = LicenseStatus(
@@ -285,8 +296,17 @@ public enum ProTrialQuotaStore {
 
     public static func load(from url: URL = defaultFileURL, now: Date = Date()) -> DailyProTrialState {
         let today = dayKey(for: now)
-        if let data = try? Data(contentsOf: url),
-           let decoded = try? JSONDecoder().decode(DailyProTrialState.self, from: data) {
+        let decoded: DailyProTrialState?
+        if url == defaultFileURL {
+            decoded = TFTLocalDatabase.shared.loadCodableValue(DailyProTrialState.self, forKey: "pro_trial_quota")
+        } else if let data = try? Data(contentsOf: url),
+                  let fileDecoded = try? JSONDecoder().decode(DailyProTrialState.self, from: data) {
+            decoded = fileDecoded
+        } else {
+            decoded = nil
+        }
+
+        if let decoded {
             if decoded.dayKey == today {
                 return decoded
             }
@@ -300,6 +320,10 @@ public enum ProTrialQuotaStore {
     }
 
     public static func save(_ state: DailyProTrialState, to url: URL = defaultFileURL) throws {
+        if url == defaultFileURL {
+            try TFTLocalDatabase.shared.saveCodableValue(state, forKey: "pro_trial_quota")
+            return
+        }
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try enc.encode(state)

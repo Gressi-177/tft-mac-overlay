@@ -32,7 +32,7 @@ public final class MetaHubWindowController {
         win.minSize = NSSize(width: 980, height: 640)
         win.isReleasedWhenClosed = false
         win.appearance = NSAppearance(named: .darkAqua)
-        win.backgroundColor = NSColor(calibratedRed: 0.043, green: 0.055, blue: 0.118, alpha: 1.0)
+        win.backgroundColor = NSColor(calibratedRed: 0.071, green: 0.071, blue: 0.122, alpha: 1.0)
         win.contentView = NSHostingView(rootView: MetaHubRootView(store: store))
 
         NSApp.activate(ignoringOtherApps: true)
@@ -127,7 +127,7 @@ public struct MetaHubRootView: View {
                             .foregroundColor(UITheme.bgDark)
                             .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
                     }
-                    Text("\(setLabel) · Mobalytics UI")
+                    Text("\(setLabel) · SQLite WAL")
                         .font(.system(size: 10, weight: .medium))
                         .foregroundColor(UITheme.accentCyan.opacity(0.85))
                 }
@@ -171,6 +171,27 @@ public struct MetaHubRootView: View {
                 )
                 .padding(.horizontal, 10)
                 .padding(.top, 4)
+
+                Button(action: { store.openWebPortal() }) {
+                    HStack(spacing: 7) {
+                        Image(systemName: "globe")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(UITheme.accentCyan.opacity(0.85))
+                        Text("Mở Web Tra Cứu")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundColor(.white.opacity(0.82))
+                        Spacer()
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.42))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.white.opacity(0.045))
+                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 10)
 
                 Button(action: {
                     Task { await store.syncLatestMetaNow(silent: false) }
@@ -296,10 +317,10 @@ public struct MetaHubRootView: View {
             }
             Spacer()
             HStack(spacing: 6) {
+                headerKpiChip("\(store.db.curatedPlaybooks.count) Giáo Án", tint: UITheme.champagne)
                 headerKpiChip("\(store.db.snapshot.comps.count) Bài Meta", tint: UITheme.crimson)
                 headerKpiChip("\(store.db.snapshot.units.count) Tướng", tint: UITheme.accentCyan)
                 headerKpiChip("\(store.db.snapshot.augments.count) Lõi", tint: UITheme.indigo)
-                headerKpiChip("1.56M Trận", tint: UITheme.champagne)
             }
         }
         .padding(.horizontal, 18)
@@ -326,32 +347,65 @@ struct VisualMetaCompsTab: View {
     @State private var tierFilter: String = "Tất cả"
     @State private var styleFilter: String = "Tất cả"
     @State private var search: String = ""
+    @State private var expandedCompId: String? = nil
 
     private func cleanTitle(_ raw: String) -> String {
         raw.replacingOccurrences(of: "_HeroAugment", with: " (Lõi Anh Hùng)")
            .replacingOccurrences(of: "_", with: " ")
     }
 
-    var filtered: [MetaCompRecord] {
-        store.db.snapshot.comps.filter { c in
-            (tierFilter == "Tất cả" || c.tier == tierFilter)
-            && (styleFilter == "Tất cả" || c.style == styleFilter)
-            && (search.isEmpty || MetaDatabase.normalize(c.title + " " + c.unitsVI.joined(separator: " ")).contains(MetaDatabase.normalize(search)))
+    private func carriesFirst(_ apis: [String], carries: [CarryBuild]) -> [String] {
+        let carryRank = Dictionary(carries.enumerated().map { ($1.unitApi, $0) }, uniquingKeysWith: { a, _ in a })
+        return apis.sorted { a, b in
+            let ra = carryRank[a] ?? Int.max
+            let rb = carryRank[b] ?? Int.max
+            if ra != rb { return ra < rb }
+            let ca = store.db.unitsByApi[a]?.cost ?? 0
+            let cb = store.db.unitsByApi[b]?.cost ?? 0
+            if ca != cb { return ca > cb }
+            return a < b
         }
+    }
+
+    var filtered: [MetaCompRecord] {
+        let list = store.db.snapshot.comps.filter { c in
+            let matchesTierOrCurated: Bool = {
+                if tierFilter == "Tất cả" { return true }
+                if tierFilter == "★ Giáo Án" { return store.db.curatedPlaybooksByCompId[c.id] != nil }
+                return c.tier == tierFilter
+            }()
+            return matchesTierOrCurated
+                && (styleFilter == "Tất cả" || c.style == styleFilter)
+                && (search.isEmpty || MetaDatabase.normalize(c.title + " " + c.unitsVI.joined(separator: " ")).contains(MetaDatabase.normalize(search)))
+        }
+        if tierFilter == "Tất cả" || tierFilter == "★ Giáo Án" {
+            return list.sorted { a, b in
+                let ca = store.db.curatedPlaybooksByCompId[a.id] != nil ? 0 : 1
+                let cb = store.db.curatedPlaybooksByCompId[b.id] != nil ? 0 : 1
+                if ca != cb && a.tier == b.tier { return ca < cb }
+                if a.tier != b.tier {
+                    let order = ["S": 0, "A": 1, "B": 2, "C": 3, "D": 4]
+                    return (order[a.tier] ?? 9) < (order[b.tier] ?? 9)
+                }
+                return a.avgPlacement < b.avgPlacement
+            }
+        }
+        return list
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 6) {
-                ForEach(["Tất cả", "S", "A", "B"], id: \.self) { t in
-                    hubFilterPill(t == "Tất cả" ? "Mọi hạng" : "Hạng \(t)", active: tierFilter == t) { tierFilter = t }
+                ForEach(["Tất cả", "★ Giáo Án", "S", "A", "B"], id: \.self) { t in
+                    let label = t == "Tất cả" ? "Mọi hạng" : (t == "★ Giáo Án" ? "★ Giáo Án" : "Hạng \(t)")
+                    hubFilterPill(label, active: tierFilter == t) { tierFilter = t }
                 }
                 Divider().frame(height: 16).overlay(Color.white.opacity(0.1))
                 ForEach(["Tất cả", "Fast 8", "Fast 9", "Reroll Cấp 6", "Reroll Cấp 7"], id: \.self) { s in
                     hubFilterPill(s == "Tất cả" ? "Mọi lối chơi" : s, active: styleFilter == s) { styleFilter = s }
                 }
                 Spacer()
-                MacSearchField("Tìm tướng hoặc đội hình...", text: $search, width: 220)
+                MacSearchField("Tìm tướng hoặc đội hình...", text: $search, width: 210)
             }
             .padding(.horizontal, 18)
             .padding(.top, 12)
@@ -363,120 +417,158 @@ struct VisualMetaCompsTab: View {
                             comp.carries.map { ($0.unitApi, $0.itemsVI) },
                             uniquingKeysWith: { first, _ in first }
                         )
-                        let isActive = store.activePlaybook.title == comp.title
+                        let curatedPb = store.db.curatedPlaybooksByCompId[comp.id]
+                        let isActive = store.activePlaybook.linkedCompId == comp.id || store.activePlaybook.title == comp.title
+                        let isExpanded = expandedCompId == comp.id
 
                         let primaryCarryApi = comp.carries.first?.unitApi ?? comp.unitApis.last ?? "DA_19_Ahri"
                         let activeTraits = store.db.activeTraits(for: comp.unitApis)
                         let compIsReroll = comp.style.lowercased().contains("reroll")
+                        let orderedUnits = carriesFirst(comp.unitApis, carries: comp.carries).compactMap { store.db.unitsByApi[$0] }
 
-                        HStack(spacing: 14) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(spacing: 10) {
-                                    TierBadgeView(tier: comp.tier, size: 34)
-                                    VStack(alignment: .leading, spacing: 3.5) {
-                                        Text(cleanTitle(comp.title))
-                                            .font(.system(size: 14, weight: .bold))
-                                            .foregroundColor(.white)
-                                            .shadow(color: .black.opacity(0.8), radius: 2)
-                                            .lineLimit(1)
-                                        HStack(spacing: 5) {
-                                            DifficultyDotBadge(comp.difficulty(db: store.db))
-                                            Text(comp.style)
-                                                .font(.system(size: 10, weight: .semibold))
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 2)
-                                                .background(UITheme.bgDark.opacity(0.85))
-                                                .foregroundColor(.white.opacity(0.88))
-                                                .overlay(RoundedRectangle(cornerRadius: 4.5, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
-                                                .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
-                                            Text("TB \(String(format: "%.2f", comp.avgPlacement)) · Top4 \(String(format: "%.0f%%", comp.top4Rate))")
-                                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                                .foregroundColor(comp.avgPlacement <= 4.05 ? UITheme.emerald : .white.opacity(0.75))
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack(spacing: 14) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack(spacing: 10) {
+                                        TierBadgeView(tier: comp.tier, size: 34)
+                                        VStack(alignment: .leading, spacing: 3.5) {
+                                            HStack(spacing: 6) {
+                                                Text(cleanTitle(comp.title))
+                                                    .font(.system(size: 14, weight: .bold))
+                                                    .foregroundColor(.white)
+                                                    .shadow(color: .black.opacity(0.8), radius: 2)
+                                                    .lineLimit(1)
+                                                if curatedPb != nil {
+                                                    Text("★ GIÁO ÁN")
+                                                        .font(.system(size: 8.5, weight: .black))
+                                                        .padding(.horizontal, 5)
+                                                        .padding(.vertical, 1.5)
+                                                        .background(UITheme.champagne.opacity(0.22))
+                                                        .foregroundColor(UITheme.champagne)
+                                                        .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(UITheme.champagne.opacity(0.55), lineWidth: 0.6))
+                                                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                                }
+                                            }
+                                            HStack(spacing: 5) {
+                                                DifficultyDotBadge(comp.difficulty(db: store.db))
+                                                Text(comp.style)
+                                                    .font(.system(size: 10, weight: .semibold))
+                                                    .padding(.horizontal, 6)
+                                                    .padding(.vertical, 2)
+                                                    .background(UITheme.bgDark.opacity(0.85))
+                                                    .foregroundColor(.white.opacity(0.88))
+                                                    .overlay(RoundedRectangle(cornerRadius: 4.5, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
+                                                    .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+                                                Text("TB \(String(format: "%.2f", comp.avgPlacement)) · Top4 \(String(format: "%.0f%%", comp.top4Rate))")
+                                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                                    .foregroundColor(comp.avgPlacement <= 4.05 ? UITheme.emerald : .white.opacity(0.75))
+                                            }
                                         }
                                     }
-                                }
 
-                                if !activeTraits.isEmpty {
-                                    ScrollView(.horizontal, showsIndicators: false) {
-                                        HStack(spacing: 4) {
-                                            ForEach(activeTraits.prefix(4)) { badge in
-                                                TraitHexBadgeView(badge: badge, showName: true)
+                                    if !activeTraits.isEmpty {
+                                        ScrollView(.horizontal, showsIndicators: false) {
+                                            HStack(spacing: 4) {
+                                                ForEach(activeTraits.prefix(4)) { badge in
+                                                    TraitHexBadgeView(badge: badge, showName: true)
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
-                            .frame(width: 262, alignment: .leading)
-
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 5) {
-                                    ForEach(comp.unitApis.compactMap { store.db.unitsByApi[$0] }) { u in
-                                        VisualUnitTile(
-                                            unit: u,
-                                            itemNamesVI: carryMap[u.apiName] ?? [],
-                                            db: store.db,
-                                            avatarSize: 38,
-                                            showName: true,
-                                            isThreeStar: compIsReroll && carryMap[u.apiName] != nil
-                                        )
-                                    }
+                                .frame(width: 262, alignment: .leading)
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    expandedCompId = isExpanded ? nil : comp.id
                                 }
-                                .padding(.vertical, 2)
-                            }
 
-                            Spacer(minLength: 4)
-
-                            VStack(spacing: 5) {
-                                Button(action: { store.useMetaCompImmediately(comp) }) {
+                                ScrollView(.horizontal, showsIndicators: false) {
                                     HStack(spacing: 5) {
-                                        Image(systemName: isActive ? "checkmark" : "play.fill")
-                                            .font(.system(size: 9.5, weight: .bold))
-                                        Text(isActive ? "Đang đánh" : "Chơi & Chép mã")
-                                            .font(.system(size: 11, weight: .bold))
+                                        ForEach(orderedUnits) { u in
+                                            VisualUnitTile(
+                                                unit: u,
+                                                itemNamesVI: carryMap[u.apiName] ?? [],
+                                                db: store.db,
+                                                avatarSize: 38,
+                                                showName: true,
+                                                isThreeStar: compIsReroll && carryMap[u.apiName] != nil
+                                            )
+                                        }
                                     }
-                                    .frame(width: 126)
-                                    .padding(.vertical, 6.5)
-                                    .background(
-                                        isActive
-                                            ? LinearGradient(colors: [UITheme.emerald.opacity(0.24), UITheme.emerald.opacity(0.14)], startPoint: .top, endPoint: .bottom)
-                                            : LinearGradient(colors: [Color(red: 1.0, green: 0.83, blue: 0.42), UITheme.champagne], startPoint: .top, endPoint: .bottom)
-                                    )
-                                    .foregroundColor(isActive ? UITheme.emerald : UITheme.bgDark)
-                                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(isActive ? UITheme.emerald.opacity(0.55) : Color.white.opacity(0.35), lineWidth: 0.75))
-                                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                    .padding(.vertical, 2)
                                 }
-                                .buttonStyle(.plain)
 
-                                Button(action: {
-                                    let pb = PlaybookStore.makePlaybook(from: comp)
-                                    store.savePlaybook(pb, activate: false)
-                                    store.editingPlaybook = pb
-                                    store.hubSection = 0
-                                }) {
-                                    Text("Tùy chỉnh bài tủ")
-                                        .font(.system(size: 10.5, weight: .medium))
-                                        .foregroundColor(.white.opacity(0.60))
+                                Spacer(minLength: 4)
+
+                                VStack(spacing: 5) {
+                                    Button(action: { store.useMetaCompImmediately(comp) }) {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: isActive ? "checkmark" : "play.fill")
+                                                .font(.system(size: 9.5, weight: .bold))
+                                            Text(isActive ? "Đang đánh" : "Chơi & Chép mã")
+                                                .font(.system(size: 11, weight: .bold))
+                                        }
+                                        .frame(width: 126)
+                                        .padding(.vertical, 6.5)
+                                        .background(
+                                            isActive
+                                                ? LinearGradient(colors: [UITheme.emerald.opacity(0.24), UITheme.emerald.opacity(0.14)], startPoint: .top, endPoint: .bottom)
+                                                : LinearGradient(colors: [Color(red: 1.0, green: 0.83, blue: 0.42), UITheme.champagne], startPoint: .top, endPoint: .bottom)
+                                        )
+                                        .foregroundColor(isActive ? UITheme.emerald : UITheme.bgDark)
+                                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(isActive ? UITheme.emerald.opacity(0.55) : Color.white.opacity(0.35), lineWidth: 0.75))
+                                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    HStack(spacing: 8) {
+                                        Button(action: {
+                                            expandedCompId = isExpanded ? nil : comp.id
+                                        }) {
+                                            Text(isExpanded ? "Thu gọn" : "Chi tiết")
+                                                .font(.system(size: 10.5, weight: .semibold))
+                                                .foregroundColor(UITheme.accentCyan)
+                                        }
+                                        .buttonStyle(.plain)
+
+                                        Text("·").foregroundColor(.white.opacity(0.25))
+
+                                        Button(action: {
+                                            let pb = PlaybookStore.makePlaybook(from: comp)
+                                            store.savePlaybook(pb, activate: false)
+                                            store.editingPlaybook = pb
+                                            store.hubSection = 0
+                                        }) {
+                                            Text("Tùy chỉnh")
+                                                .font(.system(size: 10.5, weight: .medium))
+                                                .foregroundColor(.white.opacity(0.65))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
                                 }
-                                .buttonStyle(.plain)
                             }
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(alignment: .leading) {
-                            ZStack(alignment: .leading) {
-                                UITheme.cardBg
-                                CachedSplashBannerView(
-                                    apiName: primaryCarryApi,
-                                    bannerWidth: 320,
-                                    bannerHeight: 96,
-                                    bannerOpacity: 0.34,
-                                    cornerRadius: 10
-                                )
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(alignment: .leading) {
+                                ZStack(alignment: .leading) {
+                                    UITheme.cardBg
+                                    CachedSplashBannerView(
+                                        apiName: primaryCarryApi,
+                                        bannerWidth: 320,
+                                        bannerHeight: 96,
+                                        bannerOpacity: 0.34,
+                                        cornerRadius: 10
+                                    )
+                                }
+                            }
+
+                            if isExpanded {
+                                MetaCompExpandedDrawerView(store: store, comp: comp, curatedPlaybook: curatedPb)
                             }
                         }
                         .overlay(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .strokeBorder(isActive ? UITheme.emerald.opacity(0.52) : UITheme.cardBorder, lineWidth: isActive ? 1.2 : 0.8)
+                                .strokeBorder(isActive ? UITheme.emerald.opacity(0.52) : (isExpanded ? UITheme.appleBlue.opacity(0.55) : UITheme.cardBorder), lineWidth: (isActive || isExpanded) ? 1.2 : 0.8)
                         )
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
@@ -485,6 +577,125 @@ struct VisualMetaCompsTab: View {
                 .padding(.bottom, 18)
             }
         }
+    }
+}
+
+private struct MetaCompExpandedDrawerView: View {
+    @ObservedObject var store: OverlayStateStore
+    let comp: MetaCompRecord
+    let curatedPlaybook: UserPlaybook?
+
+    var body: some View {
+        let steps = curatedPlaybook?.stages ?? comp.steps
+        return VStack(alignment: .leading, spacing: 10) {
+            Rectangle().fill(UITheme.cardBorder).frame(height: 1)
+
+            if !steps.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("LỘ TRÌNH EARLY / MID / LATE GAME")
+                        .font(.system(size: 10, weight: .bold))
+                        .tracking(0.6)
+                        .foregroundColor(.white.opacity(0.55))
+
+                    HStack(alignment: .top, spacing: 8) {
+                        ForEach(steps.prefix(4)) { stp in
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    Text("Lv.\(stp.targetLevel)")
+                                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                        .foregroundColor(UITheme.accentCyan)
+                                    Text(stp.stageHint)
+                                        .font(.system(size: 9.5, design: .monospaced))
+                                        .foregroundColor(.white.opacity(0.52))
+                                }
+                                Text(UITheme.cleanText(stp.rollAction))
+                                    .font(.system(size: 9.5, weight: .medium))
+                                    .foregroundColor(.white.opacity(0.84))
+                                    .lineLimit(1)
+                                HStack(spacing: 3) {
+                                    ForEach(stp.unitApis.prefix(6), id: \.self) { api in
+                                        if let u = store.db.unitsByApi[api] {
+                                            CachedRemoteImage(
+                                                url: MetaDatabase.cdnUnitURL(apiName: api),
+                                                fallbackText: u.nameVI,
+                                                fallbackColor: UITheme.costColor(u.cost),
+                                                size: 22,
+                                                cornerRadius: 4
+                                            )
+                                            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(UITheme.costColor(u.cost).opacity(0.8), lineWidth: 0.9))
+                                        }
+                                    }
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(9)
+                            .background(UITheme.bgDark.opacity(0.85))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                    }
+                }
+            }
+
+            if !comp.carries.isEmpty {
+                HStack(spacing: 10) {
+                    ForEach(comp.carries.prefix(3), id: \.unitApi) { carry in
+                        HStack(spacing: 6) {
+                            Text(carry.unitNameVI)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(.white)
+                            HStack(spacing: 3) {
+                                ForEach(carry.itemsVI.prefix(3), id: \.self) { itVI in
+                                    RecipeMiniPill(db: store.db, itemNameVI: itVI)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 8).padding(.vertical, 5)
+                        .background(UITheme.bgDark.opacity(0.75))
+                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    }
+                    Spacer()
+                }
+            }
+
+            if let pb = curatedPlaybook {
+                HStack(alignment: .top, spacing: 10) {
+                    if !pb.commitWhen.isEmpty {
+                        briefingBlock("Khi nào chốt bài", UITheme.emerald, pb.commitWhen.prefix(2).map { $0 })
+                    }
+                    if !pb.avoidWhen.isEmpty {
+                        briefingBlock("Bẫy cần né", UITheme.crimson, pb.avoidWhen.prefix(2).map { $0 })
+                    }
+                    if !pb.unlockSecrets.isEmpty || !pb.positioningTips.isEmpty {
+                        let tips = Array((pb.unlockSecrets + pb.positioningTips).prefix(2))
+                        briefingBlock("Mở khóa & Xếp bài", UITheme.champagne, tips)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.bottom, 12)
+        .background(UITheme.sidebarBg)
+    }
+
+    private func briefingBlock(_ title: String, _ tint: Color, _ items: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 3.5) {
+            Text(title)
+                .font(.system(size: 10.5, weight: .bold))
+                .foregroundColor(tint)
+            ForEach(items, id: \.self) { line in
+                Text("· \(UITheme.cleanText(line))")
+                    .font(.system(size: 10))
+                    .foregroundColor(.white.opacity(0.84))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(9)
+        .background(tint.opacity(0.08))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(tint.opacity(0.30), lineWidth: 0.6))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }
 
@@ -799,6 +1010,46 @@ struct VisualMyPlaybooksTab: View {
             .background(UITheme.cardBg)
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.7))
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            if !draft.commitWhen.isEmpty || !draft.avoidWhen.isEmpty || !draft.unlockSecrets.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Label("Cẩm Nang Cao Thủ (\(draft.sources.joined(separator: " · ")))", systemImage: "star.circle.fill")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundColor(UITheme.champagne)
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                    HStack(alignment: .top, spacing: 10) {
+                        if let commit = draft.commitWhen.first {
+                            Text("Chốt khi: \(commit)")
+                                .font(.system(size: 10.5))
+                                .foregroundColor(UITheme.emerald)
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        if let trap = draft.avoidWhen.first {
+                            Text("Tránh bẫy: \(trap)")
+                                .font(.system(size: 10.5))
+                                .foregroundColor(UITheme.crimson)
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        if let unlock = draft.unlockSecrets.first {
+                            Text("Mở khóa: \(unlock)")
+                                .font(.system(size: 10.5))
+                                .foregroundColor(UITheme.accentCyan)
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(UITheme.champagne.opacity(0.06))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(UITheme.champagne.opacity(0.32), lineWidth: 0.7))
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            }
 
             HStack(spacing: 6) {
                 ForEach([0, 1, 2, 3, 4, 5, 7], id: \.self) { cst in
@@ -1469,7 +1720,17 @@ struct VisualPostGameCoachTab: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
+                    let summary = PostGameAnalyzer.analyticsSummary()
                     LazyVStack(spacing: 10) {
+                        if summary.totalGames > 0 {
+                            HStack(spacing: 10) {
+                                sqlMetricTile("Số trận SQLite", "\(summary.totalGames)", UITheme.accentCyan)
+                                sqlMetricTile("Hạng TB", String(format: "%.2f", summary.avgPlacement), summary.avgPlacement <= 4.0 ? UITheme.emerald : UITheme.champagne)
+                                sqlMetricTile("Top 4%", String(format: "%.1f%%", summary.top4Rate), UITheme.emerald)
+                                sqlMetricTile("GPI Trung Bình", String(format: "%.0f / 100", summary.avgGPI), UITheme.indigo)
+                            }
+                        }
+
                         ForEach(store.postGameHistory) { report in
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack(spacing: 12) {
@@ -1588,6 +1849,23 @@ struct VisualPostGameCoachTab: View {
             }
         }
     }
+
+    private func sqlMetricTile(_ label: String, _ value: String, _ tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(.white.opacity(0.55))
+            Text(value)
+                .font(.system(size: 15, weight: .bold, design: .monospaced))
+                .foregroundColor(tint)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(UITheme.cardBg)
+        .overlay(RoundedRectangle(cornerRadius: 8.5, style: .continuous).strokeBorder(tint.opacity(0.32), lineWidth: 0.7))
+        .clipShape(RoundedRectangle(cornerRadius: 8.5, style: .continuous))
+    }
 }
 
 // MARK: - TAB 7: Cloud Pro License Activation
@@ -1699,7 +1977,7 @@ struct VisualProLicenseTab: View {
                         Text("Máy chủ Web:")
                             .font(.system(size: 11.5))
                             .foregroundColor(.white.opacity(0.55))
-                        TextField("http://127.0.0.1:4310", text: $store.cloudServerURL)
+                        TextField("http://tftoverlay.189.31.41.118.sslip.io", text: $store.cloudServerURL)
                             .textFieldStyle(.roundedBorder)
                             .frame(maxWidth: 280)
                     }

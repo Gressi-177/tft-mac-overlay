@@ -60,6 +60,24 @@ test('TFTOverlay Web Portal API: auth, VietQR checkout, signed webhook, device l
   assert.ok(Array.isArray(fullDb.comps[0].activeTraits) && fullDb.comps[0].activeTraits.length >= 1, 'Comps should include structured activeTraits with tierStyle');
   assert.ok(typeof fullDb.traits[0].iconUrl === 'string' && fullDb.traits[0].iconUrl.includes('/traits/'), 'Traits should include official trait icon URL');
   assert.ok(typeof fullDb.units[0].splashUrl === 'string' && fullDb.units[0].splashUrl.includes('championsplashes'), 'Units should include splashUrl');
+  assert.ok(Array.isArray(fullDb.curatedPlaybooks) && fullDb.curatedPlaybooks.length >= 7, 'Should return >= 7 curated Challenger playbooks');
+  assert.ok(fullDb.comps[0].augmentsByRarity && Array.isArray(fullDb.comps[0].augmentsByRarity.Silver), 'Comps should include augmentsByRarity buckets');
+  assert.ok(Array.isArray(fullDb.comps[0].steps[0].activeTraits), 'Comp steps should include activeTraits');
+  assert.ok((fullDb.comps[0].units[0]?.items?.length || 0) > 0, 'Carries with items should appear first in comp units');
+  const linkedCuratedComp = fullDb.comps.find((c) => c.id === '430001');
+  assert.equal(linkedCuratedComp?.isCurated, true, 'Linked comp 430001 should include curatedGuide metadata');
+  assert.ok((linkedCuratedComp?.curatedGuide?.commitWhen || []).length >= 2, 'Curated comp should include commit triggers');
+
+  const pbRes = await fetch(`${baseUrl}/api/meta/playbooks`);
+  assert.equal(pbRes.status, 200);
+  const pbData = await pbRes.json();
+  assert.equal(pbRes.ok, true);
+  assert.ok(pbData.count >= 7 && pbData.playbooks.length >= 7, 'Playbooks endpoint should return 7+ curated playbooks from SQLite');
+  assert.ok(pbData.playbooks[0].curatedGuide.unlockSecrets.length >= 3, 'Curated playbooks should include Set 19 unlock secrets');
+
+  const guestUserComps = await (await fetch(`${baseUrl}/api/user-comps`)).json();
+  assert.equal(guestUserComps.authenticated, false);
+  assert.deepEqual(guestUserComps.comps, []);
 
   // 2. Register user & create VietQR Checkout Order
   const regRes = await fetch(`${baseUrl}/api/auth/register`, {
@@ -174,6 +192,16 @@ test('TFTOverlay Web Portal API: auth, VietQR checkout, signed webhook, device l
   const relMeta = await (await fetch(`${baseUrl}/api/releases/latest`)).json();
   assert.equal(relMeta.downloadCount, 1);
 
+  // Docker/Cloud fallback: when no local zip exists, /api/releases/download responds with 302 to GitHub Release
+  process.env.RELEASE_ZIP_PATH = path.join(dir, 'missing_docker_zip.zip');
+  const cloudMeta = await (await fetch(`${baseUrl}/api/releases/latest`)).json();
+  assert.equal(cloudMeta.available, true);
+  assert.ok(cloudMeta.externalRedirectUrl && cloudMeta.externalRedirectUrl.includes('releases/download/v3.4.0'));
+  const redirectRes = await fetch(`${baseUrl}/api/releases/download`, { redirect: 'manual' });
+  assert.equal(redirectRes.status, 302);
+  assert.ok((redirectRes.headers.get('location') || '').includes('TFTOverlay-macOS-arm64-v3.4.0.zip'));
+  process.env.RELEASE_ZIP_PATH = fakeZip;
+
   // 6. Admin Console isolation & Direct Grant
   const nonAdminRes = await fetch(`${baseUrl}/api/admin/overview`, { headers: { Authorization: `Bearer ${token}` } });
   assert.equal(nonAdminRes.status, 403);
@@ -188,5 +216,38 @@ test('TFTOverlay Web Portal API: auth, VietQR checkout, signed webhook, device l
   assert.equal(adminOv.status, 200);
   const adminData = await adminOv.json();
   assert.equal(adminData.stats.revenueVND, 199000);
-  assert.equal(adminData.stats.downloadsCount, 1);
+  assert.equal(adminData.stats.downloadsCount, 2);
+
+  // 7. Custom User Comps CRUD (/api/user-comps)
+  const saveCompRes = await fetch(`${baseUrl}/api/user-comps`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      id: 'my-test-jazz',
+      title: 'Test Jazz Custom',
+      playstyle: 'Fast 9',
+      teamCode: '02001002TFTSet19',
+      slots: [
+        { row: 0, col: 1, apiName: 'DA_Rell19', star: 2, isCore: true, items: ['Giáp Máu Warmog'] },
+        { row: 3, col: 6, apiName: 'DA_19_Ahri', star: 2, isCore: true, items: ['Bùa Xanh'] }
+      ]
+    })
+  });
+  assert.equal(saveCompRes.status, 200);
+  const savedComp = await saveCompRes.json();
+  assert.equal(savedComp.ok, true);
+  assert.equal(savedComp.comp.slots.length, 2);
+
+  const listCompRes = await (await fetch(`${baseUrl}/api/user-comps`, { headers: { Authorization: `Bearer ${token}` } })).json();
+  assert.equal(listCompRes.authenticated, true);
+  assert.equal(listCompRes.comps.length, 1);
+  assert.equal(listCompRes.comps[0].title, 'Test Jazz Custom');
+
+  const delCompRes = await fetch(`${baseUrl}/api/user-comps/my-test-jazz`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  assert.equal(delCompRes.status, 200);
+  const listAfterDel = await (await fetch(`${baseUrl}/api/user-comps`, { headers: { Authorization: `Bearer ${token}` } })).json();
+  assert.equal(listAfterDel.comps.length, 0);
 });

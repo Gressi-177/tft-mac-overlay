@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 import CoreGraphics
+import CoreVideo
 @testable import TFTDomain
 @testable import VisionSensor
 
@@ -565,5 +566,154 @@ struct TFTDomainTests {
         #expect(s3?.sessionsUsed == 3)
         let s4Blocked = ProTrialQuotaStore.startFreeMatchSession(at: quotaURL, now: t0.addingTimeInterval(9000))
         #expect(s4Blocked == nil)
+    }
+
+    @Test("v4 TFTLocalDatabase SQLite WAL persists snapshot, curated playbooks, legacy JSON migration, and SQL match KPIs")
+    func testLocalSQLiteDatabaseAndMigration() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("tft_sqlite_test_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let baseDb = try MetaDatabase.loadBestAvailable()
+        #expect(baseDb.curatedPlaybooks.count >= 7)
+
+        // Pre-seed legacy JSON files in tempDir to verify seamless one-time SQLite migration
+        let customPB = UserPlaybook(
+            id: "custom-legacy-pb",
+            title: "Custom Legacy Board",
+            playstyle: .flex,
+            stages: [CompStepPlan(targetLevel: 8, title: "Cấp 8", stageHint: "4-2", levelAction: "Lên Cấp 8", rollAction: "Roll", unitApis: ["DA_19_Ahri"])]
+        )
+        let isoEnc = JSONEncoder()
+        isoEnc.dateEncodingStrategy = .iso8601
+        try JSONEncoder().encode([customPB]).write(to: tempDir.appendingPathComponent("user_playbooks_v5.json"))
+
+        let gpi1 = PostGameGPIScores(overall: 88, economy: 90, tempo: 84, itemization: 92, upgrade: 86, survivability: 88)
+        let gpi2 = PostGameGPIScores(overall: 64, economy: 60, tempo: 66, itemization: 70, upgrade: 62, survivability: 62)
+        let reports = [
+            PostGameReport(id: "g1", playedAt: Date(), isRanked: true, durationMinutes: 34, placement: 1, playerName: "P1", playbookTitle: "Smeech", grade: "S", boardUnits: [], roundTimeline: [], coachInsightsVI: [], gpi: gpi1),
+            PostGameReport(id: "g2", playedAt: Date().addingTimeInterval(-2000), isRanked: true, durationMinutes: 30, placement: 5, playerName: "P1", playbookTitle: "Ahri", grade: "B", boardUnits: [], roundTimeline: [], coachInsightsVI: [], gpi: gpi2)
+        ]
+        try isoEnc.encode(reports).write(to: tempDir.appendingPathComponent("match_history_v2.json"))
+
+        let lic = LicenseStatus(licenseKey: "TFTP-ABCD-EFGH-JKLM-NPQR", planId: "pro_season", planName: "Pro", isValid: true, expiresAt: "2030-01-01T00:00:00Z", maxDevices: 2, activeDevices: 1, serverURL: "http://127.0.0.1:4310")
+        try isoEnc.encode(lic).write(to: tempDir.appendingPathComponent("license_v2.json"))
+
+        let sqliteURL = tempDir.appendingPathComponent("tft_local.sqlite")
+        let localDB = TFTLocalDatabase(url: sqliteURL, legacyDirectory: tempDir)
+
+        // 1. Snapshot + WAL file verification
+        let loadedSnap = localDB.loadSnapshot()
+        #expect(loadedSnap != nil)
+        #expect((loadedSnap?.units.count ?? 0) >= 80)
+        #expect((loadedSnap?.comps.count ?? 0) >= 40)
+
+        // 2. Curated + Migrated User Playbooks preserved & live sync never clobbers curated guides
+        let curated = localDB.loadCuratedPlaybooks()
+        #expect(curated.count >= 7)
+        let userPBs = localDB.loadUserPlaybooks()
+        #expect(userPBs.contains(where: { $0.id == "lilbear-jazz-set19" }))
+        #expect(userPBs.contains(where: { $0.id == "custom-legacy-pb" }))
+
+        try localDB.saveSnapshot(loadedSnap!)
+        #expect(localDB.loadCuratedPlaybooks().count >= 7)
+        #expect(localDB.loadUserPlaybooks().contains(where: { $0.id == "custom-legacy-pb" }))
+
+        // 3. SQL Match History Analytics (placement 1 & 5 => avg=3.0, top4=50.0%, win=50.0%, gpi=76.0)
+        let loadedReports = localDB.loadMatchHistory()
+        #expect(loadedReports.count == 2)
+        let summary = localDB.matchAnalyticsSummary()
+        #expect(summary.totalGames == 2)
+        #expect(abs(summary.avgPlacement - 3.0) < 0.01)
+        #expect(abs(summary.top4Rate - 50.0) < 0.1)
+        #expect(abs(summary.winRate - 50.0) < 0.1)
+        #expect(abs(summary.avgGPI - 76.0) < 0.1)
+
+        // 4. Migrated license KV store + HUD calibration CRUD
+        let migratedLic = localDB.loadCodableValue(LicenseStatus.self, forKey: "license_status")
+        #expect(migratedLic?.licenseKey == lic.licenseKey)
+
+        let prof = HUDCalibrationProfile.unrealDefault(winW: 2560, winH: 1440, uiScale: 1.0)
+        try localDB.saveHUDCalibration(prof, isOTA: false)
+        #expect(localDB.loadHUDCalibrations()[prof.resolutionKey]?.resolutionKey == prof.resolutionKey)
+    }
+
+    @Test("v3.4 CVPixelBuffer direct BGRA fingerprint, 16:10 OCR-anchored shop box & combat grid guard")
+    func testV34ZeroBlitFingerprintAndSpatialAnchors() throws {
+        // 1. Direct BGRA CVPixelBuffer fingerprint (< 0.1ms CPU, zero Metal blit)
+        func makeBGRAPixelBuffer(width: Int, height: Int, shopLuma: UInt8) -> CVPixelBuffer {
+            var pbOut: CVPixelBuffer?
+            let status = CVPixelBufferCreate(
+                kCFAllocatorDefault,
+                width,
+                height,
+                kCVPixelFormatType_32BGRA,
+                nil,
+                &pbOut
+            )
+            precondition(status == kCVReturnSuccess && pbOut != nil)
+            let pb = pbOut!
+            CVPixelBufferLockBaseAddress(pb, [])
+            defer { CVPixelBufferUnlockBaseAddress(pb, []) }
+            let bpr = CVPixelBufferGetBytesPerRow(pb)
+            let ptr = CVPixelBufferGetBaseAddress(pb)!.assumingMemoryBound(to: UInt8.self)
+            for y in 0..<height {
+                let row = y * bpr
+                let isShopRow = y >= Int(Double(height) * 0.84)
+                for x in 0..<width {
+                    let val: UInt8 = (isShopRow && x >= width / 5 && x <= (width * 4) / 5) ? shopLuma : 22
+                    let px = row + x * 4
+                    ptr[px] = val
+                    ptr[px + 1] = val
+                    ptr[px + 2] = val
+                    ptr[px + 3] = 255
+                }
+            }
+            return pb
+        }
+
+        let pbA = makeBGRAPixelBuffer(width: 640, height: 360, shopLuma: 40)
+        let pbB = makeBGRAPixelBuffer(width: 640, height: 360, shopLuma: 190)
+        let fpA = ShopGridPixelDetector.computeFingerprint(in: pbA, topTrimRatio: 0.0)!
+        let fpB = ShopGridPixelDetector.computeFingerprint(in: pbB, topTrimRatio: 0.0)!
+        #expect(fpA.shopBuckets.count == 45)
+        #expect(fpA.centerBuckets.count == 16)
+        #expect(fpA.topBuckets.count == 8)
+        #expect(HUDFrameFingerprint.meanAbsDiff(fpA.shopBuckets, fpB.shopBuckets) > 40.0)
+        #expect(HUDFrameFingerprint.meanAbsDiff(fpA.centerBuckets, fpB.centerBuckets) < 1.0)
+
+        // 2. Letterboxed 16:10 (2560x1600): shopCardBox anchors vertically to OCR normYTop instead of dropping into bottom bezel
+        let box16_10 = TFTSpatialLayout.shopCardBox(
+            normX: 0.2604,
+            normYTop: 1450.0 / 1600.0,
+            winW: 2560.0,
+            winH: 1600.0
+        )
+        let bottomEdge = box16_10.frameCenterY + box16_10.frameHeight * 0.5
+        #expect(bottomEdge >= 1470.0 && bottomEdge <= 1515.0)
+
+        // 3. Empty-shop combat protection: HUDGeometryResolver.refine refuses pixel-only lock without matched shop units
+        let fakePixelBounds = DetectedShopGridBounds(
+            firstSlotCenterNormX: 0.30,
+            slotStrideNormX: 0.104,
+            cardWidthNorm: 0.098,
+            cardTopNormY: 0.85,
+            cardBottomNormY: 0.99,
+            confidence: 0.82
+        )
+        let combatTelemetry = GameTelemetry(
+            sourceName: "Combat",
+            stage: StageCode(major: 4, minor: 2),
+            shopUnits: [],
+            locatedShopSlots: [],
+            detectedShopBounds: fakePixelBounds
+        )
+        let refined = HUDGeometryResolver.refine(
+            profile: .unrealDefault(winW: 2560, winH: 1440, uiScale: 1.0),
+            telemetry: combatTelemetry,
+            winW: 2560,
+            winH: 1440
+        )
+        #expect(refined.lockedShopBounds == nil)
     }
 }

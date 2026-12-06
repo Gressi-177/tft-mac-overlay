@@ -212,19 +212,15 @@ public enum PostGameAnalyzer {
     }
 
     public static func loadHistory() -> [PostGameReport] {
-        guard let data = try? Data(contentsOf: historyFileURL),
-              let reports = try? JSONDecoder().decode([PostGameReport].self, from: data) else {
-            return []
-        }
-        return reports
+        TFTLocalDatabase.shared.loadMatchHistory()
     }
 
     public static func saveHistory(_ reports: [PostGameReport]) {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? encoder.encode(Array(reports.prefix(40))) {
-            try? data.write(to: historyFileURL, options: .atomic)
-        }
+        try? TFTLocalDatabase.shared.saveMatchHistory(reports)
+    }
+
+    public static func analyticsSummary() -> MatchAnalyticsSummary {
+        TFTLocalDatabase.shared.matchAnalyticsSummary()
     }
 
     public static func parseEoGFile(

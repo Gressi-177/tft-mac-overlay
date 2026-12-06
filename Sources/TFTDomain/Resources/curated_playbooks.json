@@ -1,0 +1,1336 @@
+[
+  {
+    "id": "lilbear-jazz-set19",
+    "linkedCompId": null,
+    "title": "Top #1 TW Lilbear: Exodia Jazz & Boy Band 7 Vàng",
+    "authorTag": "Lilbear + MetaTFT + TFTAcademy (TB 2.10)",
+    "tier": "S+",
+    "playstyle": "Fast 9 / 10",
+    "patch": "19.1",
+    "sources": [
+      "Lilbear TW #1 Challenger VOD",
+      "MetaTFT 7-Cost Cluster Data (Set 19.1)",
+      "TFTAcademy Unlock Mechanics Guide",
+      "Mobalytics Smeech Jazz Cap"
+    ],
+    "commitWhen": [
+      "Mở được khung 3 K/DA (Lillia + Neeko + Gragas) sớm hoặc ra lõi Kinh Tế / Đẩy Cấp đầu trận (2-1)",
+      "Nhặt được mảnh Kiếm B.F. / Cung Gỗ / Giáp / Đai dễ ghép đồ đấu sĩ (Sterak, Quyền Năng, Áo Choàng Bóng Tối)",
+      "Giữ được trên 75 máu qua Stage 3 mà không phải roll ở Cấp 6–7"
+    ],
+    "avoidWhen": [
+      "Còn dưới 35 máu ở Stage 4-2 và chưa có dàn 2★ cầm máu (dễ chết trước khi mở được Smeech Lv.9)",
+      "Lobby có 3+ nhà cùng chơi Fast 9 tranh Rell / Leona / Smeech khiến bể tướng cạn",
+      "Tránh ghép đồ thuần tốc đánh (Cuồng Đao Guinsoo) cho Smeech vì chiêu Smeech tung theo chu kỳ cố định — ưu tiên STVL + sống sót (Sterak, Diệt Khổng Lồ, Kiếm Tử Thần)"
+    ],
+    "unlockSecrets": [
+      "Evelynn (3v) tự mở khi kích 3 tướng K/DA hoặc Ngoại Đạo khác nhau ở Stage 2-1/2-2: mua ngay để cầm hộ đồ Smeech.",
+      "Ziggs (1v) mua 1 bản cất hàng chờ từ Cấp 5 — vừa là mắt xích Pháp Sư + Tốc Kích vừa dễ ghép tròn 9 tộc/hệ không phải duy nhất ở Cấp 9.",
+      "Rakan (7v) mở khóa ở Cấp 8+ khi đạt Chuỗi Thắng 4 hoặc Chuỗi Thua 3 liên tiếp — có thể kiểm soát máu nếu đang chuỗi thắng cao.",
+      "Smeech (7v) mở khóa NGAY ở Cấp 9 bằng 1 vòng kích đủ 9 tộc/hệ không phải duy nhất (bật đội hình 9 hệ ở 4-5 hoặc 5-1, qua vòng sau shop chắc chắn có Smeech).",
+      "Sona (7v) kích hoạt qua 20 lần truyền cảm hứng Collab: khi đưa lên sân ở Cấp 10 chọn ban nhạc K/DA để được giảm năng lượng tối đa 2 lần, xả chiêu liên thanh."
+    ],
+    "positioningTips": [
+      "Đặt Smeech ở ô ngoài cùng Hàng 1 (cột 0 hoặc cột 6) CÙNG PHÍA với chủ lực góc của nhà địch mạnh nhất để lướt thẳng vào tuyến sau.",
+      "Rakan đứng hàng 1–2 cạnh Rell để phân thân Boy Band nhân đôi trang bị và chia sẻ gánh chịu sát thương.",
+      "Sona đứng góc Hàng 4 an toàn (cột 6), cách xa nguồn khống chế thẳng mặt."
+    ],
+    "pivotRoutes": [
+      "K/DA Ahri Alune (nếu ra nhiều Gậy/Nước Mắt và máu dưới 50 ở 4-2)",
+      "Dũng Sĩ Vayne Twisted Fate (nếu có nhiều Cung Gỗ và lõi Đấu Sĩ)"
+    ],
+    "carries": [
+      {
+        "unitApi": "DA_Smeech19",
+        "unitNameVI": "Smeech",
+        "itemsVI": ["Móng Vuốt Sterak", "Áo Choàng Bóng Tối", "Quyền Năng Khổng Lồ"]
+      },
+      {
+        "unitApi": "DA_Sona19",
+        "unitNameVI": "Sona",
+        "itemsVI": ["Bùa Xanh", "Mũ Thích Nghi", "Trượng Hư Vô"]
+      },
+      {
+        "unitApi": "DA_Rell19",
+        "unitNameVI": "Rell",
+        "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Máu Warmog", "Vương Miện Hoàng Gia"]
+      },
+      {
+        "unitApi": "DA_Rakan19",
+        "unitNameVI": "Rakan",
+        "itemsVI": ["Găng Đạo Tặc"]
+      }
+    ],
+    "carryItemsSummary": "Smeech: Sterak + Áo Choàng BT + Quyền Năng • Sona: Bùa Xanh + Mũ Thích Nghi + Trượng Hư Vô • Rell: Thú Tượng + Giáp Máu + Vương Miện • Rakan: Găng Đạo Tặc",
+    "generalNote": "Lộ trình Fast 9/10 thực chiến 6 bước từ Cấp 4 đến Exodia Cấp 10 (Smeech + Rakan + Sona).",
+    "stages": [
+      {
+        "id": "lilbear-step-1",
+        "targetLevel": 4,
+        "title": "Cấp 4",
+        "stageHint": "2-1 → 2-4",
+        "levelAction": "2-1 lên Cấp 4 giữ nhịp & kích K/DA",
+        "rollAction": "Cấm roll • Tích mốc 10 vàng",
+        "rollTone": "hold",
+        "unitApis": ["DA_Lillia19", "DA_Gragas19", "DA_Evelynn19", "DA_Neeko19"],
+        "positions": [
+          { "unitApi": "DA_Evelynn19", "row": 0, "col": 1 },
+          { "unitApi": "DA_Lillia19", "row": 0, "col": 3 },
+          { "unitApi": "DA_Gragas19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Neeko19", "row": 3, "col": 0 }
+        ],
+        "altOpeners": [
+          {
+            "label": "Sett + Ezreal",
+            "unitApis": ["DA_Sett19", "DA_Kennen19", "DA_Ezreal19", "DA_Neeko19"],
+            "positions": [
+              { "unitApi": "DA_Sett19", "row": 0, "col": 2 },
+              { "unitApi": "DA_Kennen19", "row": 0, "col": 4 },
+              { "unitApi": "DA_Neeko19", "row": 3, "col": 0 },
+              { "unitApi": "DA_Ezreal19", "row": 3, "col": 1 }
+            ]
+          },
+          {
+            "label": "Illaoi + Zoe",
+            "unitApis": ["DA_Illaoi19", "DA_Renekton19", "DA_Zoe19", "DA_Ashe19"],
+            "positions": [
+              { "unitApi": "DA_Illaoi19", "row": 0, "col": 2 },
+              { "unitApi": "DA_Renekton19", "row": 0, "col": 4 },
+              { "unitApi": "DA_Zoe19", "row": 3, "col": 0 },
+              { "unitApi": "DA_Ashe19", "row": 3, "col": 1 }
+            ]
+          }
+        ],
+        "benchHoldApis": ["DA_Kennen19", "DA_Ziggs19"],
+        "itemHolders": [
+          { "holderApi": "DA_Evelynn19", "forCarryNameVI": "Smeech", "itemsVI": ["Móng Vuốt Sterak", "Áo Choàng Bóng Tối", "Quyền Năng Khổng Lồ"] },
+          { "holderApi": "DA_Lillia19", "forCarryNameVI": "Rell", "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Máu Warmog", "Vương Miện Hoàng Gia"] },
+          { "holderApi": "DA_Neeko19", "forCarryNameVI": "Sona", "itemsVI": ["Bùa Xanh", "Mũ Thích Nghi", "Trượng Hư Vô"] }
+        ],
+        "checklist": [
+          "Đặt 3 K/DA ở 2-1 để 2-2 tự mở khóa Evelynn (3v) cầm hộ đồ Smeech.",
+          "Ghép ngay trang bị hoàn chỉnh đầu tiên nếu giữ máu được chuỗi thắng."
+        ]
+      },
+      {
+        "id": "lilbear-step-2",
+        "targetLevel": 5,
+        "title": "Cấp 5",
+        "stageHint": "2-5 → 3-1",
+        "levelAction": "2-5 sau chợ lên Cấp 5",
+        "rollAction": "Cấm roll • Tích 20 → 40 vàng",
+        "rollTone": "hold",
+        "unitApis": ["DA_Lillia19", "DA_Kennen19", "DA_Gragas19", "DA_Evelynn19", "DA_Neeko19"],
+        "positions": [
+          { "unitApi": "DA_Evelynn19", "row": 0, "col": 1 },
+          { "unitApi": "DA_Lillia19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Kennen19", "row": 0, "col": 3 },
+          { "unitApi": "DA_Gragas19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Neeko19", "row": 3, "col": 0 }
+        ],
+        "benchHoldApis": ["DA_Ziggs19", "DA_Ekko19", "DA_Bard19", "DA_Galio19"],
+        "itemHolders": [
+          { "holderApi": "DA_Evelynn19", "forCarryNameVI": "Smeech", "itemsVI": ["Móng Vuốt Sterak", "Áo Choàng Bóng Tối", "Quyền Năng Khổng Lồ"] },
+          { "holderApi": "DA_Lillia19", "forCarryNameVI": "Rell", "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Máu Warmog", "Vương Miện Hoàng Gia"] },
+          { "holderApi": "DA_Neeko19", "forCarryNameVI": "Sona", "itemsVI": ["Bùa Xanh", "Mũ Thích Nghi", "Trượng Hư Vô"] }
+        ],
+        "transitionInApis": ["DA_Kennen19"],
+        "checklist": [
+          "Kẹp Kennen Hàng 1 kích 2 Vệ Sĩ đè máu cực ổn định.",
+          "Gặp Ziggs (1v) nhớ giữ 1 bản ở hàng chờ cho bước 9 hệ Cấp 9."
+        ]
+      },
+      {
+        "id": "lilbear-step-3",
+        "targetLevel": 6,
+        "title": "Cấp 6–7",
+        "stageHint": "3-2 → 3-7",
+        "levelAction": "3-2 lên Cấp 6 · 3-6 lên Cấp 7",
+        "rollAction": "Cấm roll • Giữ đáy ≥ 50 vàng",
+        "rollTone": "hold",
+        "unitApis": ["DA_Lillia19", "DA_Kennen19", "DA_Gragas19", "DA_Ekko19", "DA_Evelynn19", "DA_Neeko19"],
+        "positions": [
+          { "unitApi": "DA_Evelynn19", "row": 0, "col": 1 },
+          { "unitApi": "DA_Lillia19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Kennen19", "row": 0, "col": 3 },
+          { "unitApi": "DA_Gragas19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Ekko19", "row": 0, "col": 5 },
+          { "unitApi": "DA_Neeko19", "row": 3, "col": 0 }
+        ],
+        "benchHoldApis": ["DA_Ziggs19", "DA_Bard19", "DA_Galio19", "DA_KSante19", "DA_Leona19", "DA_Mel19"],
+        "itemHolders": [
+          { "holderApi": "DA_Evelynn19", "forCarryNameVI": "Smeech", "itemsVI": ["Móng Vuốt Sterak", "Áo Choàng Bóng Tối", "Quyền Năng Khổng Lồ"] },
+          { "holderApi": "DA_Lillia19", "forCarryNameVI": "Rell", "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Máu Warmog", "Vương Miện Hoàng Gia"] },
+          { "holderApi": "DA_Neeko19", "forCarryNameVI": "Sona", "itemsVI": ["Bùa Xanh", "Mũ Thích Nghi", "Trượng Hư Vô"] }
+        ],
+        "transitionInApis": ["DA_Ekko19"],
+        "checklist": [
+          "Thêm Ekko kích Dũng Sĩ + Phi Thường giữ chuỗi.",
+          "Chỉ mua hàng chờ (Ziggs, Bard, Galio, Leona) khi túi tiền không tụt mốc 50 vàng."
+        ]
+      },
+      {
+        "id": "lilbear-step-4",
+        "targetLevel": 8,
+        "title": "Cấp 8 (Đệm Rakan)",
+        "stageHint": "4-1 → 4-6",
+        "levelAction": "4-1/4-2 lên Cấp 8 · Tích lên 9",
+        "rollAction": "Máu ≥65: Cấm roll • Máu <65: Roll giữ 30v",
+        "rollTone": "slow",
+        "unitApis": ["DA_Lillia19", "DA_Gragas19", "DA_Ekko19", "DA_Galio19", "DA_KSante19", "DA_Leona19", "DA_Evelynn19", "DA_Neeko19"],
+        "positions": [
+          { "unitApi": "DA_Evelynn19", "row": 0, "col": 0 },
+          { "unitApi": "DA_Leona19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Galio19", "row": 0, "col": 3 },
+          { "unitApi": "DA_KSante19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Ekko19", "row": 0, "col": 5 },
+          { "unitApi": "DA_Gragas19", "row": 1, "col": 2 },
+          { "unitApi": "DA_Lillia19", "row": 1, "col": 4 },
+          { "unitApi": "DA_Neeko19", "row": 3, "col": 0 }
+        ],
+        "benchHoldApis": ["DA_Ziggs19", "DA_Bard19", "DA_Mel19", "DA_Rell19", "DA_DrMundo19"],
+        "itemHolders": [
+          { "holderApi": "DA_Evelynn19", "forCarryNameVI": "Smeech", "itemsVI": ["Móng Vuốt Sterak", "Áo Choàng Bóng Tối", "Quyền Năng Khổng Lồ"] },
+          { "holderApi": "DA_Leona19", "forCarryNameVI": "Rell", "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Máu Warmog", "Vương Miện Hoàng Gia"] },
+          { "holderApi": "DA_Neeko19", "forCarryNameVI": "Sona", "itemsVI": ["Bùa Xanh", "Mũ Thích Nghi", "Trượng Hư Vô"] }
+        ],
+        "transitionOutApis": ["DA_Kennen19"],
+        "transitionInApis": ["DA_Galio19", "DA_KSante19", "DA_Leona19"],
+        "checklist": [
+          "Đèn Xanh (Máu ≥65): Nhịn roll lên thẳng Cấp 9; thua 3 hoặc thắng 4 vòng ở Cấp 8 sẽ tự mở Rakan (7v).",
+          "Đèn Đỏ (Máu ≤41): Roll tìm Leona 2★ / Ahri xoay sang bài K/DA Ahri Alune cứu top."
+        ]
+      },
+      {
+        "id": "lilbear-step-5",
+        "targetLevel": 9,
+        "title": "Cấp 9 (Mở Smeech)",
+        "stageHint": "4-5 / 5-1",
+        "levelAction": "Lên Cấp 9 còn ≥30v kích 9 hệ",
+        "rollAction": "Đánh 1 vòng 9 hệ ➔ Xả vàng bắt Smeech 2★",
+        "rollTone": "allin",
+        "unitApis": ["DA_Neeko19", "DA_Ziggs19", "DA_Gragas19", "DA_Bard19", "DA_Ekko19", "DA_Galio19", "DA_KSante19", "DA_Leona19", "DA_Mel19"],
+        "positions": [
+          { "unitApi": "DA_Gragas19", "row": 0, "col": 1 },
+          { "unitApi": "DA_Ekko19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Leona19", "row": 0, "col": 3 },
+          { "unitApi": "DA_Galio19", "row": 0, "col": 4 },
+          { "unitApi": "DA_KSante19", "row": 0, "col": 5 },
+          { "unitApi": "DA_Neeko19", "row": 3, "col": 0 },
+          { "unitApi": "DA_Ziggs19", "row": 3, "col": 1 },
+          { "unitApi": "DA_Bard19", "row": 3, "col": 5 },
+          { "unitApi": "DA_Mel19", "row": 3, "col": 6 }
+        ],
+        "benchHoldApis": ["DA_Evelynn19", "DA_Rell19", "DA_DrMundo19", "DA_Rakan19", "DA_Viego19"],
+        "itemHolders": [
+          { "holderApi": "DA_Smeech19", "forCarryNameVI": null, "itemsVI": ["Móng Vuốt Sterak", "Áo Choàng Bóng Tối", "Quyền Năng Khổng Lồ"] },
+          { "holderApi": "DA_Rell19", "forCarryNameVI": null, "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Máu Warmog", "Vương Miện Hoàng Gia"] },
+          { "holderApi": "DA_Mel19", "forCarryNameVI": "Sona", "itemsVI": ["Bùa Xanh", "Mũ Thích Nghi", "Trượng Hư Vô"] }
+        ],
+        "transitionOutApis": ["DA_Lillia19", "DA_Evelynn19"],
+        "transitionInApis": ["DA_Ziggs19", "DA_Bard19", "DA_Mel19"],
+        "checklist": [
+          "Xếp đúng 9 tướng trên 1 vòng đấu để kích tròn 9 tộc/hệ ➔ shop kế tiếp chắc chắn ra Smeech.",
+          "Khi chưa lên Smeech 2★ và Rell 2★ tuyệt đối không vội đẩy Cấp 10."
+        ]
+      },
+      {
+        "id": "lilbear-step-6",
+        "targetLevel": 10,
+        "title": "Cấp 10 (Exodia Đích)",
+        "stageHint": "5-5 / 6-1+",
+        "levelAction": "Đội hình ổn ➔ Đẩy Cấp 10 chốt Top 1",
+        "rollAction": "Hoàn thiện Smeech 2★ + Rakan 2★ + Sona 2★",
+        "rollTone": "allin",
+        "unitApis": ["DA_Galio19", "DA_KSante19", "DA_Viego19", "DA_Leona19", "DA_DrMundo19", "DA_Nunu19", "DA_Rell19", "DA_Rakan19", "DA_Smeech19", "DA_Sona19"],
+        "positions": [
+          { "unitApi": "DA_Smeech19", "row": 0, "col": 0 },
+          { "unitApi": "DA_Rell19", "row": 0, "col": 1 },
+          { "unitApi": "DA_DrMundo19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Leona19", "row": 0, "col": 3 },
+          { "unitApi": "DA_Galio19", "row": 0, "col": 4 },
+          { "unitApi": "DA_KSante19", "row": 0, "col": 5 },
+          { "unitApi": "DA_Viego19", "row": 0, "col": 6 },
+          { "unitApi": "DA_Rakan19", "row": 1, "col": 1 },
+          { "unitApi": "DA_Nunu19", "row": 1, "col": 3 },
+          { "unitApi": "DA_Sona19", "row": 3, "col": 6 }
+        ],
+        "itemHolders": [
+          { "holderApi": "DA_Smeech19", "forCarryNameVI": null, "itemsVI": ["Móng Vuốt Sterak", "Áo Choàng Bóng Tối", "Quyền Năng Khổng Lồ"] },
+          { "holderApi": "DA_Sona19", "forCarryNameVI": null, "itemsVI": ["Bùa Xanh", "Mũ Thích Nghi", "Trượng Hư Vô"] },
+          { "holderApi": "DA_Rell19", "forCarryNameVI": null, "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Máu Warmog", "Vương Miện Hoàng Gia"] },
+          { "holderApi": "DA_Rakan19", "forCarryNameVI": null, "itemsVI": ["Găng Đạo Tặc"] }
+        ],
+        "transitionOutApis": ["DA_Neeko19", "DA_Ziggs19", "DA_Gragas19", "DA_Bard19", "DA_Ekko19", "DA_Mel19"],
+        "transitionInApis": ["DA_Smeech19", "DA_Rell19", "DA_DrMundo19", "DA_Nunu19", "DA_Rakan19", "DA_Viego19", "DA_Sona19"],
+        "checklist": [
+          "Đưa Sona chọn ban nhạc K/DA để giảm năng lượng tối đa 2 lần.",
+          "Soi nhà địch mỗi vòng: dời Smeech sang góc Hàng 1 cùng cánh với carry địch."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "kda-ahri-alune-set19",
+    "linkedCompId": "430001",
+    "title": "K/DA Ahri & Alune + Garen Synthwave (Fast 8 Chuẩn)",
+    "authorTag": "TFTAcademy + MetaTFT #1 (TB 3.91 • 61.7% Top4)",
+    "tier": "S",
+    "playstyle": "Fast 8 Chuẩn",
+    "patch": "19.1",
+    "sources": [
+      "MetaTFT Cluster #430001 (1.56M Matches)",
+      "TFTAcademy Dishsoap & Frodan Fast 8 AP",
+      "Mobalytics Ahri Groove / Synthwave Line"
+    ],
+    "commitWhen": [
+      "Khởi đầu có mảnh Gậy Quá Khổ / Nước Mắt / Kiếm B.F. dễ ghép Ngọn Giáo Shojin + Găng Bảo Thạch",
+      "Mở được K/DA sớm (Lillia + Neeko + Gragas 2★) hoặc cặp Heartsteel / Phi Thường giữ máu tốt",
+      "Các bài AP ít bị tranh (hoặc bạn đã có nhiều bản K/DA tạo tổng sao cao)"
+    ],
+    "avoidWhen": [
+      "Mở ra toàn Cung Gỗ + Kiếm không có Gậy/Nước Mắt (nên đánh Cổ Điển Jhin hoặc Dũng Sĩ Vayne)",
+      "Mở khóa True Damage Akali sớm làm KHÓA VĨNH VIỄN K/DA Akali trong ván đấu nếu bạn muốn đánh trần K/DA cao"
+    ],
+    "unlockSecrets": [
+      "Alune (4v) mở khóa khi có 4 tướng Heartsteel hoặc Phi Thường khác nhau trên sân — ở Cấp 7 vòng 3-6 tạm kẹp Neeko + Lux + Ekko + K'Sante (hoặc Ezreal + Sett) để mở sẵn Alune trước khi roll 4-2.",
+      "Cơ chế K/DA Mùa 19 tính theo TỔNG CẤP SAO của tướng K/DA chứ không chỉ đếm số tướng: ưu tiên lên 2★ các tướng K/DA rẻ (Lillia 2★, Gragas 2★, Neeko 2★) để cộng dồn ngưỡng sao sớm.",
+      "Lưu ý khóa chéo Akali: chỉ cần không kích 320 Bling True Damage thì về cuối ván ở Cấp 9 có thể mở khóa K/DA Akali (12 cấp sao K/DA)."
+    ],
+    "positioningTips": [
+      "Ahri & Alune đứng hai góc đối diện ở Hàng 4 (cột 0 và cột 6) để tận dụng Biên Đạo (Choreographer) vừa buff sát thương tuyến sau vừa tạo lá chắn tuyến đầu.",
+      "Garen đứng chính giữa Hàng 1 (cột 3) gánh đòn với Thú Tượng + Giáp Máu / Sterak để hồi và tích giáp Synthwave tối đa."
+    ],
+    "pivotRoutes": [
+      "Phi Thường Malzahar (nếu roll ra nhiều Malzahar + Ekko mà không ra Ahri 2★)",
+      "Exodia Jazz Smeech (nếu chuỗi thắng dài và máu trên 70 ở 4-5)"
+    ],
+    "carries": [
+      {
+        "unitApi": "DA_19_Ahri",
+        "unitNameVI": "Ahri",
+        "itemsVI": ["Ngọn Giáo Shojin", "Găng Bảo Thạch", "Mũ Phù Thủy Rabadon"]
+      },
+      {
+        "unitApi": "DA_Garen19",
+        "unitNameVI": "Garen",
+        "itemsVI": ["Thú Tượng Thạch Giáp", "Móng Vuốt Sterak", "Giáp Máu Warmog"]
+      },
+      {
+        "unitApi": "DA_Alune19",
+        "unitNameVI": "Alune",
+        "itemsVI": ["Quỷ Thư Morello", "Ngọn Giáo Shojin", "Trượng Hư Vô"]
+      }
+    ],
+    "carryItemsSummary": "Ahri: Shojin + Găng Bảo Thạch + Mũ Phù Thủy • Garen: Thú Tượng + Sterak + Giáp Máu • Alune: Quỷ Thư + Shojin + Trượng Hư Vô",
+    "generalNote": "Bài Fast 8 AP ổn định bậc S nhất Mùa 19 (TB 3.91): thay Garen kép 2 Sterak từ stat thô bằng combo thủ-đấu sĩ chuẩn + mẹo mở sẵn Alune ở Cấp 7.",
+    "stages": [
+      {
+        "id": "kda-ahri-step-1",
+        "targetLevel": 4,
+        "title": "Cấp 4",
+        "stageHint": "2-1 → 2-4",
+        "levelAction": "2-1 lên Cấp 4 · Giữ khung K/DA + Phi Thường",
+        "rollAction": "Cấm roll • Tích 10 vàng",
+        "rollTone": "hold",
+        "unitApis": ["DA_Lillia19", "DA_Neeko19", "DA_Gragas19", "DA_Lux19"],
+        "positions": [
+          { "unitApi": "DA_Lillia19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Gragas19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Neeko19", "row": 3, "col": 0 },
+          { "unitApi": "DA_Lux19", "row": 3, "col": 6 }
+        ],
+        "altOpeners": [
+          {
+            "label": "Malzahar + Ekko Phi Thường",
+            "unitApis": ["DA_Lillia19", "DA_Ekko19", "DA_Neeko19", "DA_Malzahar19"],
+            "positions": [
+              { "unitApi": "DA_Lillia19", "row": 0, "col": 2 },
+              { "unitApi": "DA_Ekko19", "row": 0, "col": 4 },
+              { "unitApi": "DA_Neeko19", "row": 3, "col": 0 },
+              { "unitApi": "DA_Malzahar19", "row": 3, "col": 6 }
+            ]
+          }
+        ],
+        "benchHoldApis": ["DA_KSante19", "DA_Malzahar19"],
+        "itemHolders": [
+          { "holderApi": "DA_Lux19", "forCarryNameVI": "Ahri", "itemsVI": ["Ngọn Giáo Shojin", "Găng Bảo Thạch", "Mũ Phù Thủy Rabadon"] },
+          { "holderApi": "DA_Lillia19", "forCarryNameVI": "Garen", "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Máu Warmog"] },
+          { "holderApi": "DA_Neeko19", "forCarryNameVI": "Alune", "itemsVI": ["Quỷ Thư Morello", "Trượng Hư Vô"] }
+        ],
+        "checklist": [
+          "Ưu tiên Đi Chợ lấy Gậy Quá Khổ / Nước Mắt để ghép sớm Shojin cho Lux hoặc Neeko cầm hộ.",
+          "Giữ bản sao Lillia và Gragas lên 2★ để tăng tổng sao K/DA."
+        ]
+      },
+      {
+        "id": "kda-ahri-step-2",
+        "targetLevel": 6,
+        "title": "Cấp 6",
+        "stageHint": "3-2 → 3-5",
+        "levelAction": "3-2 lên Cấp 6 ổn định khung",
+        "rollAction": "Cấm roll • Giữ ≥ 50 vàng",
+        "rollTone": "hold",
+        "unitApis": ["DA_Lillia19", "DA_Gragas19", "DA_KSante19", "DA_Ekko19", "DA_Neeko19", "DA_Lux19"],
+        "positions": [
+          { "unitApi": "DA_Lillia19", "row": 0, "col": 1 },
+          { "unitApi": "DA_Gragas19", "row": 0, "col": 2 },
+          { "unitApi": "DA_KSante19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Ekko19", "row": 0, "col": 5 },
+          { "unitApi": "DA_Neeko19", "row": 3, "col": 0 },
+          { "unitApi": "DA_Lux19", "row": 3, "col": 6 }
+        ],
+        "benchHoldApis": ["DA_Malzahar19", "DA_Viego19", "DA_Ezreal19", "DA_Sett19"],
+        "itemHolders": [
+          { "holderApi": "DA_Lux19", "forCarryNameVI": "Ahri", "itemsVI": ["Ngọn Giáo Shojin", "Găng Bảo Thạch", "Mũ Phù Thủy Rabadon"] },
+          { "holderApi": "DA_KSante19", "forCarryNameVI": "Garen", "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Máu Warmog"] }
+        ],
+        "transitionInApis": ["DA_KSante19", "DA_Ekko19"],
+        "checklist": [
+          "Ghép ngay Quỷ Thư Morello hoặc Giáp Vai/Thú Tượng để không bị tụt máu Stage 3.",
+          "Gom sẵn K'Sante + Malzahar trên hàng chờ không mất mốc 50 vàng."
+        ]
+      },
+      {
+        "id": "kda-ahri-step-3",
+        "targetLevel": 7,
+        "title": "Cấp 7 (Mở Alune)",
+        "stageHint": "3-6 → 4-1",
+        "levelAction": "3-6 hoặc 4-1 lên Cấp 7",
+        "rollAction": "Không roll • Kích 4 Heartsteel/Phi Thường mở Alune",
+        "rollTone": "hold",
+        "unitApis": ["DA_Lillia19", "DA_Ekko19", "DA_KSante19", "DA_Sett19", "DA_Neeko19", "DA_Lux19", "DA_Malzahar19"],
+        "positions": [
+          { "unitApi": "DA_Lillia19", "row": 0, "col": 1 },
+          { "unitApi": "DA_KSante19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Sett19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Ekko19", "row": 0, "col": 5 },
+          { "unitApi": "DA_Neeko19", "row": 3, "col": 0 },
+          { "unitApi": "DA_Lux19", "row": 3, "col": 5 },
+          { "unitApi": "DA_Malzahar19", "row": 3, "col": 6 }
+        ],
+        "benchHoldApis": ["DA_Viego19", "DA_Leona19"],
+        "itemHolders": [
+          { "holderApi": "DA_Malzahar19", "forCarryNameVI": "Ahri", "itemsVI": ["Ngọn Giáo Shojin", "Găng Bảo Thạch", "Mũ Phù Thủy Rabadon"] },
+          { "holderApi": "DA_KSante19", "forCarryNameVI": "Garen", "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Máu Warmog"] }
+        ],
+        "transitionInApis": ["DA_Sett19", "DA_Malzahar19"],
+        "checklist": [
+          "Đặt đủ 4 tướng Phi Thường/Heartsteel (Neeko, Lux, Ekko, Malzahar hoặc K'Sante, Sett) để mở sẵn Alune (4v) TRƯỚC vòng roll 4-2!"
+        ]
+      },
+      {
+        "id": "kda-ahri-step-4",
+        "targetLevel": 8,
+        "title": "Cấp 8 (Chốt Khung)",
+        "stageHint": "4-2 → 4-7",
+        "levelAction": "4-2 lên Cấp 8 · Chuyển sang 4 vàng",
+        "rollAction": "Xả vàng roll tìm Ahri 2★ + Garen 2★ + Alune 2★",
+        "rollTone": "allin",
+        "unitApis": ["DA_KSante19", "DA_Garen19", "DA_Leona19", "DA_Viego19", "DA_Yone19", "DA_Malzahar19", "DA_Alune19", "DA_19_Ahri"],
+        "positions": [
+          { "unitApi": "DA_Viego19", "row": 0, "col": 0 },
+          { "unitApi": "DA_KSante19", "row": 0, "col": 1 },
+          { "unitApi": "DA_Garen19", "row": 0, "col": 3 },
+          { "unitApi": "DA_Leona19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Yone19", "row": 0, "col": 6 },
+          { "unitApi": "DA_Malzahar19", "row": 3, "col": 1 },
+          { "unitApi": "DA_Alune19", "row": 3, "col": 5 },
+          { "unitApi": "DA_19_Ahri", "row": 3, "col": 6 }
+        ],
+        "benchHoldApis": ["DA_DrMundo19", "DA_Nidalee19"],
+        "itemHolders": [
+          { "holderApi": "DA_19_Ahri", "forCarryNameVI": null, "itemsVI": ["Ngọn Giáo Shojin", "Găng Bảo Thạch", "Mũ Phù Thủy Rabadon"] },
+          { "holderApi": "DA_Garen19", "forCarryNameVI": null, "itemsVI": ["Thú Tượng Thạch Giáp", "Móng Vuốt Sterak", "Giáp Máu Warmog"] },
+          { "holderApi": "DA_Alune19", "forCarryNameVI": null, "itemsVI": ["Quỷ Thư Morello", "Ngọn Giáo Shojin", "Trượng Hư Vô"] }
+        ],
+        "transitionOutApis": ["DA_Lillia19", "DA_Lux19", "DA_Neeko19", "DA_Sett19"],
+        "transitionInApis": ["DA_19_Ahri", "DA_Alune19", "DA_Garen19", "DA_Leona19", "DA_Viego19", "DA_Yone19"],
+        "checklist": [
+          "Bán Lux/Neeko chuyển trọn 3 món cho Ahri & Alune ngay tại 4-2.",
+          "Khi đã có Ahri 2★ + Garen 2★ ổn định thì dừng roll, tích tiền lên 9."
+        ]
+      },
+      {
+        "id": "kda-ahri-step-5",
+        "targetLevel": 9,
+        "title": "Cấp 9 (Trần Sức Mạnh)",
+        "stageHint": "5-5+",
+        "levelAction": "Đủ máu/tiền ➔ Lên Cấp 9 kẹp 5 vàng",
+        "rollAction": "Tìm Dr. Mundo + Nidalee khóa Top 1",
+        "rollTone": "allin",
+        "unitApis": ["DA_KSante19", "DA_Malzahar19", "DA_Viego19", "DA_19_Ahri", "DA_Alune19", "DA_Garen19", "DA_Leona19", "DA_DrMundo19", "DA_Nidalee19"],
+        "positions": [
+          { "unitApi": "DA_DrMundo19", "row": 0, "col": 1 },
+          { "unitApi": "DA_KSante19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Garen19", "row": 0, "col": 3 },
+          { "unitApi": "DA_Leona19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Viego19", "row": 0, "col": 5 },
+          { "unitApi": "DA_Nidalee19", "row": 1, "col": 6 },
+          { "unitApi": "DA_Malzahar19", "row": 3, "col": 1 },
+          { "unitApi": "DA_Alune19", "row": 3, "col": 5 },
+          { "unitApi": "DA_19_Ahri", "row": 3, "col": 6 }
+        ],
+        "itemHolders": [
+          { "holderApi": "DA_19_Ahri", "forCarryNameVI": null, "itemsVI": ["Ngọn Giáo Shojin", "Găng Bảo Thạch", "Mũ Phù Thủy Rabadon"] },
+          { "holderApi": "DA_Garen19", "forCarryNameVI": null, "itemsVI": ["Thú Tượng Thạch Giáp", "Móng Vuốt Sterak", "Giáp Máu Warmog"] },
+          { "holderApi": "DA_Alune19", "forCarryNameVI": null, "itemsVI": ["Quỷ Thư Morello", "Ngọn Giáo Shojin", "Trượng Hư Vô"] }
+        ],
+        "transitionInApis": ["DA_DrMundo19", "DA_Nidalee19"],
+        "checklist": [
+          "Dr. Mundo (Hãng Đĩa/Quản Lý) + Nidalee (Mariachi/Biên Đạo) vừa tăng chống chịu vừa kích thêm hệ bổ trợ cho toàn đội."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "classical-jhin-set19",
+    "linkedCompId": "430000",
+    "title": "Cổ Điển Jhin + Thresh & Mẹo Mở Khóa Vladimir 0 Mất Máu",
+    "authorTag": "TFTAcademy + Mobalytics + MetaTFT (19.5% Win)",
+    "tier": "S",
+    "playstyle": "Fast 8 Chuẩn",
+    "patch": "19.1",
+    "sources": [
+      "MetaTFT Cluster #430000 (Winrate 19.5% Cao Nhất Fast 8)",
+      "TFTAcademy Classical Jhin Guide",
+      "Mobalytics Solo-Frontline Vladimir Unlock Guide"
+    ],
+    "commitWhen": [
+      "Có Kiếm B.F. / Găng Đấu Tập / Cung Gỗ sớm (ưu tiên Vô Cực Kiếm + Cung Xanh + Kiếm Tử Thần)",
+      "Ra sớm Renata Glasc (2v) + Nasus (2v) từ Stage 2 để tích mốc 275 giây Mê Hoặc mở Thresh (4v) đúng tiến độ"
+    ],
+    "avoidWhen": [
+      "TUYỆT ĐỐI KHÔNG ghép Cuồng Đao Guinsoo cho Jhin: nội tại Cổ Điển khóa tốc độ đánh và tự chuyển hóa AS thành SMCK, lên Vô Cực + Cung Xanh + Kiếm Tử Thần (hoặc Chùy Đoản Côn) tối ưu gấp bội",
+      "Không lên Vladimir nếu quên bước solo 1 tank ở 2 hàng trên — hãy lợi dụng vòng quái 3-7 hoặc 1 vòng an toàn ở 4-1!"
+    ],
+    "unlockSecrets": [
+      "Thresh (4v) yêu cầu tích lũy 275 giây Mê Hoặc bằng tướng Cổ Điển: chơi Renata Glasc + Nasus (+ Katarina nếu có) từ Stage 2-1 với nhiều đồ thủ để câu giờ giao tranh, tích cực nhanh 275s ở Stage 3.",
+      "Vladimir (5v) mở khóa khi CHỈ CÓ ĐÚNG 1 TƯỚNG ở 2 Hàng trên (Hàng 1 & Hàng 2) khi kết thúc giao tranh: MẸO CHƠI CAO THỦ — ở vòng quái 3-7 (Sói) hoặc 1 vòng ở Cấp 8, đặt duy nhất 1 Thresh/Nasus cầm Thú Tượng Thạch Giáp ở Hàng 1, dồn toàn bộ các tướng còn lại xuống Hàng 3 & Hàng 4 → Mở Vladimir miễn phí không bị mất máu oan!",
+      "Samira (2v) mở ở đầu trận bằng cách đặt 2 đồ cho Renata/Katarina/Jhin cầm hộ."
+    ],
+    "positioningTips": [
+      "Jhin đứng góc Hàng 4 (cột 0), Lucian đứng bên cạnh (cột 1) hưởng chiêu hỗ trợ, Mel & Vladimir đứng Hàng 3/4 cánh đối diện.",
+      "Sau khi đã mở xong Vladimir, trả lại đội hình 4–5 tank dàn đều Hàng 1 cho Thresh đứng giữa hút sát thương nhận hoa hồi máu Cổ Điển."
+    ],
+    "pivotRoutes": [
+      "Dũng Sĩ Vayne Twisted Fate (nếu mất chu kỳ mở Thresh 275s hoặc ra nhiều Vayne trước 4-2)",
+      "Exodia Jazz Smeech (khi đẩy Cấp 9 kích 9 hệ kẹp Jhin + Thresh + Vladimir + Lucian + Galio)"
+    ],
+    "carries": [
+      {
+        "unitApi": "DA_Jhin19",
+        "unitNameVI": "Jhin",
+        "itemsVI": ["Vô Cực Kiếm", "Cung Xanh", "Kiếm Tử Thần"]
+      },
+      {
+        "unitApi": "DA_Thresh19",
+        "unitNameVI": "Thresh",
+        "itemsVI": ["Thú Tượng Thạch Giáp", "Vương Miện Hoàng Gia", "Giáp Tâm Linh"]
+      },
+      {
+        "unitApi": "DA_Vladimir19",
+        "unitNameVI": "Vladimir",
+        "itemsVI": ["Bùa Xanh", "Quỷ Thư Morello", "Găng Bảo Thạch"]
+      }
+    ],
+    "carryItemsSummary": "Jhin: Vô Cực Kiếm + Cung Xanh + Kiếm Tử Thần (Cấm Cuồng Đao!) • Thresh: Thú Tượng + Vương Miện + Giáp Tâm Linh • Vlad: Bùa Xanh + Quỷ Thư + Găng Bảo Thạch",
+    "generalNote": "Bài Fast 8 có tỉ lệ Top 1 cao nhất nhóm 4 vàng (19.5% Win): đã loại bỏ bẫy Ấn Đồ Tể từ stat thô, bổ sung mẹo câu 275s Thresh và solo-frontline 3-7 mở Vladimir.",
+    "stages": [
+      {
+        "id": "jhin-step-1",
+        "targetLevel": 4,
+        "title": "Cấp 4 (Cày Mê Hoặc)",
+        "stageHint": "2-1 → 2-6",
+        "levelAction": "2-1 lên Cấp 4 · Đặt sớm 2 Cổ Điển",
+        "rollAction": "Cấm roll • Tích 10 → 30 vàng",
+        "rollTone": "hold",
+        "unitApis": ["DA_Nasus19", "DA_Katarina19", "DA_RenataGlasc19", "DA_Lucian19"],
+        "positions": [
+          { "unitApi": "DA_Nasus19", "row": 0, "col": 3 },
+          { "unitApi": "DA_Katarina19", "row": 0, "col": 5 },
+          { "unitApi": "DA_RenataGlasc19", "row": 3, "col": 0 },
+          { "unitApi": "DA_Lucian19", "row": 3, "col": 1 }
+        ],
+        "benchHoldApis": ["DA_Galio19", "DA_KSante19"],
+        "itemHolders": [
+          { "holderApi": "DA_Lucian19", "forCarryNameVI": "Jhin", "itemsVI": ["Vô Cực Kiếm", "Cung Xanh", "Kiếm Tử Thần"] },
+          { "holderApi": "DA_Nasus19", "forCarryNameVI": "Thresh", "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Tâm Linh"] },
+          { "holderApi": "DA_RenataGlasc19", "forCarryNameVI": "Vladimir", "itemsVI": ["Bùa Xanh", "Quỷ Thư Morello"] }
+        ],
+        "checklist": [
+          "Ưu tiên cho Nasus + Renata câu giờ giao tranh tích lũy 275 giây Mê Hoặc mở Thresh.",
+          "Ghép ngay Cung Xanh hoặc Vô Cực Kiếm cho Samira/Lucian cầm hộ Jhin."
+        ]
+      },
+      {
+        "id": "jhin-step-2",
+        "targetLevel": 6,
+        "title": "Cấp 6",
+        "stageHint": "3-2 → 3-7",
+        "levelAction": "3-2 lên Cấp 6 · Bổ sung tank câu giờ",
+        "rollAction": "Cấm roll • Giữ ≥ 50 vàng",
+        "rollTone": "hold",
+        "unitApis": ["DA_Nasus19", "DA_Galio19", "DA_KSante19", "DA_RenataGlasc19", "DA_Lucian19", "DA_Samira19"],
+        "positions": [
+          { "unitApi": "DA_Galio19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Nasus19", "row": 0, "col": 3 },
+          { "unitApi": "DA_KSante19", "row": 0, "col": 4 },
+          { "unitApi": "DA_RenataGlasc19", "row": 3, "col": 0 },
+          { "unitApi": "DA_Samira19", "row": 3, "col": 1 },
+          { "unitApi": "DA_Lucian19", "row": 3, "col": 6 }
+        ],
+        "benchHoldApis": ["DA_Mel19", "DA_Jhin19"],
+        "itemHolders": [
+          { "holderApi": "DA_Samira19", "forCarryNameVI": "Jhin", "itemsVI": ["Vô Cực Kiếm", "Cung Xanh", "Kiếm Tử Thần"] },
+          { "holderApi": "DA_Nasus19", "forCarryNameVI": "Thresh", "itemsVI": ["Thú Tượng Thạch Giáp", "Vương Miện Hoàng Gia", "Giáp Tâm Linh"] }
+        ],
+        "transitionInApis": ["DA_Galio19", "DA_KSante19", "DA_Samira19"],
+        "checklist": [
+          "Đủ 2 đồ trên Samira sẽ tự mở khóa Samira; đủ 275s Mê Hoặc sẽ mở Thresh.",
+          "LƯU Ý 3-7 (Sói): Kéo Nasus/Galio/K'Sante xuống Hàng 3, để ĐÚNG 1 mình Nasus Hàng 1 để thử mở khóa Vladimir sớm nếu được!"
+        ]
+      },
+      {
+        "id": "jhin-step-3",
+        "targetLevel": 8,
+        "title": "Cấp 8 (Mở Vlad & Jhin 2★)",
+        "stageHint": "4-1 → 4-7",
+        "levelAction": "4-1/4-2 lên Cấp 8 · Roll ổn định khung",
+        "rollAction": "Xả vàng tìm Jhin 2★ + Thresh 2★ + Mel 2★",
+        "rollTone": "allin",
+        "unitApis": ["DA_Nasus19", "DA_Thresh19", "DA_Galio19", "DA_KSante19", "DA_Mel19", "DA_Vladimir19", "DA_Lucian19", "DA_Jhin19"],
+        "positions": [
+          { "unitApi": "DA_Thresh19", "row": 0, "col": 3 },
+          { "unitApi": "DA_Galio19", "row": 2, "col": 2 },
+          { "unitApi": "DA_KSante19", "row": 2, "col": 4 },
+          { "unitApi": "DA_Nasus19", "row": 2, "col": 5 },
+          { "unitApi": "DA_Jhin19", "row": 3, "col": 0 },
+          { "unitApi": "DA_Lucian19", "row": 3, "col": 1 },
+          { "unitApi": "DA_Mel19", "row": 3, "col": 5 },
+          { "unitApi": "DA_Vladimir19", "row": 3, "col": 6 }
+        ],
+        "itemHolders": [
+          { "holderApi": "DA_Jhin19", "forCarryNameVI": null, "itemsVI": ["Vô Cực Kiếm", "Cung Xanh", "Kiếm Tử Thần"] },
+          { "holderApi": "DA_Thresh19", "forCarryNameVI": null, "itemsVI": ["Thú Tượng Thạch Giáp", "Vương Miện Hoàng Gia", "Giáp Tâm Linh"] },
+          { "holderApi": "DA_Vladimir19", "forCarryNameVI": null, "itemsVI": ["Bùa Xanh", "Quỷ Thư Morello", "Găng Bảo Thạch"] }
+        ],
+        "transitionOutApis": ["DA_RenataGlasc19", "DA_Samira19", "DA_Katarina19"],
+        "transitionInApis": ["DA_Jhin19", "DA_Thresh19", "DA_Mel19", "DA_Vladimir19"],
+        "checklist": [
+          "NHỊP MỞ VLADIMIR: Đúng 1 mình Thresh (cầm Thú Tượng) ở Hàng 1, đẩy Galio/K'Sante/Nasus xuống Hàng 3 chỉ đúng 1 vòng là mở xong Vladimir!",
+          "Ngay vòng sau đưa lại toàn bộ Tank lên Hàng 1 che chắn cho Jhin."
+        ]
+      },
+      {
+        "id": "jhin-step-4",
+        "targetLevel": 9,
+        "title": "Cấp 9 (Kẹp Smeech 7v)",
+        "stageHint": "5-2+",
+        "levelAction": "Đẩy Cấp 9 · Hoàn tất 9 hệ mở Smeech",
+        "rollAction": "Bắt Smeech 2★ + Vladimir 2★ chốt Top 1",
+        "rollTone": "allin",
+        "unitApis": ["DA_Thresh19", "DA_Galio19", "DA_KSante19", "DA_Nasus19", "DA_Smeech19", "DA_Vladimir19", "DA_Mel19", "DA_Lucian19", "DA_Jhin19"],
+        "positions": [
+          { "unitApi": "DA_Smeech19", "row": 0, "col": 0 },
+          { "unitApi": "DA_Galio19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Thresh19", "row": 0, "col": 3 },
+          { "unitApi": "DA_KSante19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Nasus19", "row": 0, "col": 5 },
+          { "unitApi": "DA_Jhin19", "row": 3, "col": 0 },
+          { "unitApi": "DA_Lucian19", "row": 3, "col": 1 },
+          { "unitApi": "DA_Mel19", "row": 3, "col": 5 },
+          { "unitApi": "DA_Vladimir19", "row": 3, "col": 6 }
+        ],
+        "itemHolders": [
+          { "holderApi": "DA_Jhin19", "forCarryNameVI": null, "itemsVI": ["Vô Cực Kiếm", "Cung Xanh", "Kiếm Tử Thần"] },
+          { "holderApi": "DA_Thresh19", "forCarryNameVI": null, "itemsVI": ["Thú Tượng Thạch Giáp", "Vương Miện Hoàng Gia", "Giáp Tâm Linh"] },
+          { "holderApi": "DA_Vladimir19", "forCarryNameVI": null, "itemsVI": ["Bùa Xanh", "Quỷ Thư Morello", "Găng Bảo Thạch"] }
+        ],
+        "transitionInApis": ["DA_Smeech19"],
+        "checklist": [
+          "Khung Cổ Điển Jhin + Jazz Lucian/Galio tự kích rất nhiều tộc/hệ lẻ, rất dễ mở thêm Smeech (7v) ở Cấp 9."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "trickshot-vayne-tf-set19",
+    "linkedCompId": "430005",
+    "title": "Dũng Sĩ Vayne & Bạn Nhảy Twisted Fate (Sát Thương Chuẩn)",
+    "authorTag": "MetaTFT + TFTAcademy + Mobalytics (TB 4.06)",
+    "tier": "S",
+    "playstyle": "Fast 8 Chuẩn",
+    "patch": "19.1",
+    "sources": [
+      "MetaTFT Cluster #430005 (18.6% Pick, 59.5% Top4)",
+      "Mobalytics Rock / Trickshot Vayne + Tango TF",
+      "TFTAcademy Bruiser Frontline + Early Cuồng Đao Line"
+    ],
+    "commitWhen": [
+      "Nhặt nhiều Cung Gỗ + Gậy Quá Khổ (Cuồng Đao Guinsoo) hoặc Cung + Găng (Cung Xanh / Vô Cực Kiếm) ngay Stage 2",
+      "Ra sớm Olaf (1v) + Gnar (1v) + Varus (1v) giúp mở khóa sớm Vayne ở 5 cấp sao Rock/Xạ Thuật Sư"
+    ],
+    "avoidWhen": [
+      "Không ghép được Cuồng Đao Guinsoo hoặc không có bộ đồ công (toàn Nước Mắt/Gậy mà không có Cung Gỗ)",
+      "Quên đặt Twisted Fate cạnh Vayne ở Hàng 4 khiến mất buff Bạn Nhảy Tango (+Tốc đánh & thiêu đốt)"
+    ],
+    "unlockSecrets": [
+      "Vayne (4v) mở ở Stage 2/3 bằng cách đạt 5 cấp sao tướng Rock hoặc Xạ Thuật Sư khác nhau: ví dụ Olaf 2★ (2★) + Gnar 2★ (2★) + Draven 1★ (1★) = tròn 5★!",
+      "Zac (4v) mở khi đưa đủ 5 tướng Beach Pop hoặc Dũng Sĩ khác nhau lên sân (Olaf + Taric + Braum + Yorick + Illaoi/Gragas).",
+      "Pyke (5v) mở khi kết thúc giao tranh với ≥ 85 vàng — MẸO: ở vòng quái 4-7 (Chim) hoặc nếu chuỗi thắng giàu trên 75v, nhịn tiêu 1 vòng để cán mốc 85v mở Pyke miễn phí!"
+    ],
+    "positioningTips": [
+      "QUY TẮC BẮT BUỘC: Luôn đặt Twisted Fate đứng sát bên cạnh Vayne ở Hàng 4 (ví dụ Vayne ở (3,6) và Twisted Fate ở (3,5)) để Vayne nhận trọn buff Tango Partner (tốc đánh + thiêu đốt/vết thương sâu).",
+      "Zac và Yorick đứng giữa Hàng 1 câu toàn bộ sát thương cho Cuồng Đao của Vayne cộng dồn."
+    ],
+    "pivotRoutes": [
+      "Beach Pop Zac & Graves (nếu ra sớm Graves 2★ + Taliyah và đồ tank Beach Pop)",
+      "Rock Vayne Yorick (nếu roll Vayne 3★ ở Cấp 7/8 cùng nhiều Yorick)"
+    ],
+    "carries": [
+      {
+        "unitApi": "DA_Vayne19",
+        "unitNameVI": "Vayne",
+        "itemsVI": ["Cuồng Đao Guinsoo", "Vô Cực Kiếm", "Thịnh Nộ Thủy Quái"]
+      },
+      {
+        "unitApi": "DA_TwistedFate19",
+        "unitNameVI": "Twisted Fate",
+        "itemsVI": ["Cuồng Đao Guinsoo", "Găng Bảo Thạch", "Quỷ Thư Morello"]
+      },
+      {
+        "unitApi": "DA_Zac19",
+        "unitNameVI": "Zac",
+        "itemsVI": ["Giáp Máu Warmog", "Thú Tượng Thạch Giáp", "Áo Choàng Gai"]
+      }
+    ],
+    "carryItemsSummary": "Vayne: Cuồng Đao + Vô Cực + Thịnh Nộ Thủy Quái (hoặc Cung Xanh) • TF: Cuồng Đao + Găng Bảo Thạch + Quỷ Thư • Zac: Giáp Máu + Thú Tượng + Giáp Gai",
+    "generalNote": "Bài Sát thương chuẩn + Tốc đánh cực ổn định nhờ cặp Xạ Thuật Sư Vayne + Twisted Fate (Tango) đứng sau dàn 4 Dũng Sĩ siêu trâu.",
+    "stages": [
+      {
+        "id": "vayne-step-1",
+        "targetLevel": 4,
+        "title": "Cấp 4 (Khung Dũng Sĩ)",
+        "stageHint": "2-1 → 2-4",
+        "levelAction": "2-1 lên Cấp 4 · Cầm hộ đồ cho Vayne",
+        "rollAction": "Cấm roll • Gom Olaf + Gnar lên 2★",
+        "rollTone": "hold",
+        "unitApis": ["DA_Olaf19", "DA_Taric19", "DA_Gnar19", "DA_Varus19"],
+        "positions": [
+          { "unitApi": "DA_Olaf19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Taric19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Gnar19", "row": 3, "col": 5 },
+          { "unitApi": "DA_Varus19", "row": 3, "col": 6 }
+        ],
+        "benchHoldApis": ["DA_Draven19", "DA_Braum19"],
+        "itemHolders": [
+          { "holderApi": "DA_Gnar19", "forCarryNameVI": "Vayne", "itemsVI": ["Cuồng Đao Guinsoo", "Vô Cực Kiếm", "Thịnh Nộ Thủy Quái"] },
+          { "holderApi": "DA_Olaf19", "forCarryNameVI": "Zac", "itemsVI": ["Giáp Máu Warmog", "Thú Tượng Thạch Giáp"] }
+        ],
+        "checklist": [
+          "Ghép ngay Cuồng Đao Guinsoo cho Gnar cầm giữ chuỗi thắng đầu trận.",
+          "Mua Olaf, Gnar, Varus để tích nhanh 5 cấp sao Rock/Xạ Thuật Sư."
+        ]
+      },
+      {
+        "id": "vayne-step-2",
+        "targetLevel": 6,
+        "title": "Cấp 6 (Mở Vayne & Zac)",
+        "stageHint": "3-2 → 3-7",
+        "levelAction": "3-2 lên Cấp 6 · Kích 4 Dũng Sĩ + 2 Xạ Thuật Sư",
+        "rollAction": "Cấm roll • Giữ ≥ 50 vàng",
+        "rollTone": "hold",
+        "unitApis": ["DA_Olaf19", "DA_Taric19", "DA_Braum19", "DA_Illaoi19", "DA_Gnar19", "DA_Draven19"],
+        "positions": [
+          { "unitApi": "DA_Olaf19", "row": 0, "col": 1 },
+          { "unitApi": "DA_Taric19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Braum19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Illaoi19", "row": 0, "col": 5 },
+          { "unitApi": "DA_Gnar19", "row": 3, "col": 5 },
+          { "unitApi": "DA_Draven19", "row": 3, "col": 6 }
+        ],
+        "benchHoldApis": ["DA_Vayne19", "DA_Yorick19"],
+        "itemHolders": [
+          { "holderApi": "DA_Draven19", "forCarryNameVI": "Vayne", "itemsVI": ["Cuồng Đao Guinsoo", "Vô Cực Kiếm", "Thịnh Nộ Thủy Quái"] },
+          { "holderApi": "DA_Braum19", "forCarryNameVI": "Zac", "itemsVI": ["Giáp Máu Warmog", "Thú Tượng Thạch Giáp"] }
+        ],
+        "transitionInApis": ["DA_Braum19", "DA_Illaoi19", "DA_Draven19"],
+        "checklist": [
+          "Olaf 2★ + Gnar 2★ + Draven 1★ = mở sẵn Vayne (4v) trước Stage 4-2.",
+          "Khi có thêm 1 Dũng Sĩ thứ 5 (Yorick/Zac) thì kẹp tạm 1 vòng để mở Zac."
+        ]
+      },
+      {
+        "id": "vayne-step-3",
+        "targetLevel": 8,
+        "title": "Cấp 8 (Vayne 2★ + Zac 2★)",
+        "stageHint": "4-2 → 4-7",
+        "levelAction": "4-2 lên Cấp 8 · Xoay sang Vayne + Yorick + Zac",
+        "rollAction": "Roll đến khi có Vayne 2★ & Zac/Yorick 2★",
+        "rollTone": "allin",
+        "unitApis": ["DA_Olaf19", "DA_Braum19", "DA_Yorick19", "DA_Zac19", "DA_Gnar19", "DA_Draven19", "DA_Vayne19", "DA_TwistedFate19"],
+        "positions": [
+          { "unitApi": "DA_Olaf19", "row": 0, "col": 1 },
+          { "unitApi": "DA_Zac19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Yorick19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Braum19", "row": 0, "col": 5 },
+          { "unitApi": "DA_Gnar19", "row": 2, "col": 0 },
+          { "unitApi": "DA_Draven19", "row": 3, "col": 4 },
+          { "unitApi": "DA_TwistedFate19", "row": 3, "col": 5 },
+          { "unitApi": "DA_Vayne19", "row": 3, "col": 6 }
+        ],
+        "benchHoldApis": ["DA_Pyke19"],
+        "itemHolders": [
+          { "holderApi": "DA_Vayne19", "forCarryNameVI": null, "itemsVI": ["Cuồng Đao Guinsoo", "Vô Cực Kiếm", "Thịnh Nộ Thủy Quái"] },
+          { "holderApi": "DA_Zac19", "forCarryNameVI": null, "itemsVI": ["Giáp Máu Warmog", "Thú Tượng Thạch Giáp", "Áo Choàng Gai"] },
+          { "holderApi": "DA_TwistedFate19", "forCarryNameVI": null, "itemsVI": ["Cuồng Đao Guinsoo", "Găng Bảo Thạch", "Quỷ Thư Morello"] }
+        ],
+        "transitionOutApis": ["DA_Taric19", "DA_Illaoi19"],
+        "transitionInApis": ["DA_Vayne19", "DA_Yorick19", "DA_Zac19", "DA_TwistedFate19"],
+        "checklist": [
+          "Đặt Twisted Fate (3,5) sát cạnh Vayne (3,6) kích Tango Partner!",
+          "Nếu Vayne chưa có Cung Xanh thì nhớ ghép Giáp Vai Nguyệt Thần cho Yorick/Zac."
+        ]
+      },
+      {
+        "id": "vayne-step-4",
+        "targetLevel": 9,
+        "title": "Cấp 9 (Kẹp Pyke Rock)",
+        "stageHint": "5-1+",
+        "levelAction": "Đẩy Cấp 9 · Kẹp Pyke hoàn tất Rock",
+        "rollAction": "Nâng Twisted Fate 2★ + Pyke 2★ khóa Top 1–2",
+        "rollTone": "allin",
+        "unitApis": ["DA_Olaf19", "DA_Braum19", "DA_Yorick19", "DA_Zac19", "DA_Pyke19", "DA_Gnar19", "DA_Draven19", "DA_TwistedFate19", "DA_Vayne19"],
+        "positions": [
+          { "unitApi": "DA_Pyke19", "row": 0, "col": 0 },
+          { "unitApi": "DA_Olaf19", "row": 0, "col": 1 },
+          { "unitApi": "DA_Zac19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Yorick19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Braum19", "row": 0, "col": 5 },
+          { "unitApi": "DA_Gnar19", "row": 2, "col": 0 },
+          { "unitApi": "DA_Draven19", "row": 3, "col": 4 },
+          { "unitApi": "DA_TwistedFate19", "row": 3, "col": 5 },
+          { "unitApi": "DA_Vayne19", "row": 3, "col": 6 }
+        ],
+        "itemHolders": [
+          { "holderApi": "DA_Vayne19", "forCarryNameVI": null, "itemsVI": ["Cuồng Đao Guinsoo", "Vô Cực Kiếm", "Thịnh Nộ Thủy Quái"] },
+          { "holderApi": "DA_Zac19", "forCarryNameVI": null, "itemsVI": ["Giáp Máu Warmog", "Thú Tượng Thạch Giáp", "Áo Choàng Gai"] },
+          { "holderApi": "DA_TwistedFate19", "forCarryNameVI": null, "itemsVI": ["Cuồng Đao Guinsoo", "Găng Bảo Thạch", "Quỷ Thư Morello"] }
+        ],
+        "transitionInApis": ["DA_Pyke19"],
+        "checklist": [
+          "Pyke nhảy sang tuyến sau câu kéo và kích mốc 3 Rock giúp toàn đội tăng sát thương khi kết thúc giao tranh."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "hyperpop-kobuko-reroll-set19",
+    "linkedCompId": "430012",
+    "title": "Hyperpop Reroll 10,000 Máu: Kobuko & Ziggs 3★ → Teemo",
+    "authorTag": "MetaTFT + TFTAcademy Reroll (18.7% Win • TB 4.17)",
+    "tier": "S",
+    "playstyle": "Reroll Cấp 6",
+    "patch": "19.1",
+    "sources": [
+      "MetaTFT Cluster #430012 (52% Pick, 18.7% Win)",
+      "TFTAcademy 1-Cost Hyperpop Kobuko Reroll",
+      "Mobalytics Seraphine Indie + Teemo 900 Hype Guide"
+    ],
+    "commitWhen": [
+      "Mở đầu có 3+ Ziggs hoặc lõi Hyper-Roll / Vé Kim Cương / Đồ thủ (Giáp Lưới + Áo Choàng + Đai)",
+      "Bắt buộc nhớ: ĐỔI LẠI 4 LẦN TRƯỚC VÒNG ĐI CHỢ 2-4 để mở khóa Seraphine (Indie) đúng nhịp!"
+    ],
+    "avoidWhen": [
+      "Bẫy stat MetaTFT: dữ liệu cụm gắn nhãn 'Reroll Cấp 6', nhưng roll Kobuko & Ziggs 3★ TỐI ƯU PHẢI Ở CẤP 4–5 (Stage 3-1 xả nhẹ rồi slow-roll Lv.5), đẩy Cấp 6 mới roll sẽ mất tỉ lệ tướng 1 vàng!",
+      "Đừng ghép 2 Thú Tượng Thạch Giáp cho Kobuko khi đang cần Quỷ Thư hoặc Nỏ Sét — chuẩn 1v tank là Thú Tượng + Giáp Tâm Linh + Giáp Máu Warmog (hoặc Nỏ Sét giảm kháng phép giúp Ziggs/Teemo)"
+    ],
+    "unlockSecrets": [
+      "Seraphine Indie (2v): PHẢI bấm ĐỔI LẠI CỬA HÀNG 4 LẦN trước vòng Đi Chợ 2-4 — không làm bước này coi như thiếu mảnh ghép nhạc cụ cực mạnh.",
+      "Kobuko (1v): Mở ngay lập tức khi có Ziggs 2 sao cầm ít nhất 1 trang bị trên sân.",
+      "Lulu (2v): Tự mở sau khi tướng Hyperpop tung chiêu 10 lần; Tristana (2v): Tự mở khi đạt 5 lần hạ gục với Hyperpop kích hoạt.",
+      "Teemo (5v): Mở khóa ở giai đoạn cuối trận sau khi tích đủ 900 Phấn Khích Hyperpop!"
+    ],
+    "positioningTips": [
+      "Kobuko đứng chính giữa Hàng 1 nhận sát thương tích Hype hóa 10,000+ máu; Lulu & Seraphine đứng sát Ziggs ở Hàng 4 để kích buff tốc đánh/năng lượng Hyperpop lan sang Ziggs.",
+      "Đầu Stage 2 KHÔNG mua XP — giữ tự nhiên ở Cấp 4 để tối đa tỉ lệ tướng 1 vàng (Ziggs & Kobuko)."
+    ],
+    "pivotRoutes": [
+      "Lên thẳng Cấp 8 kẹp Pháp Sư / Teemo Carry nếu bị 2 nhà cùng tranh Kobuko mà không lên nổi 3★ ở 3-5",
+      "Chuyển sang K/DA Ahri Alune nếu thừa nhiều đồ AP mà không ra Ziggs 3★"
+    ],
+    "carries": [
+      {
+        "unitApi": "DA_Kobuko19",
+        "unitNameVI": "Kobuko",
+        "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Tâm Linh", "Giáp Máu Warmog"]
+      },
+      {
+        "unitApi": "DA_Ziggs19",
+        "unitNameVI": "Ziggs",
+        "itemsVI": ["Cuồng Đao Guinsoo", "Găng Bảo Thạch", "Chùy Đoản Côn"]
+      },
+      {
+        "unitApi": "DA_Teemo19",
+        "unitNameVI": "Teemo",
+        "itemsVI": ["Quỷ Thư Morello", "Ngọn Giáo Shojin", "Trượng Hư Vô"]
+      }
+    ],
+    "carryItemsSummary": "Kobuko 3★: Thú Tượng + Giáp Tâm Linh + Giáp Máu Warmog • Ziggs 3★: Cuồng Đao + Găng Bảo Thạch + Chùy Đoản Côn • Teemo/Seraphine: Quỷ Thư + Shojin + Trượng Hư Vô",
+    "generalNote": "Bài Reroll tỉ lệ Top 1 tới 18.7%: sửa bẫy cấp roll (giữ Cấp 4–5 thay vì Cấp 6) và nhắc đúng 4 nhịp mở khóa 4 tướng Hyperpop + Seraphine Indie.",
+    "stages": [
+      {
+        "id": "kobuko-step-1",
+        "targetLevel": 4,
+        "title": "Cấp 4 (Mở Seraphine & Kobuko)",
+        "stageHint": "2-1 → 2-6",
+        "levelAction": "Không mua XP • Giữ Cấp 4 tỉ lệ 1 vàng",
+        "rollAction": "Đổi 4 lần trước Chợ 2-4 mở Seraphine • Lên Ziggs 2★",
+        "rollTone": "slow",
+        "unitApis": ["DA_Kobuko19", "DA_Ziggs19", "DA_Seraphine19_Indie", "DA_Lulu19"],
+        "positions": [
+          { "unitApi": "DA_Kobuko19", "row": 0, "col": 3 },
+          { "unitApi": "DA_Seraphine19_Indie", "row": 3, "col": 4 },
+          { "unitApi": "DA_Lulu19", "row": 3, "col": 5 },
+          { "unitApi": "DA_Ziggs19", "row": 3, "col": 6 }
+        ],
+        "benchHoldApis": ["DA_Tristana19", "DA_Swain19"],
+        "itemHolders": [
+          { "holderApi": "DA_Ziggs19", "forCarryNameVI": null, "itemsVI": ["Cuồng Đao Guinsoo", "Găng Bảo Thạch", "Chùy Đoản Côn"] },
+          { "holderApi": "DA_Kobuko19", "forCarryNameVI": null, "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Tâm Linh", "Giáp Máu Warmog"] },
+          { "holderApi": "DA_Seraphine19_Indie", "forCarryNameVI": "Teemo", "itemsVI": ["Quỷ Thư Morello", "Ngọn Giáo Shojin", "Trượng Hư Vô"] }
+        ],
+        "checklist": [
+          "ĐỔI LẠI 4 LẦN TRƯỚC VÒNG ĐI CHỢ 2-4 để mở Seraphine Indie.",
+          "Lắp 1 mảnh hoặc đồ hoàn chỉnh lên Ziggs 2★ ngay để mở Kobuko vào cửa hàng."
+        ]
+      },
+      {
+        "id": "kobuko-step-2",
+        "targetLevel": 5,
+        "title": "Cấp 5 (Slow-Roll 3★)",
+        "stageHint": "3-1 → 3-6",
+        "levelAction": "Tự lên Cấp 5 ở 3-1 • Không đẩy cấp vội",
+        "rollAction": "Slow-roll phần vàng trên 50v chốt Kobuko 3★ + Ziggs 3★",
+        "rollTone": "slow",
+        "unitApis": ["DA_Kobuko19", "DA_Swain19", "DA_Seraphine19_Indie", "DA_Lulu19", "DA_Ziggs19"],
+        "positions": [
+          { "unitApi": "DA_Kobuko19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Swain19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Seraphine19_Indie", "row": 3, "col": 4 },
+          { "unitApi": "DA_Lulu19", "row": 3, "col": 5 },
+          { "unitApi": "DA_Ziggs19", "row": 3, "col": 6 }
+        ],
+        "benchHoldApis": ["DA_Tristana19", "DA_Garen19"],
+        "itemHolders": [
+          { "holderApi": "DA_Kobuko19", "forCarryNameVI": null, "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Tâm Linh", "Giáp Máu Warmog"] },
+          { "holderApi": "DA_Ziggs19", "forCarryNameVI": null, "itemsVI": ["Cuồng Đao Guinsoo", "Găng Bảo Thạch", "Chùy Đoản Côn"] }
+        ],
+        "transitionInApis": ["DA_Swain19"],
+        "checklist": [
+          "Ở Cấp 5 ưu tiên giữ 50 vàng slow-roll tìm Kobuko 3★ và Ziggs 3★; tiện tay bắt Seraphine 2★/3★ & Lulu 2★."
+        ]
+      },
+      {
+        "id": "kobuko-step-3",
+        "targetLevel": 6,
+        "title": "Cấp 6–7 (Chốt 2-Vàng 3★)",
+        "stageHint": "4-1 → 4-5",
+        "levelAction": "Xong 1v 3★ ➔ Đẩy Cấp 6–7 thêm Hyperpop",
+        "rollAction": "Slow-roll Lulu/Tristana/Seraphine 3★ nếu nhiều bản",
+        "rollTone": "slow",
+        "unitApis": ["DA_Kobuko19", "DA_Swain19", "DA_Seraphine19_Indie", "DA_Lulu19", "DA_Tristana19", "DA_Ziggs19"],
+        "positions": [
+          { "unitApi": "DA_Kobuko19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Swain19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Seraphine19_Indie", "row": 3, "col": 3 },
+          { "unitApi": "DA_Tristana19", "row": 3, "col": 4 },
+          { "unitApi": "DA_Lulu19", "row": 3, "col": 5 },
+          { "unitApi": "DA_Ziggs19", "row": 3, "col": 6 }
+        ],
+        "benchHoldApis": ["DA_Garen19", "DA_Nidalee19", "DA_Teemo19"],
+        "itemHolders": [
+          { "holderApi": "DA_Kobuko19", "forCarryNameVI": null, "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Tâm Linh", "Giáp Máu Warmog"] },
+          { "holderApi": "DA_Ziggs19", "forCarryNameVI": null, "itemsVI": ["Cuồng Đao Guinsoo", "Găng Bảo Thạch", "Chùy Đoản Côn"] },
+          { "holderApi": "DA_Seraphine19_Indie", "forCarryNameVI": "Teemo", "itemsVI": ["Quỷ Thư Morello", "Ngọn Giáo Shojin", "Trượng Hư Vô"] }
+        ],
+        "transitionInApis": ["DA_Tristana19"],
+        "checklist": [
+          "Tích nhanh Phấn Khích (Hype) qua số lần tung chiêu của cả dàn Hyperpop để mở khóa Teemo ở Cấp 8."
+        ]
+      },
+      {
+        "id": "kobuko-step-4",
+        "targetLevel": 8,
+        "title": "Cấp 8+ (Đỉnh Teemo 900 Hype)",
+        "stageHint": "5-1+",
+        "levelAction": "Đẩy Cấp 8–9 kẹp Garen + Nidalee + Teemo",
+        "rollAction": "Lắp Teemo 2★ & Nidalee Biên Đạo khóa Top 1",
+        "rollTone": "allin",
+        "unitApis": ["DA_Kobuko19", "DA_Swain19", "DA_Garen19", "DA_Nidalee19", "DA_Seraphine19_Indie", "DA_Lulu19", "DA_Tristana19", "DA_Ziggs19", "DA_Teemo19"],
+        "positions": [
+          { "unitApi": "DA_Garen19", "row": 0, "col": 1 },
+          { "unitApi": "DA_Kobuko19", "row": 0, "col": 3 },
+          { "unitApi": "DA_Swain19", "row": 0, "col": 5 },
+          { "unitApi": "DA_Nidalee19", "row": 1, "col": 6 },
+          { "unitApi": "DA_Seraphine19_Indie", "row": 3, "col": 1 },
+          { "unitApi": "DA_Tristana19", "row": 3, "col": 2 },
+          { "unitApi": "DA_Lulu19", "row": 3, "col": 4 },
+          { "unitApi": "DA_Ziggs19", "row": 3, "col": 5 },
+          { "unitApi": "DA_Teemo19", "row": 3, "col": 6 }
+        ],
+        "itemHolders": [
+          { "holderApi": "DA_Kobuko19", "forCarryNameVI": null, "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Tâm Linh", "Giáp Máu Warmog"] },
+          { "holderApi": "DA_Ziggs19", "forCarryNameVI": null, "itemsVI": ["Cuồng Đao Guinsoo", "Găng Bảo Thạch", "Chùy Đoản Côn"] },
+          { "holderApi": "DA_Teemo19", "forCarryNameVI": null, "itemsVI": ["Quỷ Thư Morello", "Ngọn Giáo Shojin", "Trượng Hư Vô"] }
+        ],
+        "transitionInApis": ["DA_Garen19", "DA_Nidalee19", "DA_Teemo19"],
+        "checklist": [
+          "Khi đạt 900 Hype, đưa Teemo 2★ vào sân thay thế sát thương cuối trận và kẹp Garen + Nidalee (Biên Đạo) kích giáp cho Kobuko."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "beachpop-zac-taliyah-set19",
+    "linkedCompId": "430009",
+    "title": "Linh Hoạt Ô Nhạc Cụ: Beach Pop Zac, Graves & Taliyah",
+    "authorTag": "MetaTFT + Mobalytics + TFTFlow (TB 4.04)",
+    "tier": "S",
+    "playstyle": "Linh Hoạt (Flex)",
+    "patch": "19.1",
+    "sources": [
+      "MetaTFT Cluster #430009 (TB 4.04 • 59.5% Top4)",
+      "Mobalytics Beach Pop Hex Instrument Guide",
+      "TFTFlow Flex Taliyah / Graves / Renekton Line"
+    ],
+    "commitWhen": [
+      "Ra nhiều tướng Beach Pop đầu trận (Taric, Zoe, Renekton) và nâng cấp lõi Beach Pop hoặc Đồ Thủ + Đồ Phép cân bằng",
+      "Biết cách xếp đúng 1 tướng ở mỗi bậc giá lên ô Beach Pop để ép mở Taliyah (5v) chuẩn nhịp!"
+    ],
+    "avoidWhen": [
+      "Ô Beach Pop mọc ở vị trí quá tệ hoặc bạn cố roll tướng 2v (Renekton) lên 3★ khi máu đang thấp thay vì lên cấp 8 tìm Zac + Graves + Taliyah",
+      "Quên đặt 1 tướng Beach Pop mang 2 trang bị ở Stage 2 làm chậm mốc mở Ashe (2v)"
+    ],
+    "unlockSecrets": [
+      "Ashe (2v) mở ở Stage 2 khi có 1 tướng Beach Pop (Taric hoặc Renekton) cầm 2 trang bị.",
+      "Zac (4v) mở khi đưa đủ 5 tướng Beach Pop hoặc Dũng Sĩ khác nhau lên sân (Taric + Renekton + Zoe + Syndra + Illaoi/Braum).",
+      "Taliyah (5v) yêu cầu BẮT ĐẦU GIAO TRANH VỚI ĐÚNG 1 TƯỚNG MỖI BẬC GIÁ (1v, 2v, 3v, 4v) ĐỨNG TRÊN CÁC Ô NHẠC CỤ BEACH POP: ví dụ Taric (1v) + Renekton (2v) + Syndra (3v) + Zac/Graves (4v) đều đứng lên ô nhạc cụ!"
+    ],
+    "positioningTips": [
+      "Đặt Zac & Illaoi sát các ô nhạc cụ Hàng 1–2 để vừa hồi máu liên tục vừa nhận tốc đánh/năng lượng.",
+      "Đầu Cấp 7–8 đặt đúng bộ tứ Taric (1v), Renekton (2v), Syndra (3v), Zac/Graves (4v) chạm vào ô Beach Pop dù vị trí hơi lệch 1 chút — chỉ cần 1 vòng để mở khóa Taliyah, vòng sau xếp đẹp lại!"
+    ],
+    "pivotRoutes": [
+      "Renekton Lõi Anh Hùng (nếu nhặt được Lõi Anh Hùng Renekton ở 2-1)",
+      "Dũng Sĩ Vayne Twisted Fate (nếu thừa cung và đồ đấu sĩ ở Stage 3)"
+    ],
+    "carries": [
+      {
+        "unitApi": "DA_Zac19",
+        "unitNameVI": "Zac",
+        "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Tâm Linh", "Giáp Máu Warmog"]
+      },
+      {
+        "unitApi": "DA_Taliyah19",
+        "unitNameVI": "Taliyah",
+        "itemsVI": ["Găng Bảo Thạch", "Mũ Phù Thủy Rabadon", "Ngọn Giáo Shojin"]
+      },
+      {
+        "unitApi": "DA_Graves19",
+        "unitNameVI": "Graves",
+        "itemsVI": ["Áo Choàng Bóng Tối", "Bàn Tay Công Lý", "Cung Xanh"]
+      }
+    ],
+    "carryItemsSummary": "Zac: Thú Tượng + Giáp Tâm Linh + Giáp Máu • Taliyah: Găng Bảo Thạch + Mũ Phù Thủy + Shojin • Graves: Áo Choàng BT + Bàn Tay Công Lý + Cung Xanh",
+    "generalNote": "Linh hoạt tối đa từ Stage 2 nhờ ô nhạc cụ hồi máu & năng lượng: kẹp 4v Zac/Graves ở Cấp 8 rồi ép mở Taliyah 5v gánh sát thương phép.",
+    "stages": [
+      {
+        "id": "beachpop-step-1",
+        "targetLevel": 4,
+        "title": "Cấp 4 (Mở Ashe)",
+        "stageHint": "2-1 → 2-5",
+        "levelAction": "2-1 lên Cấp 4 · Dồn 2 đồ lên tướng Beach Pop",
+        "rollAction": "Cấm roll • Kích 3 Beach Pop",
+        "rollTone": "hold",
+        "unitApis": ["DA_Taric19", "DA_Renekton19", "DA_Illaoi19", "DA_Zoe19"],
+        "positions": [
+          { "unitApi": "DA_Taric19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Renekton19", "row": 0, "col": 3 },
+          { "unitApi": "DA_Illaoi19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Zoe19", "row": 3, "col": 0 }
+        ],
+        "benchHoldApis": ["DA_Ashe19", "DA_Syndra19"],
+        "itemHolders": [
+          { "holderApi": "DA_Taric19", "forCarryNameVI": "Zac", "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Tâm Linh"] },
+          { "holderApi": "DA_Zoe19", "forCarryNameVI": "Taliyah", "itemsVI": ["Găng Bảo Thạch", "Ngọn Giáo Shojin"] }
+        ],
+        "checklist": [
+          "Cho Taric hoặc Zoe mang 2 trang bị để mở khóa ngay Ashe (2v) ở Stage 2."
+        ]
+      },
+      {
+        "id": "beachpop-step-2",
+        "targetLevel": 6,
+        "title": "Cấp 6 (Mở Zac)",
+        "stageHint": "3-2 → 3-7",
+        "levelAction": "3-2 lên Cấp 6 · Kích 5 Beach Pop / Dũng Sĩ",
+        "rollAction": "Giữ ≥ 50v • Tích đẩy cấp 8",
+        "rollTone": "hold",
+        "unitApis": ["DA_Taric19", "DA_Renekton19", "DA_Illaoi19", "DA_Zoe19", "DA_Ashe19", "DA_Syndra19"],
+        "positions": [
+          { "unitApi": "DA_Taric19", "row": 0, "col": 1 },
+          { "unitApi": "DA_Renekton19", "row": 0, "col": 3 },
+          { "unitApi": "DA_Illaoi19", "row": 0, "col": 5 },
+          { "unitApi": "DA_Zoe19", "row": 3, "col": 0 },
+          { "unitApi": "DA_Syndra19", "row": 3, "col": 2 },
+          { "unitApi": "DA_Ashe19", "row": 3, "col": 6 }
+        ],
+        "benchHoldApis": ["DA_Graves19", "DA_Zac19", "DA_Yuumi19"],
+        "itemHolders": [
+          { "holderApi": "DA_Renekton19", "forCarryNameVI": "Graves", "itemsVI": ["Áo Choàng Bóng Tối", "Bàn Tay Công Lý"] },
+          { "holderApi": "DA_Syndra19", "forCarryNameVI": "Taliyah", "itemsVI": ["Găng Bảo Thạch", "Ngọn Giáo Shojin"] }
+        ],
+        "transitionInApis": ["DA_Ashe19", "DA_Syndra19"],
+        "checklist": [
+          "Đủ 5 tướng Beach Pop (Taric, Zoe, Renekton, Ashe, Syndra) trên sân là mở xong Zac (4v)."
+        ]
+      },
+      {
+        "id": "beachpop-step-3",
+        "targetLevel": 8,
+        "title": "Cấp 8 (Mở Taliyah)",
+        "stageHint": "4-2 → 4-7",
+        "levelAction": "4-2 lên Cấp 8 · Xếp 4 bậc giá lên ô Beach Pop",
+        "rollAction": "Roll tìm Zac 2★ + Graves 2★ + Yuumi",
+        "rollTone": "allin",
+        "unitApis": ["DA_Taric19", "DA_Renekton19", "DA_Illaoi19", "DA_Zac19", "DA_Graves19", "DA_Syndra19", "DA_Yuumi19", "DA_Zoe19"],
+        "positions": [
+          { "unitApi": "DA_Graves19", "row": 0, "col": 0 },
+          { "unitApi": "DA_Taric19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Zac19", "row": 0, "col": 3 },
+          { "unitApi": "DA_Renekton19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Illaoi19", "row": 0, "col": 6 },
+          { "unitApi": "DA_Zoe19", "row": 3, "col": 0 },
+          { "unitApi": "DA_Syndra19", "row": 3, "col": 2 },
+          { "unitApi": "DA_Yuumi19", "row": 3, "col": 6 }
+        ],
+        "benchHoldApis": ["DA_Taliyah19", "DA_Pyke19"],
+        "itemHolders": [
+          { "holderApi": "DA_Zac19", "forCarryNameVI": null, "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Tâm Linh", "Giáp Máu Warmog"] },
+          { "holderApi": "DA_Graves19", "forCarryNameVI": null, "itemsVI": ["Áo Choàng Bóng Tối", "Bàn Tay Công Lý", "Cung Xanh"] },
+          { "holderApi": "DA_Yuumi19", "forCarryNameVI": "Taliyah", "itemsVI": ["Găng Bảo Thạch", "Mũ Phù Thủy Rabadon", "Ngọn Giáo Shojin"] }
+        ],
+        "transitionOutApis": ["DA_Ashe19"],
+        "transitionInApis": ["DA_Zac19", "DA_Graves19", "DA_Yuumi19"],
+        "checklist": [
+          "ĐẶT ĐÚNG: Taric (1v) + Renekton (2v) + Syndra (3v) + Zac (4v) đứng trên các ô Beach Pop 1 vòng để mở ngay Taliyah (5v)!"
+        ]
+      },
+      {
+        "id": "beachpop-step-4",
+        "targetLevel": 9,
+        "title": "Cấp 9 (Taliyah + Pyke)",
+        "stageHint": "5-2+",
+        "levelAction": "Đẩy Cấp 9 · Hoàn tất khung Encore + Beach Pop",
+        "rollAction": "Nâng Taliyah 2★ + Pyke 2★ chốt Top 1",
+        "rollTone": "allin",
+        "unitApis": ["DA_Taric19", "DA_Renekton19", "DA_Illaoi19", "DA_Zac19", "DA_Graves19", "DA_Pyke19", "DA_Syndra19", "DA_Yuumi19", "DA_Taliyah19"],
+        "positions": [
+          { "unitApi": "DA_Graves19", "row": 0, "col": 0 },
+          { "unitApi": "DA_Taric19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Zac19", "row": 0, "col": 3 },
+          { "unitApi": "DA_Renekton19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Illaoi19", "row": 0, "col": 5 },
+          { "unitApi": "DA_Pyke19", "row": 0, "col": 6 },
+          { "unitApi": "DA_Syndra19", "row": 3, "col": 1 },
+          { "unitApi": "DA_Yuumi19", "row": 3, "col": 5 },
+          { "unitApi": "DA_Taliyah19", "row": 3, "col": 6 }
+        ],
+        "itemHolders": [
+          { "holderApi": "DA_Zac19", "forCarryNameVI": null, "itemsVI": ["Thú Tượng Thạch Giáp", "Giáp Tâm Linh", "Giáp Máu Warmog"] },
+          { "holderApi": "DA_Taliyah19", "forCarryNameVI": null, "itemsVI": ["Găng Bảo Thạch", "Mũ Phù Thủy Rabadon", "Ngọn Giáo Shojin"] },
+          { "holderApi": "DA_Graves19", "forCarryNameVI": null, "itemsVI": ["Áo Choàng Bóng Tối", "Bàn Tay Công Lý", "Cung Xanh"] }
+        ],
+        "transitionInApis": ["DA_Taliyah19", "DA_Pyke19"],
+        "checklist": [
+          "Taliyah kích 2 Encore cùng Yuumi tăng cực mạnh lượng sát thương kỹ năng sóng âm cuối trận."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "prodigy-malzahar-baron-set19",
+    "linkedCompId": "430011",
+    "title": "Phi Thường Malzahar 3★ → Triệu Hồi Baron Nashor (2 Slot)",
+    "authorTag": "TFTAcademy + TFTFlow + MetaTFT (Baron 2.78 Avg)",
+    "tier": "A+ / S+ Cap",
+    "playstyle": "Reroll Cấp 7",
+    "patch": "19.1",
+    "sources": [
+      "MetaTFT Cluster #430011 + Unit Baron Nashor (Avg 2.78)",
+      "TFTAcademy 5-Prodigy Malzahar Composer Guide",
+      "TFTFlow Mystical Instruments & 2-Slot Baron Swap",
+      "Riot Official Set 19 Baron Nashor Mechanics"
+    ],
+    "commitWhen": [
+      "Ra nhiều Gậy Quá Khổ + Kiếm Súng Hextech và mở được Malzahar sớm ở Stage 2/3",
+      "Kích hoạt được mốc 5 Phi Thường để Malzahar tự hồi mana siêu nhanh không cần đồ năng lượng"
+    ],
+    "avoidWhen": [
+      "BẪY TRANG BỊ: Không ghép Trượng Hư Vô cho Malzahar (chiêu Malzahar đã có sẵn Giảm Kháng Phép); cũng hạn chế Ngọn Giáo Shojin khi chạy 5 Phi Thường vì đã có hồi mana tộc hệ — hãy ghép Kiếm Súng Hextech + Găng Bảo Thạch + Chùy Đoản Côn (hoặc Mũ Phù Thủy) để cày 60,000 sát thương CỰC NHANH!",
+      "Thiếu tiền mua hết 5 Nhạc Cụ Thần Bí (Mystical Instruments) trong cửa hàng: lỡ bỏ sót 1 nhạc cụ sẽ KHÔNG THỂ mở khóa Baron dù Malzahar đã đủ 60,000 sát thương!"
+    ],
+    "unlockSecrets": [
+      "Baron Nashor (7v) cần ĐỒNG THỜI 2 điều kiện: (1) Mua đủ cả 5 Nhạc Cụ Thần Bí của Nhạc Sĩ xuất hiện trong cửa hàng (mỗi nhạc cụ buff +3% SMPT toàn đội, x2 cho Malzahar); (2) Malzahar mạnh nhất tích đủ 60,000 sát thương.",
+      "BARON CHIẾM 2 Ô SÂN (2 Slots): Ngay khi mở xong Baron Nashor, rút 1 tướng phụ (như Braum hoặc Lux nếu cần) để trống đủ 2 ô đưa Baron vào sân!",
+      "Alune (4v) mở khi đặt 4 tướng Phi Thường/Heartsteel (Neeko + Lux + Ekko + Malzahar) ngay ở Cấp 6–7."
+    ],
+    "positioningTips": [
+      "Đặt Ekko cầm đồ thủ chính giữa Hàng 1 nhận hồi máu từ Kiếm Súng Hextech của Malzahar — Ekko sống càng lâu, Malzahar càng farm nhanh mốc 60,000 sát thương.",
+      "Khi đưa Baron Nashor lên Hàng 1 (2 slot), giữ Alune & Malzahar ở hai góc Hàng 4."
+    ],
+    "pivotRoutes": [
+      "K/DA Ahri Alune (nếu không lên được Malzahar 3★ ở 4-5, đẩy cấp 8 sang Ahri + Alune)",
+      "Quái Vật Solo Baron Flex (khi đã đủ 5 nhạc cụ + 60k damage, nâng Baron 2★ kết thúc ván)"
+    ],
+    "carries": [
+      {
+        "unitApi": "DA_Malzahar19",
+        "unitNameVI": "Malzahar",
+        "itemsVI": ["Kiếm Súng Hextech", "Găng Bảo Thạch", "Chùy Đoản Côn"]
+      },
+      {
+        "unitApi": "DA_BaronNashor19",
+        "unitNameVI": "Baron Nashor",
+        "itemsVI": ["Vô Cực Kiếm", "Huyết Kiếm", "Kiếm Tử Thần"]
+      },
+      {
+        "unitApi": "DA_Ekko19",
+        "unitNameVI": "Ekko",
+        "itemsVI": ["Thú Tượng Thạch Giáp", "Vương Miện Hoàng Gia", "Giáp Tâm Linh"]
+      },
+      {
+        "unitApi": "DA_Alune19",
+        "unitNameVI": "Alune",
+        "itemsVI": ["Quỷ Thư Morello", "Ngọn Giáo Shojin", "Trượng Hư Vô"]
+      }
+    ],
+    "carryItemsSummary": "Malzahar 3★: Kiếm Súng Hextech + Găng Bảo Thạch + Chùy Đoản Côn • Ekko 3★: Thú Tượng + Vương Miện + Giáp Tâm Linh • Baron (2 Slot): Vô Cực Kiếm + Huyết Kiếm + Kiếm Tử Thần",
+    "generalNote": "Lối chơi độc nhất Mùa 19: tối ưu đồ farm 60,000 sát thương sớm (né bẫy Trượng Hư Vô), gom đủ 5 Nhạc Cụ Thần Bí và chuyển giao 2 slot cho Baron Nashor (TB hạng 2.78).",
+    "stages": [
+      {
+        "id": "baron-step-1",
+        "targetLevel": 4,
+        "title": "Cấp 4 (Kích Phi Thường)",
+        "stageHint": "2-1 → 2-6",
+        "levelAction": "2-1 lên Cấp 4 · Săn sớm 5 Nhạc Cụ",
+        "rollAction": "Không roll • Thấy Nhạc Cụ Thần Bí là MUA NGAY",
+        "rollTone": "hold",
+        "unitApis": ["DA_Ekko19", "DA_Neeko19", "DA_Lux19", "DA_Malzahar19"],
+        "positions": [
+          { "unitApi": "DA_Ekko19", "row": 0, "col": 3 },
+          { "unitApi": "DA_Neeko19", "row": 3, "col": 0 },
+          { "unitApi": "DA_Lux19", "row": 3, "col": 5 },
+          { "unitApi": "DA_Malzahar19", "row": 3, "col": 6 }
+        ],
+        "benchHoldApis": ["DA_Amumu19", "DA_Braum19"],
+        "itemHolders": [
+          { "holderApi": "DA_Malzahar19", "forCarryNameVI": null, "itemsVI": ["Kiếm Súng Hextech", "Găng Bảo Thạch", "Chùy Đoản Côn"] },
+          { "holderApi": "DA_Ekko19", "forCarryNameVI": null, "itemsVI": ["Thú Tượng Thạch Giáp", "Vương Miện Hoàng Gia", "Giáp Tâm Linh"] }
+        ],
+        "checklist": [
+          "Kiểm tra shop mỗi vòng: bất kỳ Nhạc Cụ Thần Bí nào hiện ra đều phải mua ngay!",
+          "Cho Malzahar vào sân sớm nhất có thể để tích lũy sát thương từ Stage 2."
+        ]
+      },
+      {
+        "id": "baron-step-2",
+        "targetLevel": 6,
+        "title": "Cấp 6 (Đệm Tank Cứng)",
+        "stageHint": "3-2 → 3-5",
+        "levelAction": "3-2 lên Cấp 6 · Kích Dũng Sĩ + Emo",
+        "rollAction": "Giữ ≥ 50v chuẩn bị đẩy Cấp 7",
+        "rollTone": "hold",
+        "unitApis": ["DA_Ekko19", "DA_Amumu19", "DA_Braum19", "DA_Neeko19", "DA_Lux19", "DA_Malzahar19"],
+        "positions": [
+          { "unitApi": "DA_Braum19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Ekko19", "row": 0, "col": 3 },
+          { "unitApi": "DA_Amumu19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Neeko19", "row": 3, "col": 0 },
+          { "unitApi": "DA_Lux19", "row": 3, "col": 5 },
+          { "unitApi": "DA_Malzahar19", "row": 3, "col": 6 }
+        ],
+        "benchHoldApis": ["DA_Alune19"],
+        "itemHolders": [
+          { "holderApi": "DA_Malzahar19", "forCarryNameVI": null, "itemsVI": ["Kiếm Súng Hextech", "Găng Bảo Thạch", "Chùy Đoản Côn"] },
+          { "holderApi": "DA_Ekko19", "forCarryNameVI": null, "itemsVI": ["Thú Tượng Thạch Giáp", "Vương Miện Hoàng Gia", "Giáp Tâm Linh"] }
+        ],
+        "transitionInApis": ["DA_Amumu19", "DA_Braum19"],
+        "checklist": [
+          "Đã đủ 4 tướng Phi Thường (Neeko, Lux, Ekko, Malzahar) để tự mở sẵn Alune (4v)."
+        ]
+      },
+      {
+        "id": "baron-step-3",
+        "targetLevel": 7,
+        "title": "Cấp 7 (Slow-Roll 3★ & 5 Nhạc Cụ)",
+        "stageHint": "3-6 → 4-5",
+        "levelAction": "3-6/4-1 lên Cấp 7 · Mở 5 Phi Thường với Alune",
+        "rollAction": "Slow-roll phần vàng trên 50v lên Malzahar 3★ + Ekko 3★",
+        "rollTone": "slow",
+        "unitApis": ["DA_Ekko19", "DA_Amumu19", "DA_Braum19", "DA_Neeko19", "DA_Lux19", "DA_Alune19", "DA_Malzahar19"],
+        "positions": [
+          { "unitApi": "DA_Braum19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Ekko19", "row": 0, "col": 3 },
+          { "unitApi": "DA_Amumu19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Neeko19", "row": 3, "col": 0 },
+          { "unitApi": "DA_Lux19", "row": 3, "col": 2 },
+          { "unitApi": "DA_Alune19", "row": 3, "col": 5 },
+          { "unitApi": "DA_Malzahar19", "row": 3, "col": 6 }
+        ],
+        "benchHoldApis": ["DA_BaronNashor19"],
+        "itemHolders": [
+          { "holderApi": "DA_Malzahar19", "forCarryNameVI": null, "itemsVI": ["Kiếm Súng Hextech", "Găng Bảo Thạch", "Chùy Đoản Côn"] },
+          { "holderApi": "DA_Ekko19", "forCarryNameVI": null, "itemsVI": ["Thú Tượng Thạch Giáp", "Vương Miện Hoàng Gia", "Giáp Tâm Linh"] },
+          { "holderApi": "DA_Alune19", "forCarryNameVI": null, "itemsVI": ["Quỷ Thư Morello", "Ngọn Giáo Shojin", "Trượng Hư Vô"] }
+        ],
+        "transitionInApis": ["DA_Alune19"],
+        "checklist": [
+          "Ở Cấp 7 vừa nâng Malzahar/Ekko/Amumu lên 3★ vừa đảo shop thu thập đủ 5/5 Nhạc Cụ Thần Bí!"
+        ]
+      },
+      {
+        "id": "baron-step-4",
+        "targetLevel": 9,
+        "title": "Cấp 8–9 (Triệu Hồi Baron 2 Slot)",
+        "stageHint": "5-1+",
+        "levelAction": "Đủ 60k damage + 5 Nhạc Cụ ➔ Chốt Baron Nashor",
+        "rollAction": "Rút 1 tướng phụ nhường 2 ô cho Baron Nashor!",
+        "rollTone": "allin",
+        "unitApis": ["DA_BaronNashor19", "DA_Ekko19", "DA_Amumu19", "DA_Neeko19", "DA_Lux19", "DA_Alune19", "DA_Malzahar19"],
+        "positions": [
+          { "unitApi": "DA_BaronNashor19", "row": 0, "col": 2 },
+          { "unitApi": "DA_Ekko19", "row": 0, "col": 4 },
+          { "unitApi": "DA_Amumu19", "row": 0, "col": 5 },
+          { "unitApi": "DA_Neeko19", "row": 3, "col": 0 },
+          { "unitApi": "DA_Lux19", "row": 3, "col": 1 },
+          { "unitApi": "DA_Alune19", "row": 3, "col": 5 },
+          { "unitApi": "DA_Malzahar19", "row": 3, "col": 6 }
+        ],
+        "itemHolders": [
+          { "holderApi": "DA_BaronNashor19", "forCarryNameVI": null, "itemsVI": ["Vô Cực Kiếm", "Huyết Kiếm", "Kiếm Tử Thần"] },
+          { "holderApi": "DA_Malzahar19", "forCarryNameVI": null, "itemsVI": ["Kiếm Súng Hextech", "Găng Bảo Thạch", "Chùy Đoản Côn"] },
+          { "holderApi": "DA_Ekko19", "forCarryNameVI": null, "itemsVI": ["Thú Tượng Thạch Giáp", "Vương Miện Hoàng Gia", "Giáp Tâm Linh"] }
+        ],
+        "transitionOutApis": ["DA_Braum19"],
+        "transitionInApis": ["DA_BaronNashor19"],
+        "checklist": [
+          "Baron Nashor chiếm 2 ô nên ở Cấp 8 chỉ đặt 7 tướng + Baron = 8 slot (hoặc Cấp 9 + Braum = 9 slot) vẫn giữ nguyên 5 Phi Thường!",
+          "Dồn đồ AD/Sống sót (Vô Cực + Huyết Kiếm + Kiếm Tử Thần) cho Baron cướp chỉ số toàn bàn địch."
+        ]
+      }
+    ]
+  }
+]

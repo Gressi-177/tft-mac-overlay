@@ -319,21 +319,58 @@ private struct SpatialCalibrationInteractiveLayer: View {
     @ObservedObject var store: OverlayStateStore
     let winW: CGFloat
     let winH: CGFloat
+    @State private var dragShopStart: (x: Double, y: Double)? = nil
+    @State private var dragAugStart: (x: Double, y: Double)? = nil
 
     var body: some View {
         let profile = store.calibrationProfile
+        let hudScale = Double(TFTSpatialLayout.hudScale(winW: Double(winW), winH: Double(winH)))
 
         ZStack {
+            ForEach(0..<3, id: \.self) { idx in
+                let refX = 0.5 + (TFTSpatialLayout.augmentSlotCenterOffsets1080[idx] * hudScale) / max(1.0, Double(winW))
+                let b = TFTSpatialLayout.augmentCardBox(normX: refX, normYTop: 555.0 / 1080.0, winW: Double(winW), winH: Double(winH), profile: profile)
+                calibFrame(box: b, title: "LÕI #\(idx + 1) · Kéo", color: UITheme.champagne)
+                    .gesture(
+                        DragGesture(minimumDistance: 1)
+                            .onChanged { val in
+                                let scale = max(0.35, hudScale)
+                                if dragAugStart == nil {
+                                    dragAugStart = (store.calibrationProfile.augmentOffsetX, store.calibrationProfile.augmentOffsetY)
+                                }
+                                if let start = dragAugStart {
+                                    store.calibrationProfile.augmentOffsetX = min(180, max(-180, start.x + Double(val.translation.width) / scale))
+                                    store.calibrationProfile.augmentOffsetY = min(140, max(-140, start.y + Double(val.translation.height) / scale))
+                                }
+                            }
+                            .onEnded { _ in dragAugStart = nil }
+                    )
+            }
+
             ForEach(0..<5, id: \.self) { idx in
                 let b = TFTSpatialLayout.shopCardBox(slotIndex: idx, winW: Double(winW), winH: Double(winH), profile: profile)
-                calibFrame(box: b, title: "SHOP #\(idx + 1)", color: UITheme.accentCyan)
+                calibFrame(box: b, title: "SHOP #\(idx + 1) · Kéo", color: UITheme.accentCyan)
+                    .gesture(
+                        DragGesture(minimumDistance: 1)
+                            .onChanged { val in
+                                let scale = max(0.35, hudScale)
+                                if dragShopStart == nil {
+                                    dragShopStart = (store.calibrationProfile.shopOffsetX, store.calibrationProfile.shopOffsetY)
+                                }
+                                if let start = dragShopStart {
+                                    store.calibrationProfile.shopOffsetX = min(220, max(-220, start.x + Double(val.translation.width) / scale))
+                                    store.calibrationProfile.shopOffsetY = min(140, max(-140, start.y + Double(val.translation.height) / scale))
+                                }
+                            }
+                            .onEnded { _ in dragShopStart = nil }
+                    )
             }
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 7) {
                     Image(systemName: "viewfinder")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.85))
+                        .foregroundColor(UITheme.champagne)
                     Text("Căn chỉnh khung Shop & Lõi (\(profile.resolutionKey))")
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundColor(.white)
@@ -349,32 +386,37 @@ private struct SpatialCalibrationInteractiveLayer: View {
                     .buttonStyle(.plain)
                 }
 
-                Text("Điều chỉnh thanh trượt đến khi khung nét đứt trùng khít 5 ô Shop và 3 thẻ Lõi.")
+                Text("Kéo trực tiếp khung Shop (xanh) hoặc Lõi (vàng) bằng chuột, hoặc dùng thanh trượt bên dưới.")
                     .font(.system(size: 11))
-                    .foregroundColor(.white.opacity(0.68))
+                    .foregroundColor(.white.opacity(0.72))
 
                 HStack(spacing: 12) {
                     calibSlider(title: "Shop X", value: Binding(
                         get: { store.calibrationProfile.shopOffsetX },
                         set: { store.calibrationProfile.shopOffsetX = $0 }
-                    ), range: -120...120)
+                    ), range: -180...180)
 
                     calibSlider(title: "Shop Y", value: Binding(
                         get: { store.calibrationProfile.shopOffsetY },
                         set: { store.calibrationProfile.shopOffsetY = $0 }
-                    ), range: -80...80)
-                }
+                    ), range: -120...120)
 
-                HStack(spacing: 12) {
                     calibSlider(title: "Rộng Shop", value: Binding(
                         get: { store.calibrationProfile.shopWidthScale },
                         set: { store.calibrationProfile.shopWidthScale = $0 }
                     ), range: 0.75...1.25)
+                }
+
+                HStack(spacing: 12) {
+                    calibSlider(title: "Lõi X", value: Binding(
+                        get: { store.calibrationProfile.augmentOffsetX },
+                        set: { store.calibrationProfile.augmentOffsetX = $0 }
+                    ), range: -140...140)
 
                     calibSlider(title: "Lõi Y", value: Binding(
                         get: { store.calibrationProfile.augmentOffsetY },
                         set: { store.calibrationProfile.augmentOffsetY = $0 }
-                    ), range: -100...100)
+                    ), range: -120...120)
                 }
 
                 HStack(spacing: 8) {
@@ -396,20 +438,20 @@ private struct SpatialCalibrationInteractiveLayer: View {
 
                     Button(action: { store.saveCalibrationProfile() }) {
                         Text("Lưu & Khóa")
-                            .font(.system(size: 11, weight: .semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 5)
-                            .background(UITheme.platinum)
-                            .foregroundColor(.black)
+                            .font(.system(size: 11, weight: .bold))
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 5.5)
+                            .background(UITheme.champagne)
+                            .foregroundColor(UITheme.bgDark)
                             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(14)
-            .frame(width: 446)
+            .frame(width: 470)
             .macGlassSurface(material: .hudWindow, cornerRadius: 13)
-            .position(x: winW * 0.5, y: max(180, winH * 0.36))
+            .position(x: winW * 0.5, y: max(180, winH * 0.25))
         }
     }
 

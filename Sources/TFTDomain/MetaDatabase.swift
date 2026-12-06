@@ -13,6 +13,8 @@ public final class MetaDatabase: Sendable {
     public let itemApiByNameVI: [String: String]
     public let itemByNameVI: [String: ItemRecord]
     public let traitsByNameVI: [String: TraitRecord]
+    public let curatedPlaybooks: [UserPlaybook]
+    public let curatedPlaybooksByCompId: [String: UserPlaybook]
 
     public struct ActiveTraitBadge: Identifiable, Equatable, Sendable {
         public var id: String { trait.apiName }
@@ -35,8 +37,20 @@ public final class MetaDatabase: Sendable {
         ("DA_Component_FryingPan", "Chảo Vàng", "Chảo")
     ]
 
-    public init(snapshot: MetaSnapshot) {
+    public init(snapshot: MetaSnapshot, curatedPlaybooks: [UserPlaybook]? = nil) {
         self.snapshot = snapshot
+        let loadedCurated = curatedPlaybooks ?? {
+            let dbList = TFTLocalDatabase.shared.loadCuratedPlaybooks()
+            return dbList.isEmpty ? TFTLocalDatabase.loadBundledCuratedPlaybooks() : dbList
+        }()
+        self.curatedPlaybooks = loadedCurated
+        var curatedMap: [String: UserPlaybook] = [:]
+        for pb in loadedCurated {
+            if let cid = pb.linkedCompId, !cid.isEmpty, curatedMap[cid] == nil {
+                curatedMap[cid] = pb
+            }
+        }
+        self.curatedPlaybooksByCompId = curatedMap
         self.unitsByApi = Dictionary(uniqueKeysWithValues: snapshot.units.map { ($0.apiName, $0) })
         self.unitsByNameVI = Dictionary(snapshot.units.map { ($0.nameVI, $0) }, uniquingKeysWith: { a, _ in a })
 
@@ -182,14 +196,13 @@ public final class MetaDatabase: Sendable {
         appSupportDirectory.appendingPathComponent("meta_cache.json")
     }
 
-    /// Loads cached snapshot from Application Support if present and valid (with v5 step-by-step plans); otherwise loads embedded `seed_snapshot.json`.
+    /// Loads seasonal snapshot & curated Challenger guides from local SQLite (`tft_local.sqlite`), falling back to bundled `seed_snapshot.json`.
     public static func loadBestAvailable() throws -> MetaDatabase {
-        if FileManager.default.fileExists(atPath: cachedSnapshotURL.path),
-           let cachedData = try? Data(contentsOf: cachedSnapshotURL),
-           let cached = try? JSONDecoder().decode(MetaSnapshot.self, from: cachedData),
+        let localDb = TFTLocalDatabase.shared
+        if let cached = localDb.loadSnapshot(),
            !cached.units.isEmpty,
            !(cached.comps.first?.steps.isEmpty ?? true) {
-            return MetaDatabase(snapshot: cached)
+            return MetaDatabase(snapshot: cached, curatedPlaybooks: localDb.loadCuratedPlaybooks())
         }
 
         let seedCandidates: [URL?] = [
@@ -201,14 +214,12 @@ public final class MetaDatabase: Sendable {
         }
         let data = try Data(contentsOf: url)
         let decoded = try JSONDecoder().decode(MetaSnapshot.self, from: data)
-        return MetaDatabase(snapshot: decoded)
+        try? localDb.saveSnapshot(decoded)
+        return MetaDatabase(snapshot: decoded, curatedPlaybooks: localDb.loadCuratedPlaybooks())
     }
 
     public static func saveCache(_ snapshot: MetaSnapshot) throws {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(snapshot)
-        try data.write(to: cachedSnapshotURL, options: .atomic)
+        try TFTLocalDatabase.shared.saveSnapshot(snapshot)
     }
 
     public static func normalize(_ input: String) -> String {

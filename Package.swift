@@ -16,7 +16,8 @@ let package = Package(
             name: "TFTDomain",
             resources: [
                 .copy("Resources/seed_snapshot.json"),
-                .copy("Resources/set19_extras.json")
+                .copy("Resources/set19_extras.json"),
+                .copy("Resources/curated_playbooks.json")
             ]
         ),
         .target(

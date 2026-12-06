@@ -23,8 +23,8 @@ import {
   verifyClientDevice,
   verifyWebhookSignature
 } from './licensing.mjs';
-import { getMetaSummary, getFullMetaDatabase } from './metaService.mjs';
-import { getLatestReleaseMetadata, resolveReleaseZipPath, RELEASE_VERSION } from './releaseService.mjs';
+import { getMetaSummary, getFullMetaDatabase, getCuratedPlaybooks } from './metaService.mjs';
+import { getLatestReleaseMetadata, resolveReleaseZipPath, RELEASE_VERSION, FALLBACK_RELEASE_URL } from './releaseService.mjs';
 
 const PUBLIC_DIR = path.join(WEB_ROOT, 'public');
 const SCREENSHOTS_DIR = path.join(REPO_ROOT, 'docs', 'screenshots');
@@ -158,11 +158,111 @@ export function createAppServer({ dbPath } = {}) {
       }
 
       if (method === 'GET' && pathname === '/api/meta/summary') {
-        return sendJSON(res, 200, getMetaSummary());
+        return sendJSON(res, 200, getMetaSummary(db));
       }
 
       if (method === 'GET' && pathname === '/api/meta/database') {
-        return sendJSON(res, 200, getFullMetaDatabase());
+        return sendJSON(res, 200, getFullMetaDatabase(db));
+      }
+
+      if (method === 'GET' && pathname === '/api/meta/playbooks') {
+        const playbooks = getCuratedPlaybooks(db);
+        return sendJSON(res, 200, { ok: true, count: playbooks.length, playbooks });
+      }
+
+      // Saved Custom User Comps (Team Builder <-> My Comps)
+      if (method === 'GET' && pathname === '/api/user-comps') {
+        const user = getAuthenticatedUser(db, req);
+        if (!user) {
+          return sendJSON(res, 200, { authenticated: false, comps: [] });
+        }
+        const rows = db.prepare(`
+          SELECT id, title, playstyle, team_code, payload_json, updated_at
+          FROM user_saved_comps
+          WHERE user_id = ?
+          ORDER BY updated_at DESC
+          LIMIT 50
+        `).all(user.id);
+        const comps = rows.map((r) => {
+          let payload = {};
+          try { payload = JSON.parse(r.payload_json || '{}'); } catch { payload = {}; }
+          return {
+            ...payload,
+            id: r.id,
+            title: r.title,
+            playstyle: r.playstyle,
+            teamCode: r.team_code,
+            updatedAt: r.updated_at
+          };
+        });
+        return sendJSON(res, 200, { authenticated: true, comps });
+      }
+
+      if (method === 'POST' && pathname === '/api/user-comps') {
+        const user = getAuthenticatedUser(db, req);
+        if (!user) return sendJSON(res, 401, { error: 'Vui lòng đăng nhập để lưu đội hình lên tài khoản.' });
+        const body = safeParseJSON(await readBody(req));
+        if (!body) return sendJSON(res, 400, { error: 'JSON không hợp lệ' });
+
+        const title = String(body.title || '').trim();
+        if (title.length < 1 || title.length > 80) {
+          return sendJSON(res, 400, { error: 'Tên đội hình cần từ 1 đến 80 ký tự.' });
+        }
+        const playstyle = String(body.playstyle || 'Fast 8').trim().slice(0, 40) || 'Fast 8';
+        const teamCode = String(body.teamCode || '').trim().slice(0, 80);
+        const rawSlots = Array.isArray(body.slots) ? body.slots.slice(0, 28) : [];
+        const slots = rawSlots
+          .filter((s) => s && typeof s.apiName === 'string' && Number.isInteger(s.row) && Number.isInteger(s.col) && s.row >= 0 && s.row < 4 && s.col >= 0 && s.col < 7)
+          .map((s) => ({
+            row: s.row,
+            col: s.col,
+            apiName: String(s.apiName).slice(0, 80),
+            star: Math.max(1, Math.min(3, Number(s.star || (s.star3 ? 3 : 1)))),
+            isCore: Boolean(s.isCore),
+            items: Array.isArray(s.items) ? s.items.slice(0, 3).map((x) => String(x)).filter(Boolean) : []
+          }));
+
+        let compId = String(body.id || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+        if (!compId) compId = `ucomp_${crypto.randomBytes(6).toString('hex')}`;
+
+        const existingOwner = db.prepare('SELECT user_id FROM user_saved_comps WHERE id = ?').get(compId);
+        if (existingOwner && existingOwner.user_id !== user.id) {
+          compId = `ucomp_${crypto.randomBytes(6).toString('hex')}`;
+        } else if (!existingOwner) {
+          const countRow = db.prepare('SELECT COUNT(*) AS cnt FROM user_saved_comps WHERE user_id = ?').get(user.id);
+          if ((countRow?.cnt || 0) >= 50) {
+            return sendJSON(res, 400, { error: 'Mỗi tài khoản tối đa lưu 50 đội hình.' });
+          }
+        }
+
+        const nowIso = new Date().toISOString();
+        const savedPayload = {
+          id: compId,
+          title,
+          playstyle,
+          teamCode,
+          slots,
+          stages: body.stages && typeof body.stages === 'object' ? body.stages : undefined,
+          emblems: Number.isInteger(body.emblems) ? Math.max(0, Math.min(5, body.emblems)) : 0,
+          notes: String(body.notes || '').slice(0, 500),
+          updatedAt: nowIso
+        };
+
+        db.prepare(`
+          INSERT OR REPLACE INTO user_saved_comps (id, user_id, title, playstyle, team_code, payload_json, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).run(compId, user.id, title, playstyle, teamCode, JSON.stringify(savedPayload), nowIso);
+
+        return sendJSON(res, 200, { ok: true, comp: savedPayload });
+      }
+
+      const deleteSavedCompMatch = method === 'DELETE' ? pathname.match(/^\/api\/user-comps\/([A-Za-z0-9_-]{1,80})$/) : null;
+      if (deleteSavedCompMatch) {
+        const user = getAuthenticatedUser(db, req);
+        if (!user) return sendJSON(res, 401, { error: 'Vui lòng đăng nhập.' });
+        const compId = deleteSavedCompMatch[1];
+        db.prepare('DELETE FROM user_saved_comps WHERE id = ? AND user_id = ?').run(compId, user.id);
+        return sendJSON(res, 200, { ok: true });
       }
 
       if (method === 'GET' && pathname === '/api/releases/latest') {
@@ -171,9 +271,6 @@ export function createAppServer({ dbPath } = {}) {
 
       if (method === 'GET' && pathname === '/api/releases/download') {
         const zipPath = resolveReleaseZipPath();
-        if (!zipPath || !fs.existsSync(zipPath)) {
-          return sendJSON(res, 404, { error: 'Chưa có gói đóng gói .zip trên server.' });
-        }
         const rawIp = req.socket.remoteAddress || 'unknown';
         const ipHash = crypto.createHash('sha256').update(rawIp).digest('hex').slice(0, 16);
         db.prepare('INSERT INTO download_events (version, platform, ip_hash, created_at) VALUES (?, ?, ?, ?)').run(
@@ -182,6 +279,14 @@ export function createAppServer({ dbPath } = {}) {
           ipHash,
           new Date().toISOString()
         );
+        if (!zipPath || !fs.existsSync(zipPath)) {
+          res.writeHead(302, {
+            Location: FALLBACK_RELEASE_URL,
+            'Cache-Control': 'no-store'
+          });
+          res.end();
+          return;
+        }
         const stat = fs.statSync(zipPath);
         res.writeHead(200, {
           'Content-Type': 'application/zip',
@@ -528,7 +633,7 @@ export function createAppServer({ dbPath } = {}) {
 const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
 if (isDirectRun) {
   const port = Number(process.env.VERIFY_PORT || process.env.PORT || 4310);
-  const host = process.env.HOST || '127.0.0.1';
+  const host = process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
   const server = createAppServer();
   server.listen(port, host, () => {
     console.log(`TFTOverlay Commercial Web Server listening at http://${host}:${port}`);
