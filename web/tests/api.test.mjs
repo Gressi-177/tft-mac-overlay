@@ -376,8 +376,11 @@ test('v5.0 Player Lookup, Leaderboards, Lobby Scout & Admin Riot Key Dual-Provid
     if (u.includes('asia.api.riotgames.com/riot/account/v1/accounts/by-riot-id/')) {
       return new Response(JSON.stringify({ puuid: 'riot-puuid-demo', gameName: 'RiotDemo', tagLine: 'VN2' }), { status: 200 });
     }
-    if (u.includes('/tft/league/v1/entries/by-puuid/')) {
+    if (u.includes('/tft/league/v1/by-puuid/')) {
       return new Response(JSON.stringify([{ queueType: 'RANKED_TFT', tier: 'GRANDMASTER', rank: 'I', leaguePoints: 612, wins: 40, losses: 30 }]), { status: 200 });
+    }
+    if (u.includes('/tft/summoner/v1/summoners/by-puuid/')) {
+      return new Response(JSON.stringify({ puuid: 'riot-puuid-demo', profileIconId: 28 }), { status: 200 });
     }
     if (u.includes('/tft/match/v1/matches/by-puuid/')) {
       return new Response(JSON.stringify(['VN2_MATCH_1']), { status: 200 });

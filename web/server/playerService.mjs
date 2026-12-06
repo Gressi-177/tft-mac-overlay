@@ -583,11 +583,13 @@ async function fetchPlayerViaRiot(regionCfg, gameName, tagLine, riotKey, fetchIm
   const puuid = acc.puuid;
   if (!puuid) throw new Error('RIOT_MISSING_PUUID');
 
-  const leagueUrl = `https://${regionCfg.platform}.api.riotgames.com/tft/league/v1/entries/by-puuid/${encodeURIComponent(puuid)}`;
+  const leagueUrl = `https://${regionCfg.platform}.api.riotgames.com/tft/league/v1/by-puuid/${encodeURIComponent(puuid)}`;
+  const summonerUrl = `https://${regionCfg.platform}.api.riotgames.com/tft/summoner/v1/summoners/by-puuid/${encodeURIComponent(puuid)}`;
   const idsUrl = `https://${regionCfg.matchHost}.api.riotgames.com/tft/match/v1/matches/by-puuid/${encodeURIComponent(puuid)}/ids?start=0&count=12`;
 
-  const [entriesRaw, matchIdsRaw] = await Promise.all([
+  const [entriesRaw, summonerRaw, matchIdsRaw] = await Promise.all([
     riotFetchJSON(leagueUrl, riotKey, fetchImpl).catch(() => []),
+    riotFetchJSON(summonerUrl, riotKey, fetchImpl).catch(() => null),
     riotFetchJSON(idsUrl, riotKey, fetchImpl).catch(() => [])
   ]);
 
@@ -630,7 +632,7 @@ async function fetchPlayerViaRiot(regionCfg, gameName, tagLine, riotKey, fetchIm
     puuid,
     gameName: acc.gameName || gameName,
     tagLine: acc.tagLine || tagLine,
-    profileIconId: 29,
+    profileIconId: Number(summonerRaw?.profileIconId || 29),
     tier,
     rankDiv,
     lp,
@@ -760,6 +762,11 @@ async function fetchLeaderboardViaRiot(regionCfg, limit, riotKey, fetchImpl) {
     const gmUrl = `https://${regionCfg.platform}.api.riotgames.com/tft/league/v1/grandmaster?queue=RANKED_TFT`;
     const gm = await riotFetchJSON(gmUrl, riotKey, fetchImpl).catch(() => ({ entries: [] }));
     rawEntries = rawEntries.concat((gm?.entries || []).map((e) => ({ ...e, tier: 'GRANDMASTER' })));
+  }
+  if (rawEntries.length < limit) {
+    const masterUrl = `https://${regionCfg.platform}.api.riotgames.com/tft/league/v1/master?queue=RANKED_TFT`;
+    const master = await riotFetchJSON(masterUrl, riotKey, fetchImpl).catch(() => ({ entries: [] }));
+    rawEntries = rawEntries.concat((master?.entries || []).map((e) => ({ ...e, tier: 'MASTER' })));
   }
   rawEntries.sort((a, b) => Number(b.leaguePoints || 0) - Number(a.leaguePoints || 0));
   const sliced = rawEntries.slice(0, Math.min(limit, 20));
