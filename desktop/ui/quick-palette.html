@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>TFTOverlay Spotlight</title>
+  <link rel="stylesheet" href="./shared-theme.css" />
+</head>
+<body>
+  <div class="obsidian-shell" style="padding:10px;gap:8px;">
+    <div style="display:flex;align-items:center;gap:8px;">
+      <span class="badge tier-a">Alt+K</span>
+      <input id="palette-input" class="input-field" placeholder="Tìm nhanh đội hình, tướng, trang bị, lõi nâng cấp..." autofocus />
+      <button id="btn-close-palette" class="btn">Esc</button>
+    </div>
+    <div id="palette-results" class="scroll-body" style="padding:0;gap:5px;"></div>
+  </div>
+  <script type="module" src="./quick-palette-view.mjs"></script>
+</body>
+</html>

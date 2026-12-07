@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>TFTOverlay Spatial AR</title>
+  <link rel="stylesheet" href="./shared-theme.css" />
+  <style>
+    body, #ar-canvas { width: 100vw; height: 100vh; background: transparent; position: relative; overflow: hidden; }
+    .ar-badge {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      background: rgba(11, 14, 20, 0.94);
+      border: 2px solid var(--gold);
+      border-radius: 8px;
+      padding: 6px 10px;
+      min-width: 170px;
+      text-align: center;
+      pointer-events: none;
+    }
+    .ar-badge.trap { border-color: var(--rose); }
+    .ar-badge.pick { border-color: var(--emerald); }
+    .cal-box {
+      position: absolute;
+      border: 2px dashed var(--gold);
+      background: rgba(240, 178, 50, 0.14);
+      color: var(--gold);
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: move;
+    }
+    #cal-toolbar {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      gap: 8px;
+      padding: 8px 12px;
+      background: rgba(11, 14, 20, 0.95);
+      border: 1px solid var(--gold);
+      border-radius: 8px;
+      z-index: 20;
+    }
+  </style>
+</head>
+<body>
+  <div id="cal-toolbar">
+    <span class="badge tier-a">HIỆU CHỈNH HUD (Alt+C)</span>
+    <button id="btn-cal-save" class="btn primary">Lưu cấu hình</button>
+    <button id="btn-cal-reset" class="btn">Mặc định</button>
+  </div>
+  <div id="ar-canvas"></div>
+  <script type="module" src="./spatial-ar-view.mjs"></script>
+</body>
+</html>

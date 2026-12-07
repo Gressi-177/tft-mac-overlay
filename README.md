@@ -1,93 +1,56 @@
-# TFTOverlay & Meta Portal v5.4 cho macOS (Spatial AR + Hybrid TFTAcademy & MetaTFT + Soi Lobby Tự Động)
+# TFTOverlay — Unified Windows & macOS Companion + Web Portal (TFT Set 19)
 
-Ứng dụng Overlay gốc cho macOS (**Apple Silicon / Swift 6 + AppKit `NSPanel` + `ScreenCaptureKit` + Apple `Vision` OCR**) kết hợp **Cổng Web Tra Cứu Người Chơi & Đồng Bộ SQLite** hỗ trợ Đấu Trường Chân Lý (Teamfight Tactics · Mùa 19) theo thời gian thực — không can thiệp bộ nhớ game, xuyên chuột 100%, tự bắt khung HUD trên client Unreal Engine (`TFTClient-Mac-Shipping`), tự nhận diện 7 đối thủ đầu trận từ `TFT.log` và cập nhật dữ liệu Meta.
+Vanguard-safe in-game tactical companion for Teamfight Tactics (Set 19), combining a zero-dependency Node.js web portal (`web/`), a shared zero-dependency ESM tactical engine (`shared/tft-domain/`), and a unified Tauri v2 desktop overlay (`desktop/`) supporting Windows 10/11 (WGC + ONNX RapidOCR + LCU) and macOS 14+ (`NSWindow` overlay + `screencapture` + ONNX RapidOCR).
 
-> **Bắt đầu nhanh cho người chơi mới:**
-> - **Cổng Web & Tải App `.zip`:** [http://tftoverlay.189.31.41.118.sslip.io](http://tftoverlay.189.31.41.118.sslip.io)
-> - **Cẩm nang sử dụng từ A–Z (Cài 2 phút & Quy trình 5 bước):** [docs/USER_GUIDE_QUICKSTART.md](docs/USER_GUIDE_QUICKSTART.md)
-> - **Bản phát hành macOS mới nhất:** [GitHub Releases v5.0.0](https://github.com/Gressi-177/tft-mac-overlay/releases/tag/v5.0.0)
+## Architecture Overview
 
----
+| Module | Stack | Purpose |
+|---|---|---|
+| `web/` | Node 24 ESM + `node:sqlite` WAL | Meta portal, Team Builder (`02...TFTSet19`), VietQR checkout, multi-OS licensing (`TFTP-...`), & Windows/macOS downloads |
+| `shared/tft-domain/` | Zero-dep ESM (`node:test`) | Single source of truth for Vietnamese/EN trigram OCR matching, Team Code & `tftoverlay://` codecs, Coach Engine, Flex DFS, Hypergeometric Pool Math, Economy Projection, HUD Geometry, and Post-Game GPI |
+| `desktop/` | Tauri v2 (Rust + WebView2 / WKWebView) | Vanguard-safe external overlay (`WS_EX_NOACTIVATE`, `WDA_EXCLUDEFROMCAPTURE`, Ghost Mode `Alt+G`, `Alt+K` Spotlight, `Alt+M` lazy Meta Hub, `SW_HIDE` Spatial AR, LCU `127.0.0.1` + `TFT.log`, 1 FPS WGC + `ort` RapidOCR ONNX, local 11-table SQLite WAL) |
+| `Sources/` | SwiftPM (macOS 14+ legacy) | Preserved intact during Strangler-Fig cutover |
 
-## Giao diện thực tế
+## Quick Start (Windows PowerShell 5.1+ & macOS)
 
-### 1. Spatial AR Tự Bắt Khung Cửa Hàng, Nút Lên Cấp / Đổi Bài & Thẻ Lõi (`SpatialOverlayWindow`)
-![Spatial AR Augments & Shop](docs/screenshots/spatial_augments.png)
+### Prerequisites
+- **Node.js `22.5+` / `24.x`** (built-in `node:sqlite`, `node:test`)
+- **Rust (`rustup`, MSVC Build Tools + Windows 10/11 SDK on Windows; Xcode CLT on macOS)**
+- **TFT Display Mode:** Set League of Legends / TFT to **Borderless (Không Viền)** so the external overlay renders smoothly with zero DLL/DirectX hooks.
 
-![Spatial AR Late Game Shop](docs/screenshots/spatial_shop.png)
-
-### 2. Ultra-Slim Top Dock (`0%` Che Màn Hình) + Meta Hub SQLite & Giáo Án Cao Thủ
-| Top Dock + Ngăn kéo Bàn 4×7 (`⌥T`) | Meta Hub, Flex 2-1 & Phân tích sau trận (`⌥M`) |
-| :---: | :---: |
-| <img src="docs/screenshots/gps_panel.png" width="440" /> | <img src="docs/screenshots/meta_hub.png" width="480" /> |
-
----
-
-## Tính năng cốt lõi (v5.0.0)
-
-1. **Spatial AR Tự Bắt Khung 3 Lớp (`HUDGeometryResolver` + `ShopGridPixelDetector` + `⌥C`):**
-   - **Tự động khóa biên Cửa hàng & 2 nút Mua ĐKN / Đổi lại:** Kết hợp OCR đa điểm, hồi quy tuyến tính từ tên tướng và phân tích rãnh tối đáy Cửa hàng (`< 1ms`), tự đọc `UIScale` trong `GameUserSettings.ini`, bù thanh tiêu đề Windowed và chụp `2x` trên màn Retina.
-   - **Tách riêng khung nút Mua ĐKN & Đổi lại:** Hiển thị gọn xác suất Rolldown (`% 1★ / 2★`) ngay cạnh nút mà không tràn sang ô Cửa hàng.
-   - **Đè thẳng lên 5 ô Cửa hàng & 3 thẻ Lõi:** Gắn nhãn vai trò (`Chủ lực`, `Cầm hộ`, `Vào sân`, `Hàng chờ`), 3 icon trang bị chuẩn, số bản sao còn cần và đánh giá Lõi (`Khuyên chọn · Hạng S/A` / `Bẫy lõi · Né ngay`).
-   - **Chế độ Căn Khung Trực Quan (`⌥ + C`):** Kéo tinh chỉnh 5 ô Cửa hàng, 3 thẻ Lõi và lưu vĩnh viễn theo từng độ phân giải màn hình.
-
-2. **Thanh Tra Nhanh Trong Trận (`⌥ + K`) & Đồng Bộ Web 1 Chạm (`tftoverlay://`):**
-   - **Thanh tìm kiếm nổi `QuickCommandPaletteWindow`:** Hỗ trợ gõ tiếng Việt không dấu để tra bảng **Nổ Hũ** (*Heartsteel, True Damage Bling, 8-Bit, Hyperpop, Twisted Fate, Tiệc Cua*), **Đồ Tạo Tác Ornn**, **Mở khóa tướng ẩn**, **25 Kỳ ngộ**, **Soi Δ trang bị** và **Đội hình**; nhấn `Enter` để ghim bài & tự chép mã Đội Hình Dự Kiến (`02...TFTSet19`).
-   - **Deep-link `tftoverlay://`:** Bấm **"Đẩy sang App Mac"** từ Cổng Web (ở trang Đội Hình, Giáo Án hoặc Team Builder `4×7`) để ghim bài tức thì vào Overlay trên macOS.
-   - **Mở rộng Bàn `4×7` với nút `⇄ Lật bên`:** Lật đối xứng đội hình trái ↔ phải chỉ với 1 chạm để né Sát thủ / Smeech / Phong Kiếm ngay trước giao tranh.
-
-3. **Ultra-Slim Top Dock (`0%` che HUD), Soi Lobby & Chấm Điểm Sau Trận GPI:**
-   - **7 Giáo Án Cao Thủ (`Curated Playbooks`) trong SQLite:** Chi tiết kịch bản Stage 2–4, bẫy cần tránh và mẹo mở khóa tướng ẩn (*Vladimir, Alune, Thresh, Seraphine Indie, Baron Nashor 2 ô...*).
-   - **Xoay Pro (`Gợi bài 2-1` · `Tỉ lệ Roll & Bể` · `Soi Lobby`):** Lọc nhánh **TFTFlow** theo mảnh trang bị & đồ ghép sớm giữ máu; trừ số bản sao đối thủ đang ôm trong **Toán Bể Tướng**; đánh dấu `"Vừa gặp"` để thu hẹp 2–3 nhà sắp đụng độ theo luật ghép cặp của Riot.
-   - **Phân tích sau trận 8 nhà & Hồ sơ GPI 5 trục:** Tự đọc `~/Library/Logs/TFT/TFTEoGStats.json`, phát hiện cả 8 người chơi trong sảnh có ai tranh trùng chủ lực, theo dõi 20 trận gần nhất và bấm **`Mở trên Web GPI`** để lưu báo cáo trực tuyến.
-
-4. **Tra Cứu Người Chơi, BXH Thách Đấu & Tự Động Soi 7 Đối Thủ Từ `TFT.log` (`v5.0`):**
-   - **Tra cứu mọi Riot ID (`Tên#TAG` — `VN2`, `KR`, `TW2`, `SG2`, `NA1`, `EUW1`...):** Xem Bậc Rank, LP, Tỉ lệ Top 4/Thắng, biểu đồ LP, nhận diện OTP bài tủ, **GPI 5 trục** thật và danh sách 20 trận gần nhất kèm nút **Mở vào Team Builder** / **Đẩy sang App Mac (`tftoverlay://`)**.
-   - **BXH Thách Đấu / Cao Thủ trực tuyến:** Xem Top khu vực kèm 4 tướng đánh nhiều nhất và bấm soi từng cao thủ chỉ với 1 click.
-   - **Tự động soi 7 đối thủ đầu trận (`LiveLobbyLogWatcher`):** Đọc an toàn phần đuôi `~/Library/Logs/TFT/TFT.log` (`0%` tác động FPS) để tự điền Riot ID của bạn, nhận diện đủ 7 đối thủ ngay khi vào trận, gắn huy hiệu Rank và cảnh báo sớm nhà hay spam bài trùng bạn vào Toán Bể Tướng.
-   - **Hỗ trợ Dual-Provider (`RIOT_API_KEY` + Zero-Key Live Engine):** Chạy mượt ngay lập tức không cần API key; Quản trị viên có thể dán & kiểm tra nóng khóa `RGAPI-...` ngay trong Admin Console.
-
-5. **Phím tắt toàn cục & Ghost Mode (`⌥ + G`):**
-   - **`⌥ + K`**: Mở / Đóng **Thanh Tra Nhanh Trong Trận** (Nổ hũ, Đồ Ornn, Mở khóa, Soi Δ, Ghim bài & gõ `Tên#TAG` để mở hồ sơ)
-   - **`⌥ + T`**: Thu gọn / Mở rộng thanh **Top Dock**
-   - **`⌥ + G`**: Bật / Tắt **Ghost Mode** (Xuyên chuột 100% qua bảng Overlay)
-   - **`⌥ + C`**: Bật / Tắt **Căn Khung Trực Quan**
-   - **`⌥ + M`**: Mở cửa sổ **Meta Hub** (*Đội hình Meta, Bài tủ, Đầu trận, Sau trận, Tướng & Mở khóa, Đồ, Lõi, Bản quyền Pro*)
-   - **`⌥ + S`**: Ép quét OCR màn hình ngay lập tức
-
----
-
-## Biên dịch & Cài đặt từ mã nguồn
-
-Yêu cầu: **macOS 14.0+** và **Swift 6.0+** (Xcode Command Line Tools). Xem hướng dẫn cài đặt dành cho người dùng cuối tại [docs/USER_GUIDE_QUICKSTART.md](docs/USER_GUIDE_QUICKSTART.md).
-
-```bash
-# Chạy bộ kiểm thử Swift (TFTDomain + TFTOverlay)
-swift test
-
-# Kiểm tra chất lượng 7 Giáo Án Cao Thủ
+### 1. Validate Playbooks, Domain Engine & Web Portal
+```powershell
 node Scripts/validate_playbooks.mjs
-
-# Đóng gói ứng dụng Release ARM64 (.app)
-./build_app.sh
-
-# Cài vào /Applications và khởi chạy ngầm
-rm -rf /Applications/TFTOverlay.app && cp -R dist/TFTOverlay.app /Applications/TFTOverlay.app
-codesign --force --deep --sign - /Applications/TFTOverlay.app
-open -g /Applications/TFTOverlay.app
+npm --prefix shared/tft-domain test
+npm --prefix web test
+npm --prefix web start
 ```
+Web portal runs at `http://localhost:8787` (supports Windows & macOS downloads via `RELEASE_WIN_PATH` / `RELEASE_ZIP_PATH`).
 
----
-
-## Cổng Web Thương Mại, Kho Đội Hình & Quản Lý Bản Quyền (`web/`)
-
-Thư mục `web/` chạy trên **Node 24 + `node:sqlite`** (không cần cài thư viện ngoài), tích hợp đồng bộ tự động mỗi 2 giờ (`liveMetaWorker`), Team Builder `4×7` + `⇄ Lật bên`, Đầu Trận `TFTFlow`, Soi `Δ` toàn bộ tướng Mùa 19, lưu/xem báo cáo `GPI 5 Trục`, tải file `.zip` cho Apple Silicon và cấp mã bản quyền `TFTP-...` qua VietQR:
-
-```bash
-cd web
-npm test   # Chạy kiểm thử API, thanh toán & kích hoạt thiết bị
-npm start  # Khởi chạy tại http://127.0.0.1:4310
+### 2. Prepare Desktop Assets, ONNX OCR Models & Verify (`--verify-demo`)
+```powershell
+powershell -ExecutionPolicy Bypass -File Scripts/build_desktop_win.ps1 -CheckOnly
 ```
+This automatically:
+1. Copies `shared/tft-domain/*.mjs` and seed JSON resources (`desktop/scripts/prepare-assets.mjs`).
+2. Downloads & SHA-256 verifies `ch_PP-OCRv4_det_infer.onnx`, `latin_PP-OCRv3_rec_infer.onnx`, and `latin_dict.txt` (`Scripts/fetch_ocr_models.mjs`).
+3. Runs `cargo test --manifest-path desktop/src-tauri/Cargo.toml` (14 Rust tests).
+4. Runs `tft-overlay-desktop.exe --verify-demo` verifying real ONNX RapidOCR, `Path A` (`0ms` skip), `Path B` (`~62ms` shop ROI), and 5-slot shop grid detection across all 4 1080p UMG scenarios.
 
-- **Đóng gói Docker / Coolify:** Dùng [web/Dockerfile](web/Dockerfile) (gắn volume `/data` để lưu `tft_cloud.sqlite`, cấu hình biến môi trường `ADMIN_EMAIL`, `PAYMENT_WEBHOOK_SECRET`, `VIETQR_BANK_ID`, `VIETQR_ACCOUNT_NO`, `VIETQR_ACCOUNT_NAME`).
-- **Đồng bộ với app macOS:** Mở app ➔ **Meta Hub (`⌥M`)** ➔ **`Bản quyền Pro`** để kích hoạt **3 lượt dùng thử Pro miễn phí mỗi ngày (40 phút/lượt)** hoặc dán mã **`TFTP-...`**.
+### 3. Build Release Packages
+- **Windows:** `powershell -ExecutionPolicy Bypass -File Scripts/build_desktop_win.ps1 -BundleInstaller`
+- **macOS (unified Tauri v2):** `bash Scripts/build_desktop_mac.sh`
+- **macOS (legacy Swift app):** `./build_app.sh`
+
+## In-Game Shortcuts (`desktop/`)
+- `Alt+T`: Show / Hide Top Dock (`WS_EX_NOACTIVATE` — clicking never steals focus from TFT)
+- `Alt+K`: Open Spotlight Quick Palette (`< 5ms` search; restores foreground window on `Enter`/`Esc`)
+- `Alt+G`: Toggle Ghost Mode (`WS_EX_TRANSPARENT` click-through)
+- `Alt+M`: Lazy-open / toggle Meta Hub (`1180×760`)
+- `Alt+C`: Toggle DPI-aware HUD Calibration Mode (persisted per `{winW}x{winH}_ui{scale}`)
+- `Alt+S`: Force immediate ONNX HUD scan
+
+## Security & Riot Vanguard Compliance
+- Zero DLL injection, zero DirectX hooks, zero `OpenProcess` on `League of Legends.exe`, zero synthetic inputs.
+- LCU self-signed TLS is strictly pinned to `127.0.0.1` with redirects/proxies disabled; all cloud requests enforce strict TLS.
+- `WDA_EXCLUDEFROMCAPTURE` prevents OBS/stream leakage and capture self-feedback; `spatial-ar` remains hidden (`SW_HIDE`) whenever no Augment cards or calibration mode are active.

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>TFTOverlay Meta Hub</title>
+  <link rel="stylesheet" href="./shared-theme.css" />
+</head>
+<body>
+  <div class="obsidian-shell" style="border-radius:0;">
+    <div class="dock-header">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="badge tier-a">META HUB SET 19</span>
+        <strong id="hub-status">Sẵn sàng</strong>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button id="btn-open-demo" class="btn">Demo OCR</button>
+        <span id="hub-license-badge" class="badge">Free + 3x40m</span>
+      </div>
+    </div>
+    <div id="hub-tabs" class="tabs-row">
+      <button class="tab-btn active" data-tab="meta">Đội hình Meta</button>
+      <button class="tab-btn" data-tab="builder">Team Builder</button>
+      <button class="tab-btn" data-tab="units">Tướng & Δ</button>
+      <button class="tab-btn" data-tab="items">Trang bị</button>
+      <button class="tab-btn" data-tab="augments">Lõi nâng cấp</button>
+      <button class="tab-btn" data-tab="flex">Flex 2-1</button>
+      <button class="tab-btn" data-tab="gpi">Post-Game GPI</button>
+      <button class="tab-btn" data-tab="license">Bản quyền Pro</button>
+      <button class="tab-btn" data-tab="lookup">Lobby & Player</button>
+    </div>
+    <div id="hub-content" class="scroll-body"></div>
+  </div>
+  <script type="module" src="./meta-hub-view.mjs"></script>
+</body>
+</html>

@@ -384,7 +384,10 @@ export async function syncLiveMetaToDisk(db, { fetchImpl = globalThis.fetch, tar
 }
 
 export function startBackgroundMetaSync(db, intervalMs = 2 * 3600 * 1000) {
+  let stopped = false;
+
   const initialDelay = setTimeout(() => {
+    if (stopped) return;
     syncLiveMetaToDisk(db).catch((err) => {
       console.warn('[LiveMetaWorker] Background initial sync skipped:', err?.message || err);
     });
@@ -392,10 +395,19 @@ export function startBackgroundMetaSync(db, intervalMs = 2 * 3600 * 1000) {
   if (typeof initialDelay.unref === 'function') initialDelay.unref();
 
   const timer = setInterval(() => {
+    if (stopped) return;
     syncLiveMetaToDisk(db).catch((err) => {
       console.warn('[LiveMetaWorker] Background periodic sync skipped:', err?.message || err);
     });
   }, intervalMs);
   if (typeof timer.unref === 'function') timer.unref();
-  return timer;
+
+  return {
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      clearTimeout(initialDelay);
+      clearInterval(timer);
+    }
+  };
 }

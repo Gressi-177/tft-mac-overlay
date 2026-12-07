@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { openDatabase, WEB_ROOT, REPO_ROOT } from './db.mjs';
 import {
   hashPassword,
@@ -24,7 +25,12 @@ import {
   verifyWebhookSignature
 } from './licensing.mjs';
 import { getMetaSummary, getFullMetaDatabase, getCuratedPlaybooks } from './metaService.mjs';
-import { getLatestReleaseMetadata, resolveReleaseZipPath, RELEASE_VERSION, FALLBACK_RELEASE_URL } from './releaseService.mjs';
+import {
+  getLatestReleaseMetadata,
+  detectRequestedPlatform,
+  resolveReleaseArtifact,
+  RELEASE_VERSION
+} from './releaseService.mjs';
 import { syncLiveMetaToDisk, startBackgroundMetaSync } from './liveMetaWorker.mjs';
 import {
   REGION_CONFIGS,
@@ -101,7 +107,7 @@ function getUserDashboardData(db, userId) {
   `).all(userId);
 
   const devices = db.prepare(`
-    SELECT d.id, d.license_id, d.hardware_id, d.device_name, d.macos_version, d.app_version, d.last_seen_at, d.created_at,
+    SELECT d.id, d.license_id, d.hardware_id, d.device_name, d.os_platform, d.os_version, d.macos_version, d.app_version, d.last_seen_at, d.created_at,
            l.license_key
     FROM device_activations d
     JOIN licenses l ON l.id = d.license_id
@@ -131,6 +137,8 @@ function getUserDashboardData(db, userId) {
       licenseKey: d.license_key,
       hardwareId: d.hardware_id,
       deviceName: d.device_name,
+      osPlatform: d.os_platform || 'macos',
+      osVersion: d.os_version || d.macos_version || '',
       macosVersion: d.macos_version,
       appVersion: d.app_version,
       lastSeenAt: d.last_seen_at,
@@ -350,41 +358,43 @@ export function createAppServer({ dbPath, fetchImpl = globalThis.fetch } = {}) {
       }
 
       if (method === 'GET' && pathname === '/api/releases/latest') {
-        return sendJSON(res, 200, getLatestReleaseMetadata(db));
+        const platform = detectRequestedPlatform(url.searchParams.get('platform'), req.headers['user-agent']);
+        return sendJSON(res, 200, getLatestReleaseMetadata(db, { platform }));
       }
 
       if ((method === 'GET' || method === 'HEAD') && pathname === '/api/releases/download') {
-        const zipPath = resolveReleaseZipPath();
+        const platform = detectRequestedPlatform(url.searchParams.get('platform'), req.headers['user-agent']);
+        const artifact = resolveReleaseArtifact(platform);
         if (method === 'GET') {
           const rawIp = req.socket.remoteAddress || 'unknown';
           const ipHash = crypto.createHash('sha256').update(rawIp).digest('hex').slice(0, 16);
           db.prepare('INSERT INTO download_events (version, platform, ip_hash, created_at) VALUES (?, ?, ?, ?)').run(
             RELEASE_VERSION,
-            'macos-arm64',
+            artifact.platformId,
             ipHash,
             new Date().toISOString()
           );
         }
-        if (!zipPath || !fs.existsSync(zipPath)) {
+        if (!artifact.localPath || !fs.existsSync(artifact.localPath)) {
           res.writeHead(302, {
-            Location: FALLBACK_RELEASE_URL,
+            Location: artifact.fallbackUrl,
             'Cache-Control': 'no-store'
           });
           res.end();
           return;
         }
-        const stat = fs.statSync(zipPath);
+        const stat = fs.statSync(artifact.localPath);
         res.writeHead(200, {
-          'Content-Type': 'application/zip',
+          'Content-Type': artifact.contentType,
           'Content-Length': stat.size,
-          'Content-Disposition': `attachment; filename="TFTOverlay-macOS-v${RELEASE_VERSION}.zip"`,
+          'Content-Disposition': `attachment; filename="${artifact.fileName}"`,
           'Cache-Control': 'no-store'
         });
         if (method === 'HEAD') {
           res.end();
           return;
         }
-        fs.createReadStream(zipPath).pipe(res);
+        fs.createReadStream(artifact.localPath).pipe(res);
         return;
       }
 
@@ -537,6 +547,31 @@ export function createAppServer({ dbPath, fetchImpl = globalThis.fetch } = {}) {
           planName: PLANS_BY_ID[license.plan_id]?.name || license.plan_id,
           expiresAt: license.expires_at,
           maxDevices: license.max_devices
+        });
+      }
+
+      const orderStatusMatch = method === 'GET' ? pathname.match(/^\/api\/billing\/orders\/(TFT[A-Za-z0-9_-]{4,20})$/) : null;
+      if (orderStatusMatch) {
+        const user = getAuthenticatedUser(db, req);
+        if (!user) return sendJSON(res, 401, { error: 'Vui lòng đăng nhập.' });
+        const order = db.prepare(`
+          SELECT id, order_code, plan_id, amount_vnd, amount_usd, payment_method, status, paid_at, created_at
+          FROM orders WHERE order_code = ? AND user_id = ?
+        `).get(orderStatusMatch[1], user.id);
+        if (!order) return sendJSON(res, 404, { error: 'Không tìm thấy đơn hàng.' });
+
+        const lic = order.status === 'paid'
+          ? db.prepare('SELECT license_key, expires_at, max_devices FROM licenses WHERE order_id = ?').get(order.id)
+          : null;
+        return sendJSON(res, 200, {
+          orderCode: order.order_code,
+          status: order.status,
+          paidAt: order.paid_at,
+          planId: order.plan_id,
+          planName: PLANS_BY_ID[order.plan_id]?.name || order.plan_id,
+          licenseKey: lic?.license_key || null,
+          expiresAt: lic?.expires_at || null,
+          maxDevices: lic?.max_devices || null
         });
       }
 
@@ -804,15 +839,24 @@ export function createAppServer({ dbPath, fetchImpl = globalThis.fetch } = {}) {
   });
 
   server.db = db;
+  server.metaSyncHandle = null;
+  let dbClosed = false;
+  server.on('close', () => {
+    server.metaSyncHandle?.stop?.();
+    if (!dbClosed) {
+      dbClosed = true;
+      try { db.close(); } catch { /* already closed */ }
+    }
+  });
   return server;
 }
 
-const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 if (isDirectRun) {
   const port = Number(process.env.VERIFY_PORT || process.env.PORT || 4310);
   const host = process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
   const server = createAppServer();
-  startBackgroundMetaSync(server.db);
+  server.metaSyncHandle = startBackgroundMetaSync(server.db);
   server.listen(port, host, () => {
     console.log(`TFTOverlay Commercial Web Server listening at http://${host}:${port}`);
   });

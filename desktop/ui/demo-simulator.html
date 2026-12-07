@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>Demo Simulator OCR</title>
+  <link rel="stylesheet" href="./shared-theme.css" />
+</head>
+<body>
+  <div class="obsidian-shell" style="border-radius:0;">
+    <div class="dock-header">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="badge tier-a">UMG 1080P SIMULATOR</span>
+        <strong id="sim-title">1. Stage 2-1: Chọn 3 Lõi</strong>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button class="btn" data-sc="0">2-1</button>
+        <button class="btn" data-sc="1">4-1</button>
+        <button class="btn" data-sc="2">4-5</button>
+        <button class="btn" data-sc="3">5-1</button>
+        <button id="btn-run-ocr" class="btn primary">Chạy Quét ONNX OCR</button>
+      </div>
+    </div>
+    <div id="sim-body" class="scroll-body"></div>
+  </div>
+  <script type="module" src="./demo-simulator-view.mjs"></script>
+</body>
+</html>

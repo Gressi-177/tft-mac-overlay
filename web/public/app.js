@@ -1,4 +1,8 @@
 const LOCAL_MY_COMPS_KEY = 'tft_moba_my_comps_v1';
+const IS_WINDOWS_CLIENT = /Win/i.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || '');
+const CLIENT_OS = IS_WINDOWS_CLIENT ? 'windows' : 'macos';
+const CLIENT_OS_LABEL = IS_WINDOWS_CLIENT ? 'Windows' : 'macOS';
+let checkoutPollTimer = null;
 
 const state = {
   user: null,
@@ -110,7 +114,7 @@ const VIEW_LABELS = {
   gpi: 'Phân Tích GPI 5 Trục',
   database: 'Thư Viện Mùa 19',
   players: 'Tra Cứu & BXH',
-  'mac-app': 'TFTOverlay macOS App',
+  'mac-app': 'TFTOverlay Desktop App',
   pricing: 'TFTOverlay Plus',
   account: 'Tài Khoản & Bản Quyền'
 };
@@ -350,6 +354,10 @@ document.addEventListener('keydown', (e) => {
     state.playersView.gsIdx = -1;
     hidePlayerAutocomplete();
     document.getElementById('items-filter-popover')?.classList.add('hidden');
+    if (!document.getElementById('checkout-modal')?.classList.contains('hidden')) {
+      stopCheckoutPolling();
+      document.getElementById('checkout-modal')?.classList.add('hidden');
+    }
   }
 });
 
@@ -1988,7 +1996,7 @@ function pushCompToMacApp(spec) {
   if (!deepLink) return;
   if (fallbackCode) navigator.clipboard?.writeText(fallbackCode).catch(() => {});
   window.location.href = deepLink;
-  showToast(`⚡ Đang đẩy "${label}" sang app TFTOverlay macOS!`);
+  showToast(`⚡ Đang đẩy "${label}" sang app TFTOverlay ${CLIENT_OS_LABEL}!`);
 }
 
 function encodeTeamCode(unitApis) {
@@ -3582,7 +3590,10 @@ document.getElementById('showcase-tabs').addEventListener('click', (e) => {
   document.getElementById('showcase-img').src = btn.dataset.img;
   document.getElementById('showcase-caption').textContent = btn.dataset.cap;
 });
-document.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', () => document.getElementById(btn.dataset.close).classList.add('hidden')));
+document.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', () => {
+  if (btn.dataset.close === 'checkout-modal') stopCheckoutPolling();
+  document.getElementById(btn.dataset.close).classList.add('hidden');
+}));
 
 function openAuthModal(mode = 'register') {
   state.authMode = mode;
@@ -3624,20 +3635,58 @@ async function loadPlans() {
       <div class="plan-card ${p.highlighted ? 'popular' : ''}">
         <span class="plan-badge">${esc(p.badge)}</span>
         <h3 style="margin:0;">${esc(p.name)}</h3>
-        <div><div class="plan-price">${esc(formatVND(p.priceVND))}</div><div class="plan-usd">${isFree ? 'Không cần thẻ' : `(~$${p.priceUSD} USD) · ${p.maxDevices} máy Mac`}</div></div>
+        <div><div class="plan-price">${esc(formatVND(p.priceVND))}</div><div class="plan-usd">${isFree ? 'Không cần thẻ' : `(~$${p.priceUSD} USD) · ${p.maxDevices} thiết bị`}</div></div>
         <ul class="plan-features">${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
-        <button class="btn ${p.highlighted ? 'btn-gold' : 'btn-primary'} btn-full plan-select-btn" data-plan="${esc(p.id)}">${isFree ? 'Tải bản Starter' : `Chọn ${p.name}`}</button>
+        <button class="btn ${p.highlighted ? 'btn-gold' : 'btn-primary'} btn-full plan-select-btn" data-plan="${esc(p.id)}">${isFree ? 'Tải bản Starter' : `Chọn ${esc(p.name)}`}</button>
       </div>
     `;
   }).join('');
   grid.querySelectorAll('.plan-select-btn').forEach((btn) => btn.addEventListener('click', () => handlePlanClick(btn.dataset.plan)));
 }
 async function handlePlanClick(planId) {
-  if (planId === 'free') { window.location.href = '/api/releases/download'; return; }
+  if (planId === 'free') { window.location.href = `/api/releases/download?platform=${CLIENT_OS}`; return; }
   if (!state.user) { state.pendingPlanIdAfterAuth = planId; openAuthModal('register'); return; }
   await startCheckout(planId);
 }
+function stopCheckoutPolling() {
+  if (checkoutPollTimer) {
+    clearTimeout(checkoutPollTimer);
+    checkoutPollTimer = null;
+  }
+}
+async function showCheckoutSuccess(licenseKey) {
+  stopCheckoutPolling();
+  document.getElementById('ck-issued-key').textContent = licenseKey;
+  document.getElementById('ck-pending-view').classList.add('hidden');
+  document.getElementById('ck-success-view').classList.remove('hidden');
+  await refreshDashboard();
+}
+function startCheckoutPolling(orderCode) {
+  stopCheckoutPolling();
+  let attempts = 0;
+  const poll = async () => {
+    const modal = document.getElementById('checkout-modal');
+    if (!modal || modal.classList.contains('hidden') || attempts >= 120) {
+      stopCheckoutPolling();
+      return;
+    }
+    attempts += 1;
+    try {
+      const status = await api(`/api/billing/orders/${encodeURIComponent(orderCode)}`);
+      if (status.status === 'paid' && status.licenseKey) {
+        await showCheckoutSuccess(status.licenseKey);
+        showToast('Thanh toán thành công! Đã cấp mã TFTP.');
+        return;
+      }
+    } catch { /* retry on next tick */ }
+    if (!modal.classList.contains('hidden') && attempts < 120) {
+      checkoutPollTimer = setTimeout(poll, 2500);
+    }
+  };
+  checkoutPollTimer = setTimeout(poll, 2500);
+}
 async function startCheckout(planId) {
+  stopCheckoutPolling();
   try {
     const data = await api('/api/billing/checkout', { method: 'POST', body: JSON.stringify({ planId, paymentMethod: 'vietqr' }) });
     state.currentOrder = data.order;
@@ -3656,6 +3705,7 @@ async function startCheckout(planId) {
     document.getElementById('ck-pending-view').classList.remove('hidden');
     document.getElementById('ck-success-view').classList.add('hidden');
     document.getElementById('checkout-modal').classList.remove('hidden');
+    startCheckoutPolling(data.order.orderCode);
   } catch (err) { showToast(err.message); }
 }
 document.getElementById('btn-copy-memo').addEventListener('click', () => { navigator.clipboard?.writeText(document.getElementById('ck-memo').textContent); showToast('Đã chép nội dung CK!'); });
@@ -3663,14 +3713,11 @@ document.getElementById('btn-sandbox-confirm').addEventListener('click', async (
   if (!state.currentOrder) return;
   try {
     const res = await api('/api/billing/sandbox-confirm', { method: 'POST', body: JSON.stringify({ orderCode: state.currentOrder.orderCode }) });
-    document.getElementById('ck-issued-key').textContent = res.licenseKey;
-    document.getElementById('ck-pending-view').classList.add('hidden');
-    document.getElementById('ck-success-view').classList.remove('hidden');
-    await refreshDashboard();
+    await showCheckoutSuccess(res.licenseKey);
   } catch (err) { showToast(err.message); }
 });
 document.getElementById('btn-copy-issued-key').addEventListener('click', () => { navigator.clipboard?.writeText(document.getElementById('ck-issued-key').textContent); showToast('Đã sao chép mã TFTP!'); });
-document.getElementById('btn-goto-dashboard').addEventListener('click', () => { document.getElementById('checkout-modal').classList.add('hidden'); switchView('account'); });
+document.getElementById('btn-goto-dashboard').addEventListener('click', () => { stopCheckoutPolling(); document.getElementById('checkout-modal').classList.add('hidden'); switchView('account'); });
 
 async function refreshSessionUI() {
   const nav = document.getElementById('nav-actions');
@@ -3699,14 +3746,18 @@ async function refreshDashboard() {
     const licBox = document.getElementById('dash-licenses-list');
     licBox.innerHTML = !data.licenses.length
       ? `<div class="muted">Bạn chưa có gói Plus nào. <a href="#" id="dash-goto-plans" class="cyan-text">Chọn gói</a></div>`
-      : data.licenses.map((l) => `<div class="item-row-box"><div><div style="font-weight:700;">${esc(l.planName)} <span class="style-pill">${esc(l.status)}</span></div><div style="margin-top:4px;"><code>${esc(l.licenseKey)}</code></div><div class="muted" style="font-size:11.5px;margin-top:4px;">Tối đa ${l.maxDevices} máy Mac</div></div><button class="btn btn-gold btn-sm copy-key-btn" data-key="${esc(l.licenseKey)}">Chép mã</button></div>`).join('');
+      : data.licenses.map((l) => `<div class="item-row-box"><div><div style="font-weight:700;">${esc(l.planName)} <span class="style-pill">${esc(l.status)}</span></div><div style="margin-top:4px;"><code>${esc(l.licenseKey)}</code></div><div class="muted" style="font-size:11.5px;margin-top:4px;">Tối đa ${l.maxDevices} thiết bị (Windows / macOS)</div></div><button class="btn btn-gold btn-sm copy-key-btn" data-key="${esc(l.licenseKey)}">Chép mã</button></div>`).join('');
     document.getElementById('dash-goto-plans')?.addEventListener('click', (e) => { e.preventDefault(); switchView('pricing'); });
     licBox.querySelectorAll('.copy-key-btn').forEach((b) => b.addEventListener('click', () => { navigator.clipboard?.writeText(b.dataset.key); showToast('Đã chép mã bản quyền'); }));
 
     const devBox = document.getElementById('dash-devices-list');
     devBox.innerHTML = !data.devices.length
-      ? `<div class="muted">Chưa có máy Mac nào kích hoạt mã TFTP.</div>`
-      : data.devices.map((d) => `<div class="item-row-box"><div><div style="font-weight:700;">${esc(d.deviceName)}</div><div class="muted" style="font-size:11.5px;">Key: <code>${esc(d.licenseKey)}</code></div></div><button class="btn btn-danger-outline btn-xs unbind-dev-btn" data-id="${d.id}">Gỡ máy</button></div>`).join('');
+      ? `<div class="muted">Chưa có thiết bị nào kích hoạt mã TFTP.</div>`
+      : data.devices.map((d) => {
+          const osTag = d.osPlatform === 'windows' ? 'Windows' : 'macOS';
+          const verStr = d.osVersion ? ` · ${esc(d.osVersion)}` : '';
+          return `<div class="item-row-box"><div><div style="font-weight:700;">${esc(d.deviceName)} <span class="style-pill">${osTag}</span></div><div class="muted" style="font-size:11.5px;">Key: <code>${esc(d.licenseKey)}</code>${verStr}</div></div><button class="btn btn-danger-outline btn-xs unbind-dev-btn" data-id="${d.id}">Gỡ máy</button></div>`;
+        }).join('');
     devBox.querySelectorAll('.unbind-dev-btn').forEach((b) => b.addEventListener('click', async () => { await api(`/api/licenses/devices/${b.dataset.id}`, { method: 'DELETE' }); showToast('Đã gỡ thiết bị!'); await refreshDashboard(); }));
 
     const ordersBody = document.getElementById('dash-orders-body');
@@ -3727,8 +3778,8 @@ async function refreshAdminConsole() {
       <div class="kpi-box"><div class="kpi-val">${adm.stats.usersCount}</div><div class="kpi-lbl">Thành viên</div></div>
       <div class="kpi-box"><div class="kpi-val">${adm.stats.activeLicenses}</div><div class="kpi-lbl">Bản quyền Active</div></div>
       <div class="kpi-box"><div class="kpi-val">${formatVND(adm.stats.revenueVND)}</div><div class="kpi-lbl">Tổng doanh thu</div></div>
-      <div class="kpi-box"><div class="kpi-val">${adm.stats.devicesCount}</div><div class="kpi-lbl">Máy Mac</div></div>
-      <div class="kpi-box"><div class="kpi-val">${adm.stats.downloadsCount}</div><div class="kpi-lbl">Lượt tải .zip</div></div>
+      <div class="kpi-box"><div class="kpi-val">${adm.stats.devicesCount}</div><div class="kpi-lbl">Thiết bị</div></div>
+      <div class="kpi-box"><div class="kpi-val">${adm.stats.downloadsCount}</div><div class="kpi-lbl">Lượt tải App</div></div>
     `;
     document.getElementById('admin-ota-json').value = JSON.stringify(adm.otaHudLayouts, null, 2);
     renderAdminRiotStatus(adm.riotApiStatus);
@@ -5518,12 +5569,52 @@ function applyHashRoute() {
 }
 window.addEventListener('hashchange', applyHashRoute);
 
+function initOsAdaptiveUI() {
+  const kbd = document.querySelector('.gs-kbd');
+  const railSearch = document.getElementById('rail-btn-search');
+  if (IS_WINDOWS_CLIENT) {
+    if (kbd) kbd.innerHTML = '<kbd>Ctrl</kbd><kbd>K</kbd>';
+    if (railSearch) railSearch.title = 'Tìm nhanh (Ctrl+K)';
+  }
+  const primaryUrl = `/api/releases/download?platform=${CLIENT_OS}`;
+  const altOs = IS_WINDOWS_CLIENT ? 'macos' : 'windows';
+  const altLabel = IS_WINDOWS_CLIENT ? 'Tải bản macOS (.zip)' : 'Tải bản Windows (.exe)';
+
+  const navDl = document.getElementById('nav-download-btn');
+  if (navDl) {
+    navDl.href = primaryUrl;
+    const sp = navDl.querySelector('span');
+    if (sp) sp.textContent = `Tải App ${CLIENT_OS_LABEL}`;
+    const svg = navDl.querySelector('svg');
+    if (svg && IS_WINDOWS_CLIENT) {
+      svg.innerHTML = '<path d="M3 5.5 10.5 4.4v7.1H3V5.5zm8.5-1.3L21 2.8v8.7h-9.5V4.2zM3 12.5h7.5v7.1L3 18.5v-6zm8.5 0H21v8.7l-9.5-1.4v-7.3z"/>';
+    }
+  }
+  const heroOverlayDl = document.getElementById('btn-hero-overlay-dl');
+  if (heroOverlayDl) {
+    heroOverlayDl.href = primaryUrl;
+    heroOverlayDl.textContent = `Tải Overlay ${CLIENT_OS_LABEL}`;
+  }
+  const heroDl = document.getElementById('btn-hero-download');
+  if (heroDl) heroDl.href = primaryUrl;
+  const heroDlTitle = document.getElementById('hero-dl-title');
+  if (heroDlTitle) heroDlTitle.textContent = `Tải TFTOverlay v5.5 cho ${CLIENT_OS_LABEL}`;
+  const heroAlt = document.getElementById('btn-hero-download-alt');
+  if (heroAlt) {
+    heroAlt.href = `/api/releases/download?platform=${altOs}`;
+    heroAlt.textContent = altLabel;
+  }
+  const accDl = document.getElementById('btn-account-download');
+  if (accDl) accDl.href = primaryUrl;
+}
+
 // BOOTSTRAP
 async function loadReleaseAndMeta() {
   try {
-    const rel = await api('/api/releases/latest');
-    if (rel.sizeMB > 0) document.getElementById('release-size-label').textContent = `Apple Silicon • v${rel.version} (${rel.sizeMB} MB)`;
+    const rel = await api(`/api/releases/latest?platform=${CLIENT_OS}`);
+    if (rel.sizeMB > 0) document.getElementById('release-size-label').textContent = `${rel.arch} • v${rel.version} (${rel.sizeMB} MB)`;
     if (rel.sha256) document.getElementById('release-sha-pill').textContent = `SHA-256: ${rel.sha256.slice(0, 12)}...`;
+    else document.getElementById('release-sha-pill').textContent = `Phiên bản: ${rel.minOsVersion || CLIENT_OS_LABEL}`;
     document.getElementById('release-dl-count').textContent = `${rel.downloadCount} lượt tải`;
   } catch { /* ignore */ }
 
@@ -5562,6 +5653,7 @@ async function loadReleaseAndMeta() {
 }
 
 async function bootstrap() {
+  initOsAdaptiveUI();
   await Promise.all([loadPlans(), loadReleaseAndMeta(), loadRecentLookupsBar()]);
   try { state.user = (await api('/api/auth/me')).user; } catch { state.user = null; }
   await refreshSessionUI();

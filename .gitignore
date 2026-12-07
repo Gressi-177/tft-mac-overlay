@@ -6,4 +6,10 @@ DerivedData/
 .swiftpm/
 /dist/
 *.log
-web/data/*.sqlite*
+web/data/
+plans/
+desktop/node_modules/
+desktop/src-tauri/target/
+desktop/src-tauri/resources/models/*
+desktop/src-tauri/resources/seeds/
+desktop/ui/vendor/
