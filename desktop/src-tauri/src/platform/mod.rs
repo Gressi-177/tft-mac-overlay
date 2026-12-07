@@ -2,10 +2,13 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 
+pub mod window_bridge;
 #[cfg(windows)]
 pub mod windows;
 #[cfg(windows)]
 pub mod windows_sys;
+#[cfg(target_os = "macos")]
+pub mod macos;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -91,13 +94,18 @@ pub fn current_platform() -> &'static dyn PlatformOverlay {
     &windows::WINDOWS_PLATFORM
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn current_platform() -> &'static dyn PlatformOverlay {
+    &macos::MACOS_PLATFORM
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub struct StubPlatform;
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 static STUB_PLATFORM: StubPlatform = StubPlatform;
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 impl PlatformOverlay for StubPlatform {
     fn apply_overlay_styles(&self, _hwnd: isize, _n: bool, _c: bool) -> Result<(), String> {
         Ok(())
@@ -127,7 +135,7 @@ impl PlatformOverlay for StubPlatform {
         "unknown".into()
     }
     fn os_platform(&self) -> &'static str {
-        "macos"
+        "unknown"
     }
     fn app_data_dir(&self) -> PathBuf {
         std::env::temp_dir().join("TFTOverlay")
@@ -144,7 +152,7 @@ impl PlatformOverlay for StubPlatform {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn current_platform() -> &'static dyn PlatformOverlay {
     &STUB_PLATFORM
 }

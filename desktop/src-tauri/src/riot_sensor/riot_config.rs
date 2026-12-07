@@ -9,11 +9,28 @@ pub fn read_ui_scale(persisted_settings: &Path, game_cfg: &Path) -> i32 {
         }
     }
     if let Ok(raw) = fs::read_to_string(game_cfg) {
-        if let Some(scale) = parse_game_cfg_scale(&raw) {
+        if let Some(scale) = parse_game_cfg_scale(&raw).or_else(|| parse_macos_user_settings_scale(&raw)) {
             return scale;
         }
     }
     100
+}
+
+pub fn parse_macos_user_settings_scale(raw: &str) -> Option<i32> {
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if let Some((k, v)) = trimmed.split_once('=') {
+            if k.trim().eq_ignore_ascii_case("UIScale") {
+                if let Ok(f) = v.trim().parse::<f64>() {
+                    if f.is_finite() && f > 0.0 {
+                        let pct = if f <= 3.0 { f * 100.0 } else { f };
+                        return Some(pct.round().clamp(10.0, 200.0) as i32);
+                    }
+                }
+            }
+        }
+    }
+    None
 }
 
 pub fn parse_persisted_settings_scale(raw: &str) -> Option<i32> {
@@ -29,7 +46,9 @@ pub fn parse_persisted_settings_scale(raw: &str) -> Option<i32> {
                 let k = item.get("name").and_then(|v| v.as_str()).unwrap_or("");
                 if k == "GlobalScale" || k == "HUDScale" {
                     if let Some(f) = parse_num_str(item.get("value")?) {
-                        return Some((f * 100.0).round().clamp(10.0, 200.0) as i32);
+                        if f.is_finite() && f > 0.0 {
+                            return Some((f * 100.0).round().clamp(10.0, 200.0) as i32);
+                        }
                     }
                 }
             }
@@ -51,7 +70,9 @@ pub fn parse_game_cfg_scale(raw: &str) -> Option<i32> {
             let key = k.trim();
             if key == "GlobalScale" || key == "HUDScale" {
                 if let Ok(f) = v.trim().parse::<f64>() {
-                    return Some((f * 100.0).round().clamp(10.0, 200.0) as i32);
+                    if f.is_finite() && f > 0.0 {
+                        return Some((f * 100.0).round().clamp(10.0, 200.0) as i32);
+                    }
                 }
             }
         }
@@ -76,5 +97,7 @@ mod tests {
         assert_eq!(parse_persisted_settings_scale(json), Some(75));
         let cfg = "[General]\nWidth=1920\n[HUD]\nHUDScale=0.80\n";
         assert_eq!(parse_game_cfg_scale(cfg), Some(80));
+        let ini = "[/Script/TFT.TFTGameUserSettings]\nUIScale=0.85\n";
+        assert_eq!(parse_macos_user_settings_scale(ini), Some(85));
     }
 }

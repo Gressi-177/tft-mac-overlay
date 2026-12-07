@@ -52,7 +52,7 @@ pub fn run() {
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
             app.manage(state);
 
-            apply_native_window_styles(&app.handle());
+            platform::window_bridge::apply_native_window_styles(&app.handle());
             setup_tray(&app.handle());
             hotkey_manager::register_hotkeys(&app.handle());
             spawn_riot_sensor_loop(app.handle().clone());
@@ -121,24 +121,7 @@ fn run_cli_verify_demo() {
     }
 }
 
-fn apply_native_window_styles(app: &tauri::AppHandle) {
-    let platform = current_platform();
-    if let Some(dock) = app.get_webview_window("top-dock") {
-        #[cfg(windows)]
-        if let Ok(hwnd) = dock.hwnd() { let _ = platform.apply_overlay_styles(hwnd.0 as isize, true, true); }
-    }
-    if let Some(palette) = app.get_webview_window("quick-palette") {
-        #[cfg(windows)]
-        if let Ok(hwnd) = palette.hwnd() { let _ = platform.apply_overlay_styles(hwnd.0 as isize, false, true); }
-    }
-    if let Some(ar) = app.get_webview_window("spatial-ar") {
-        #[cfg(windows)]
-        if let Ok(hwnd) = ar.hwnd() {
-            let _ = platform.apply_overlay_styles(hwnd.0 as isize, true, true);
-            let _ = platform.set_ghost_mode(hwnd.0 as isize, true);
-        }
-    }
-}
+pub use platform::window_bridge::apply_win_ghost_mode;
 
 fn setup_tray(app: &tauri::AppHandle) {
     let Ok(show_dock) = MenuItem::with_id(app, "toggle-dock", "Hiện / Ẩn Top Dock (Alt+T)", true, None::<&str>) else { return; };

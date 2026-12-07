@@ -8,6 +8,10 @@ pub mod scan_coordinator;
 pub mod umg_simulator;
 #[cfg(windows)]
 pub mod wgc_stream;
+#[cfg(target_os = "macos")]
+pub mod apple_vision_ocr;
+#[cfg(target_os = "macos")]
+pub mod sck_stream;
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;

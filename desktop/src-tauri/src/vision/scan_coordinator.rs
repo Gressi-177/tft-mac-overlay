@@ -136,16 +136,18 @@ pub fn sync_spatial_ar_window(app: &AppHandle, game: Option<&GameWindowBounds>) 
     }
 
     if let Some(bounds) = game {
-        let _ = ar.set_position(Position::Physical(PhysicalPosition::new(bounds.x, bounds.y)));
-        let _ = ar.set_size(Size::Physical(PhysicalSize::new(
-            bounds.width.max(1) as u32,
-            bounds.height.max(1) as u32,
-        )));
+        #[cfg(target_os = "macos")]
+        {
+            let _ = ar.set_position(Position::Logical(tauri::LogicalPosition::new(bounds.x as f64, bounds.y as f64)));
+            let _ = ar.set_size(Size::Logical(tauri::LogicalSize::new(bounds.width.max(1) as f64, bounds.height.max(1) as f64)));
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = ar.set_position(Position::Physical(PhysicalPosition::new(bounds.x, bounds.y)));
+            let _ = ar.set_size(Size::Physical(PhysicalSize::new(bounds.width.max(1) as u32, bounds.height.max(1) as u32)));
+        }
     }
-    #[cfg(windows)]
-    if let Ok(hwnd) = ar.hwnd() {
-        let _ = current_platform().set_ghost_mode(hwnd.0 as isize, !calibration);
-    }
+    crate::apply_win_ghost_mode(&ar, !calibration);
     let _ = ar.show();
 }
 

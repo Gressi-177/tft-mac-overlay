@@ -39,10 +39,7 @@ pub fn register_hotkeys(app: &AppHandle) {
         let state = app.state::<AppState>();
         let next = state.toggle_ghost_mode();
         if let Some(win) = app.get_webview_window("top-dock") {
-            #[cfg(windows)]
-            if let Ok(hwnd) = win.hwnd() {
-                let _ = current_platform().set_ghost_mode(hwnd.0 as isize, next);
-            }
+            crate::apply_win_ghost_mode(&win, next);
         }
         let _ = app.emit("ghost-mode-changed", serde_json::json!({ "enabled": next }));
     });

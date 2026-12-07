@@ -74,10 +74,7 @@ pub fn set_top_dock_expanded(app: AppHandle, expanded: bool) -> Result<(), Strin
 pub fn set_ghost_mode_cmd(app: AppHandle, state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
     state.ghost_mode.store(enabled, std::sync::atomic::Ordering::SeqCst);
     if let Some(win) = app.get_webview_window("top-dock") {
-        #[cfg(windows)]
-        if let Ok(hwnd) = win.hwnd() {
-            current_platform().set_ghost_mode(hwnd.0 as isize, enabled)?;
-        }
+        crate::apply_win_ghost_mode(&win, enabled);
     }
     let _ = app.emit("ghost-mode-changed", serde_json::json!({ "enabled": enabled }));
     Ok(())

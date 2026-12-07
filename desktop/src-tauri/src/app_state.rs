@@ -9,9 +9,9 @@ use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 struct NoopCapturer;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 impl FrameCapturer for NoopCapturer {
     fn capture_hwnd(&self, _hwnd: isize, _max_w: u32) -> Result<crate::vision::BgraFrame, String> {
         Err("Capture adapter unavailable on this OS".into())
@@ -49,7 +49,9 @@ impl AppState {
         };
         #[cfg(windows)]
         let frame_capturer: Arc<dyn FrameCapturer> = Arc::new(crate::vision::wgc_stream::WindowsFrameCapturer);
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        let frame_capturer: Arc<dyn FrameCapturer> = Arc::new(crate::vision::sck_stream::MacosFrameCapturer);
+        #[cfg(not(any(windows, target_os = "macos")))]
         let frame_capturer: Arc<dyn FrameCapturer> = Arc::new(NoopCapturer);
 
         Ok(Self {
