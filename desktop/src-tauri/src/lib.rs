@@ -1,12 +1,14 @@
 pub mod app_state;
 pub mod commands;
+pub mod commands_vision;
 pub mod deep_link;
 pub mod hotkey_manager;
 pub mod platform;
 pub mod riot_sensor;
 pub mod storage;
+pub mod vision;
 
-use app_state::{ensure_meta_hub_window, AppState};
+use app_state::{ensure_demo_simulator_window, ensure_meta_hub_window, AppState};
 use platform::current_platform;
 use riot_sensor::collect_sensor_snapshot;
 use storage::meta_sync;
@@ -17,8 +19,14 @@ use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{Emitter, Manager};
+use vision::resolve_models_dir;
 
 pub fn run() {
+    if std::env::args().any(|a| a == "--verify-demo") {
+        run_cli_verify_demo();
+        return;
+    }
+
     let platform = current_platform();
     let db_path = platform.app_data_dir().join("tft_local.sqlite");
     let db = Arc::new(SqliteDb::open(db_path).expect("open sqlite db"));
@@ -36,10 +44,11 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(move |app| {
             let res_dir = app.path().resource_dir().ok();
-            let seeds_dir = resolve_seeds_dir(res_dir);
+            let seeds_dir = resolve_seeds_dir(res_dir.clone());
+            let models_dir = resolve_models_dir(res_dir);
             let _ = hydrate_from_seed_dir(&db, &seeds_dir);
 
-            let state = AppState::new(Arc::clone(&db), seeds_dir, default_server.clone())
+            let state = AppState::new(Arc::clone(&db), seeds_dir, models_dir, default_server.clone())
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
             app.manage(state);
 
@@ -47,6 +56,7 @@ pub fn run() {
             setup_tray(&app.handle());
             hotkey_manager::register_hotkeys(&app.handle());
             spawn_riot_sensor_loop(app.handle().clone());
+            vision::scan_coordinator::spawn_vision_loop(app.handle().clone());
             let verify_db = Arc::clone(&db);
             tauri::async_runtime::spawn(async move {
                 let _ = storage::license_repo::verify_saved_license(&verify_db, current_platform()).await;
@@ -78,25 +88,48 @@ pub fn run() {
             commands::save_user_playbook,
             commands::remove_user_playbook,
             commands::save_hud_calibration,
-            commands::get_cloud_player_stats_url
+            commands::get_cloud_player_stats_url,
+            commands_vision::set_augment_ar_active,
+            commands_vision::trigger_manual_scan,
+            commands_vision::open_demo_simulator,
+            commands_vision::run_demo_scenario_ocr
         ])
         .run(tauri::generate_context!())
         .expect("error running TFTOverlay Tauri app");
+}
+
+fn run_cli_verify_demo() {
+    #[cfg(windows)]
+    {
+        let models_dir = resolve_models_dir(None);
+        match vision::umg_simulator::run_headless_demo_verification(&models_dir) {
+            Ok(report) => {
+                println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default());
+                let ok = report.get("ok").and_then(|v| v.as_bool()).unwrap_or(false);
+                std::process::exit(if ok { 0 } else { 1 });
+            }
+            Err(err) => {
+                eprintln!("verify-demo failed: {err}");
+                std::process::exit(1);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        eprintln!("--verify-demo requires Windows GDI renderer");
+        std::process::exit(1);
+    }
 }
 
 fn apply_native_window_styles(app: &tauri::AppHandle) {
     let platform = current_platform();
     if let Some(dock) = app.get_webview_window("top-dock") {
         #[cfg(windows)]
-        if let Ok(hwnd) = dock.hwnd() {
-            let _ = platform.apply_overlay_styles(hwnd.0 as isize, true, true);
-        }
+        if let Ok(hwnd) = dock.hwnd() { let _ = platform.apply_overlay_styles(hwnd.0 as isize, true, true); }
     }
     if let Some(palette) = app.get_webview_window("quick-palette") {
         #[cfg(windows)]
-        if let Ok(hwnd) = palette.hwnd() {
-            let _ = platform.apply_overlay_styles(hwnd.0 as isize, false, true);
-        }
+        if let Ok(hwnd) = palette.hwnd() { let _ = platform.apply_overlay_styles(hwnd.0 as isize, false, true); }
     }
     if let Some(ar) = app.get_webview_window("spatial-ar") {
         #[cfg(windows)]
@@ -111,8 +144,9 @@ fn setup_tray(app: &tauri::AppHandle) {
     let Ok(show_dock) = MenuItem::with_id(app, "toggle-dock", "Hiện / Ẩn Top Dock (Alt+T)", true, None::<&str>) else { return; };
     let Ok(open_hub) = MenuItem::with_id(app, "open-hub", "Mở Meta Hub (Alt+M)", true, None::<&str>) else { return; };
     let Ok(open_pal) = MenuItem::with_id(app, "open-palette", "Tìm nhanh Spotlight (Alt+K)", true, None::<&str>) else { return; };
+    let Ok(open_demo) = MenuItem::with_id(app, "open-demo", "Demo Simulator OCR", true, None::<&str>) else { return; };
     let Ok(quit) = MenuItem::with_id(app, "quit", "Thoát TFTOverlay", true, None::<&str>) else { return; };
-    let Ok(menu) = Menu::with_items(app, &[&show_dock, &open_hub, &open_pal, &quit]) else { return; };
+    let Ok(menu) = Menu::with_items(app, &[&show_dock, &open_hub, &open_pal, &open_demo, &quit]) else { return; };
 
     let mut builder = TrayIconBuilder::new().menu(&menu).on_menu_event(|app, ev| match ev.id.as_ref() {
         "toggle-dock" => {
@@ -121,6 +155,7 @@ fn setup_tray(app: &tauri::AppHandle) {
             }
         }
         "open-hub" => { let _ = ensure_meta_hub_window(app); }
+        "open-demo" => { let _ = ensure_demo_simulator_window(app); }
         "open-palette" => {
             app.state::<AppState>().capture_foreground_before_palette();
             if let Some(win) = app.get_webview_window("quick-palette") {
@@ -132,9 +167,7 @@ fn setup_tray(app: &tauri::AppHandle) {
         "quit" => app.exit(0),
         _ => {}
     });
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
-    }
+    if let Some(icon) = app.default_window_icon() { builder = builder.icon(icon.clone()); }
     let _ = builder.build(app);
 }
 
@@ -147,9 +180,7 @@ fn spawn_riot_sensor_loop(app: tauri::AppHandle) {
             let candidates = current_platform().riot_paths().lockfile_candidates;
             let lcu_status = state.lcu_client.poll_status(&candidates).await;
             let snap = collect_sensor_snapshot(&state.lcu_client, lcu_status, ());
-            if let Ok(mut guard) = state.latest_sensor.lock() {
-                *guard = snap.clone();
-            }
+            if let Ok(mut guard) = state.latest_sensor.lock() { *guard = snap.clone(); }
             let _ = app.emit("riot-sensor-update", &snap);
         }
     });

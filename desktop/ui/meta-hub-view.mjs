@@ -12,7 +12,18 @@ async function init() {
     invokeCmd('get_overlay_flags'),
     invokeCmd('get_entitlement')
   ]);
-  Object.assign(state, { bundle, sensor, flags, entitlement, metaIndex: createMetaIndex(bundle.snapshot) });
+  Object.assign(state, {
+    bundle,
+    sensor,
+    flags,
+    entitlement,
+    metaIndex: createMetaIndex({
+      snapshot: bundle.snapshot,
+      curatedPlaybooks: bundle.curatedPlaybooks,
+      academySeed: bundle.academy,
+      extras: bundle.extras
+    })
+  });
   tabsEl.addEventListener('click', (ev) => {
     const btn = ev.target.closest('[data-tab]');
     if (!btn) return;

@@ -36,7 +36,12 @@ async function init() {
     invokeCmd('get_entitlement')
   ]);
   state.bundle = bundle;
-  state.metaIndex = createMetaIndex(bundle.snapshot);
+  state.metaIndex = createMetaIndex({
+    snapshot: bundle.snapshot,
+    curatedPlaybooks: bundle.curatedPlaybooks,
+    academySeed: bundle.academy,
+    extras: bundle.extras
+  });
   state.sensor = sensor;
   state.entitlement = entitlement;
   state.pinnedCompId = flags.pinnedCompId || bundle.snapshot?.comps?.[0]?.id || null;

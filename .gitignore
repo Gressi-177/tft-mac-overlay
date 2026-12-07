@@ -10,6 +10,6 @@ web/data/*.sqlite*
 plans/
 desktop/node_modules/
 desktop/src-tauri/target/
-desktop/src-tauri/resources/models/*.onnx
+desktop/src-tauri/resources/models/*
 desktop/src-tauri/resources/seeds/
 desktop/ui/vendor/

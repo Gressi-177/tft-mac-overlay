@@ -45,7 +45,7 @@
       {
         "label": "spatial-ar",
         "title": "TFTOverlay Spatial AR",
-        "url": "top-dock.html?mode=ar-placeholder",
+        "url": "spatial-ar.html",
         "width": 1280,
         "height": 720,
         "x": 0,
@@ -69,7 +69,8 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "resources/seeds/*.json": "seeds/"
+      "resources/seeds/*.json": "seeds/",
+      "resources/models/*": "models/"
     },
     "windows": {
       "webviewInstallMode": {

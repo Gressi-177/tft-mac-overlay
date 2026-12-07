@@ -18,6 +18,7 @@ pub fn register_hotkeys(app: &AppHandle) {
     });
 
     bind_shortcut(app, gs, "Alt+S", |app| {
+        app.state::<AppState>().request_manual_scan();
         let _ = app.emit("manual-scan-requested", serde_json::json!({ "source": "hotkey" }));
     });
 
@@ -49,6 +50,8 @@ pub fn register_hotkeys(app: &AppHandle) {
     bind_shortcut(app, gs, "Alt+C", |app| {
         let state = app.state::<AppState>();
         let next = state.toggle_calibration_mode();
+        let game = current_platform().locate_game_window();
+        crate::vision::scan_coordinator::sync_spatial_ar_window(app, game.as_ref());
         let _ = app.emit("calibration-mode-changed", serde_json::json!({ "enabled": next }));
     });
 
