@@ -136,19 +136,38 @@ struct DemoSimulatorView: View {
                     ForEach(Array(current.augments.prefix(3).enumerated()), id: \.offset) { idx, augName in
                         let cx = winW * 0.5 + CGFloat(TFTSpatialLayout.augmentSlotCenterOffsets1080[idx]) * scale
                         let cy = winH * 0.5 + 3 * scale
-                        VStack(spacing: 22 * scale) {
-                            RoundedRectangle(cornerRadius: 10 * scale)
-                                .fill(Color.purple.opacity(0.35))
-                                .frame(width: 82 * scale, height: 82 * scale)
+                        let icons = ["sparkles", "book.closed.fill", "theatermasks.fill"]
+                        VStack(spacing: 20 * scale) {
+                            ZStack {
+                                HexagonShape()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [Color(red: 0.42, green: 0.25, blue: 0.78), Color(red: 0.14, green: 0.48, blue: 0.76)],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                                    .overlay(HexagonShape().stroke(Color(red: 0.96, green: 0.78, blue: 0.34).opacity(0.9), lineWidth: 2))
+                                    .frame(width: 92 * scale, height: 102 * scale)
+                                Image(systemName: icons[idx % icons.count])
+                                    .font(.system(size: 34 * scale, weight: .bold))
+                                    .foregroundColor(.white)
+                            }
                             Text(augName)
                                 .font(.system(size: 24 * scale, weight: .bold))
                                 .foregroundColor(.white)
                                 .multilineTextAlignment(.center)
-                                .padding(.horizontal, 12 * scale)
+                                .padding(.horizontal, 14 * scale)
                         }
                         .frame(width: 336 * scale, height: 510 * scale)
-                        .background(Color(red: 0.14, green: 0.17, blue: 0.26))
-                        .overlay(RoundedRectangle(cornerRadius: 12 * scale).stroke(Color.yellow.opacity(0.55), lineWidth: 2))
+                        .background(
+                            LinearGradient(
+                                colors: [Color(red: 0.08, green: 0.10, blue: 0.17), Color(red: 0.05, green: 0.06, blue: 0.10)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .overlay(RoundedRectangle(cornerRadius: 12 * scale).stroke(Color(red: 0.85, green: 0.68, blue: 0.28).opacity(0.65), lineWidth: 1.8))
                         .cornerRadius(12 * scale)
                         .position(x: cx, y: cy)
                     }
@@ -243,7 +262,16 @@ struct DemoSimulatorView: View {
                     let cx = winW * 0.5 + CGFloat(TFTSpatialLayout.shopSlotCenterOffsets1080[idx]) * scale
                     let cy = winH - 82 * scale
                     VStack(spacing: 0) {
-                        Spacer()
+                        ZStack {
+                            LinearGradient(
+                                colors: [Color(red: 0.12, green: 0.16, blue: 0.28), Color(red: 0.08, green: 0.10, blue: 0.17)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            HexagonShape()
+                                .stroke(Color(red: 0.35, green: 0.62, blue: 0.95).opacity(0.35), lineWidth: 1.5)
+                                .frame(width: 58 * scale, height: 64 * scale)
+                        }
                         HStack {
                             Text(uName)
                                 .font(.system(size: 19 * scale, weight: .bold))
@@ -253,11 +281,11 @@ struct DemoSimulatorView: View {
                         }
                         .padding(.vertical, 5 * scale)
                         .frame(maxWidth: .infinity)
-                        .background(Color.black.opacity(0.84))
+                        .background(Color.black.opacity(0.88))
                     }
                     .frame(width: 192 * scale, height: 148 * scale)
-                    .background(Color(red: 0.16, green: 0.22, blue: 0.34))
-                    .overlay(RoundedRectangle(cornerRadius: 8 * scale).stroke(Color.cyan.opacity(0.45), lineWidth: 1.5))
+                    .background(Color(red: 0.10, green: 0.13, blue: 0.22))
+                    .overlay(RoundedRectangle(cornerRadius: 8 * scale).stroke(Color(red: 0.38, green: 0.72, blue: 0.95).opacity(0.45), lineWidth: 1.5))
                     .cornerRadius(8 * scale)
                     .position(x: cx, y: cy)
                 }

@@ -65,7 +65,7 @@
           <svg class="gs-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
           </svg>
-          <input type="search" id="global-search" placeholder="Tìm đội hình, tướng, hoặc RiotID#VN2 (vd SSC MeoM3o#3636)..." autocomplete="off" />
+          <input type="search" id="global-search" placeholder="Tìm đội hình, tướng, trang bị, hoặc RiotID (vd SSC Inusaki#giang)..." autocomplete="off" />
           <span class="gs-kbd"><kbd>⌘</kbd><kbd>K</kbd></span>
           <div class="global-search-popover hidden" id="global-search-popover"></div>
         </div>
@@ -255,7 +255,13 @@
             </button>
           </div>
 
-          <button class="btn btn-gold btn-sm" id="btn-recommend-comp" type="button">Gợi Ý Bài Cho Tôi</button>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div class="filter-pills" id="comps-view-layout" role="group" aria-label="Kiểu hiển thị đội hình">
+              <button class="pill active" data-layout="list" type="button">☰ Dòng Chiến Thuật</button>
+              <button class="pill" data-layout="grid" type="button">⊞ Bậc Tier</button>
+            </div>
+            <button class="btn btn-gold btn-sm" id="btn-recommend-comp" type="button">Gợi Ý Bài Cho Tôi</button>
+          </div>
         </div>
 
         <!-- Inline Quick Recommender Drawer (Recommend Me a Comp) -->
@@ -658,8 +664,9 @@
             <div class="pl-capsule-divider" aria-hidden="true"></div>
             <div class="pl-capsule-input-wrap">
               <svg class="pl-capsule-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input type="text" id="pl-search-input" class="pl-capsule-input" placeholder="Nhập Tên Riot#TAG (VD: Amodess#DTV, SSC MeoM3o#3636, IS GIN#NPH)..." autocomplete="off" />
+              <input type="text" id="pl-search-input" class="pl-capsule-input" placeholder="Nhập Tên Riot#TAG (VD: SSC Inusaki#giang, IS GIN#NPH, SSC MeoM3o#3636)..." autocomplete="off" />
               <button type="button" class="pl-capsule-clear hidden" id="pl-search-clear" title="Xóa ô tìm kiếm">✕</button>
+              <div class="pl-autocomplete-popover hidden" id="pl-autocomplete-popover" role="listbox"></div>
             </div>
             <button type="submit" class="btn btn-gold pl-capsule-submit" id="pl-search-submit">Tra Cứu</button>
           </form>
@@ -678,7 +685,7 @@
 
         <div id="pl-pane-leaderboard" class="pl-pane hidden">
           <div class="moba-filter-bar" style="margin-bottom:14px;">
-            <div class="filter-bar-left">
+            <div class="filter-bar-left" style="flex-wrap:wrap;gap:8px;">
               <span class="micro-label" style="margin:0;">MÁY CHỦ:</span>
               <div class="tier-seg-group" id="lb-region-pills">
                 <button class="seg-btn active" data-region="VN2">VN2</button>
@@ -687,10 +694,28 @@
                 <button class="seg-btn" data-region="SG2">SG2</button>
                 <button class="seg-btn" data-region="NA1">NA1</button>
                 <button class="seg-btn" data-region="EUW1">EUW1</button>
+                <button class="seg-btn" data-region="JP1">JP1</button>
+                <button class="seg-btn" data-region="OC1">OC1</button>
               </div>
+              <div class="tier-seg-group" id="lb-scope-pills" role="group" aria-label="Phạm vi thống kê BXH">
+                <button class="seg-btn active" data-lbscope="season" type="button">Toàn Mùa 19</button>
+                <button class="seg-btn" data-lbscope="patch" type="button">Patch 19.1b</button>
+              </div>
+              <div class="tier-seg-group" id="lb-tier-pills" role="group" aria-label="Lọc bậc xếp hạng">
+                <button class="seg-btn active" data-lbtier="all" type="button">Tất cả</button>
+                <button class="seg-btn" data-lbtier="CHALLENGER" type="button">Thách Đấu</button>
+                <button class="seg-btn" data-lbtier="GRANDMASTER" type="button">Đại Cao Thủ</button>
+                <button class="seg-btn" data-lbtier="MASTER" type="button">Cao Thủ</button>
+              </div>
+              <select id="lb-sort-select" class="moba-select" aria-label="Sắp xếp BXH">
+                <option value="rank">Sắp: Hạng · Điểm LP ↓</option>
+                <option value="top4">Sắp: Tỉ lệ Top 4% ↓</option>
+                <option value="win">Sắp: Tỉ lệ Thắng% ↓</option>
+                <option value="games">Sắp: Số trận ↓</option>
+              </select>
               <div class="input-icon-wrap">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <input type="search" id="lb-filter-input" class="moba-input" placeholder="Lọc cao thủ hoặc tướng tủ..." style="width:220px;" />
+                <input type="search" id="lb-filter-input" class="moba-input" placeholder="Lọc cao thủ hoặc tướng tủ..." style="width:210px;" />
               </div>
             </div>
             <div class="filter-bar-right">
@@ -706,20 +731,21 @@
               <table>
                 <thead>
                   <tr>
-                    <th>#</th>
-                    <th>Người chơi</th>
-                    <th>Bậc &amp; LP</th>
-                    <th>Số trận</th>
-                    <th>Top 4%</th>
-                    <th>Thắng%</th>
-                    <th>Tướng đánh nhiều nhất</th>
-                    <th>Thao tác</th>
+                    <th>Hạng</th>
+                    <th>Kỳ Thủ</th>
+                    <th>Bậc &amp; Điểm LP</th>
+                    <th>Phong Độ (Trận · T4 · Thắng)</th>
+                    <th>Tỉ Lệ Top 4</th>
+                    <th>Vô Địch</th>
+                    <th>Tướng Tủ Mùa 19</th>
+                    <th>Thao Tác</th>
                   </tr>
                 </thead>
                 <tbody id="lb-table-body"></tbody>
               </table>
             </div>
           </div>
+          <div id="lb-pagination-bar" class="lb-pagination-bar"></div>
         </div>
 
         <div id="pl-pane-lobby" class="pl-pane hidden">
@@ -727,12 +753,12 @@
             <div class="section-head-row" style="margin-bottom:10px;">
               <div>
                 <h3 style="margin:0;">Soi Nhanh 8 Nhà Trước Trận (Lobby Multi-Search)</h3>
-                <p class="muted" style="margin:4px 0 0;font-size:12.5px;">Dán danh sách Riot ID từng dòng (hoặc App Mac v5.0 tự đẩy trực tiếp từ <code>TFT.log</code> ngay khi vào màn hình tải trận) để phát hiện trước nhà OTP tranh bài.</p>
+                <p class="muted" style="margin:4px 0 0;font-size:12.5px;">Dán danh sách Riot ID từng dòng hoặc đoạn chat sảnh Riot (hoặc App Mac tự đẩy trực tiếp từ <code>TFT.log</code> khi vào trận) để phát hiện trước nhà OTP tranh bài.</p>
               </div>
-              <button class="btn btn-dark btn-xs" id="btn-fill-sample-lobby">Điền mẫu 4 nhà VN2</button>
+              <button class="btn btn-dark btn-xs" id="btn-fill-sample-lobby">Điền mẫu 4 cao thủ Mùa 19</button>
             </div>
             <div class="lobby-scout-input-row">
-              <textarea id="lobby-multi-textarea" rows="4" class="moba-input pl-lobby-textarea" placeholder="Mỗi dòng 1 Riot ID hoặc dán đoạn chat phòng, VD:&#10;Amodess#DTV&#10;SSC MeoM3o#3636&#10;Bà Bướm#2008"></textarea>
+              <textarea id="lobby-multi-textarea" rows="4" class="moba-input pl-lobby-textarea" placeholder="Mỗi dòng 1 Riot ID hoặc dán đoạn chat phòng, VD:&#10;SSC Inusaki#giang&#10;IS GIN#NPH&#10;toi se tro lai#2311&#10;SSC MeoM3o#3636"></textarea>
               <div style="display:flex;flex-direction:column;gap:8px;min-width:190px;">
                 <div class="pl-select-wrap" style="border:1px solid var(--border);border-radius:6px;background:var(--card);">
                   <select id="lobby-multi-region" class="pl-region-select" style="width:100%;">
@@ -741,6 +767,9 @@
                     <option value="TW2">TW2 · Đài Loan</option>
                     <option value="SG2">SG2 · Đông Nam Á</option>
                     <option value="NA1">NA1 · Bắc Mỹ</option>
+                    <option value="EUW1">EUW1 · Tây Âu</option>
+                    <option value="JP1">JP1 · Nhật Bản</option>
+                    <option value="OC1">OC1 · Châu Đại Dương</option>
                   </select>
                   <svg class="pl-select-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
                 </div>
@@ -773,6 +802,10 @@
         <div id="db-pane-bis" class="db-pane hidden">
           <div class="moba-filter-bar" style="margin-bottom:12px;">
             <div class="filter-bar-left">
+              <div class="filter-pills" id="bis-view-mode">
+                <button class="pill active" data-bismode="hexgrid" type="button">Lưới Tướng Theo Giá</button>
+                <button class="pill" data-bismode="cards" type="button">Thẻ 4 Lớp Chi Tiết</button>
+              </div>
               <input type="search" id="bis-search" class="moba-input" placeholder="Tìm tên tướng hoặc trang bị BIS..." />
               <div class="tier-seg-group" id="bis-cost-filters">
                 <button class="seg-btn active" data-biscost="all">Tất cả</button>
@@ -783,9 +816,9 @@
                 <button class="seg-btn" data-biscost="5">5v+</button>
               </div>
             </div>
-            <span class="muted" style="font-size:12px;">4 lớp chuẩn Thách Đấu: Đúc Chuẩn · Linh Hoạt · Đập Ánh Sáng · Ornn</span>
+            <span class="muted" style="font-size:12px;">Bấm vào lục giác tướng để soi full 4 tầng BIS &amp; Conditional Δ</span>
           </div>
-          <div id="bis-grid" class="bis-cards-grid"></div>
+          <div id="bis-grid" class="bis-cost-bands"></div>
         </div>
 
         <div id="db-pane-units" class="db-pane">
@@ -826,22 +859,24 @@
           <div class="moba-filter-bar" style="margin-bottom:12px;">
             <div class="filter-bar-left">
               <div class="filter-pills" id="items-view-mode">
-                <button class="pill active" data-itemmode="list">Danh Sách Chi Tiết</button>
-                <button class="pill" data-itemmode="matrix">Ma Trận Ghép Đồ 10×10</button>
+                <button class="pill active" data-itemmode="swimlanes" type="button">Bậc Tier Pro</button>
+                <button class="pill" data-itemmode="list" type="button">Bảng Thống Kê</button>
+                <button class="pill" data-itemmode="matrix" type="button">Ma Trận 10×10</button>
               </div>
               <input type="search" id="items-search" class="moba-input" placeholder="Tìm tên trang bị..." />
-                <div class="filter-pills" id="items-cat-filters">
-                  <button class="pill active" data-cat="all">Tất cả</button>
-                  <button class="pill" data-cat="Trang Bị Ghép">Đồ Ghép</button>
-                  <button class="pill" data-cat="Ánh Sáng">Ánh Sáng</button>
-                  <button class="pill" data-cat="Ấn Tộc Hệ">Ấn Tộc Hệ</button>
-                  <button class="pill" data-cat="Tạo Tác Ornn">Tạo Tác Ornn</button>
-                </div>
+              <div class="filter-pills" id="items-cat-filters">
+                <button class="pill active" data-cat="all">Tất cả</button>
+                <button class="pill" data-cat="Trang Bị Ghép">Đồ Ghép</button>
+                <button class="pill" data-cat="Ánh Sáng">Ánh Sáng</button>
+                <button class="pill" data-cat="Ấn Tộc Hệ">Ấn Tộc Hệ</button>
+                <button class="pill" data-cat="Tạo Tác Ornn">Tạo Tác Ornn</button>
+              </div>
             </div>
           </div>
           <div id="items-list-wrap">
             <div class="component-selector-bar" id="items-component-bar"></div>
-            <div class="table-wrap moba-card">
+            <div id="items-swimlanes-wrap"></div>
+            <div id="items-table-wrap" class="table-wrap moba-card hidden">
               <table class="meta-table">
                 <thead><tr><th>Trang bị</th><th>Công thức</th><th>Tier</th><th>TB Hạng</th><th>Top 4%</th><th>Hiệu ứng</th><th>Tướng hợp đồ</th></tr></thead>
                 <tbody id="items-tbody"></tbody>
@@ -854,6 +889,10 @@
         <div id="db-pane-augments" class="db-pane hidden">
           <div class="moba-filter-bar" style="margin-bottom:12px;">
             <div class="filter-bar-left">
+              <div class="filter-pills" id="augments-view-mode">
+                <button class="pill active" data-augmode="swimlanes" type="button">Bậc Tier Swimlane</button>
+                <button class="pill" data-augmode="cards" type="button">Thẻ Mô Tả</button>
+              </div>
               <input type="search" id="augments-search" class="moba-input" placeholder="Tìm tên lõi hoặc hiệu ứng..." />
               <div class="filter-pills" id="augments-rarity-filters">
                 <button class="pill active" data-rarity="all">Mọi bậc</button>
@@ -869,7 +908,7 @@
               </div>
             </div>
           </div>
-          <div class="augments-grid" id="augments-grid"></div>
+          <div class="tier-swimlane-stack" id="augments-grid"></div>
         </div>
 
         <div id="db-pane-artifacts" class="db-pane hidden">

@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { REPO_ROOT } from './db.mjs';
 
-export const RELEASE_VERSION = '5.4.0';
+export const RELEASE_VERSION = '5.5.0';
 const ZIP_NAME = `TFTOverlay-macOS-arm64-v${RELEASE_VERSION}.zip`;
 export const FALLBACK_RELEASE_URL =
   process.env.RELEASE_DOWNLOAD_URL ||

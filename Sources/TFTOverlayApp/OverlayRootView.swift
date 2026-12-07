@@ -295,13 +295,26 @@ public struct OverlayRootView: View {
             }
         }
         .padding(10)
-        .frame(width: 428)
+        .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
         .macGlassSurface(
             material: .hudWindow,
             cornerRadius: 12,
-            borderColor: store.isGhostMode ? UITheme.emerald.opacity(0.5) : UITheme.cardBorder
+            borderColor: store.isGhostMode ? UITheme.emerald.opacity(0.55) : UITheme.cardBorder
         )
+        .overlay(alignment: .top) {
+            LinearGradient(
+                colors: [
+                    UITheme.tierColor(activeCompTier).opacity(0.95),
+                    UITheme.tierColor(activeCompTier).opacity(0.25),
+                    .clear
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(height: 1.8)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
         .overlay(alignment: .top) {
             toastBannerView
         }
@@ -312,30 +325,16 @@ public struct OverlayRootView: View {
     private func pinnedRow1Header(step: CompStepPlan) -> some View {
         let primaryCarryApi = store.activePlaybook.carries.first?.unitApi ?? step.unitApis.last ?? "DA_19_Ahri"
         let plannerCount = max(step.unitApis.count, store.currentBuyPlan.smartPlannerUnitApis.count)
-        return HStack(spacing: 5.5) {
-            TierBadgeView(tier: activeCompTier, size: 25)
+        return HStack(spacing: 6) {
+            TierBadgeView(tier: activeCompTier, size: 26)
 
-            VStack(alignment: .leading, spacing: 1.5) {
-                HStack(spacing: 5) {
-                    Text(store.activePlaybook.title)
-                        .font(.system(size: 12.2, weight: .bold))
-                        .foregroundColor(UITheme.platinum)
-                        .shadow(color: .black.opacity(0.85), radius: 1.5)
-                        .lineLimit(1)
-
-                    if isCuratedPlaybook {
-                        Text("GIÁO ÁN")
-                            .font(.system(size: 7.5, weight: .black))
-                            .fixedSize(horizontal: true, vertical: false)
-                            .padding(.horizontal, 4.5)
-                            .padding(.vertical, 1.5)
-                            .background(UITheme.champagne.opacity(0.20))
-                            .foregroundColor(UITheme.champagne)
-                            .overlay(RoundedRectangle(cornerRadius: 3.5, style: .continuous).strokeBorder(UITheme.champagne.opacity(0.5), lineWidth: 0.6))
-                            .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
-                    }
-                    PatchTrendPill(trend: activePatchTrend, compact: true)
-                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(store.activePlaybook.title)
+                    .font(.system(size: 12.6, weight: .bold))
+                    .foregroundColor(UITheme.platinum)
+                    .shadow(color: .black.opacity(0.85), radius: 1.5)
+                    .lineLimit(1)
+                    .layoutPriority(1)
 
                 HStack(spacing: 4) {
                     Circle()
@@ -360,14 +359,27 @@ public struct OverlayRootView: View {
                         }
                     } else {
                         Text("\(store.activePlaybook.playstyle.rawValue) · \(UITheme.cleanText(step.rollAction))")
-                            .font(.system(size: 9.5, weight: .medium))
+                            .font(.system(size: 9.4, weight: .medium))
                             .foregroundColor(rollColor(for: step.rollTone))
                             .lineLimit(1)
                     }
+
+                    if isCuratedPlaybook {
+                        Text("GIÁO ÁN")
+                            .font(.system(size: 7.2, weight: .black))
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(UITheme.champagne.opacity(0.18))
+                            .foregroundColor(UITheme.champagne)
+                            .overlay(RoundedRectangle(cornerRadius: 3.5, style: .continuous).strokeBorder(UITheme.champagne.opacity(0.45), lineWidth: 0.6))
+                            .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                    }
+                    PatchTrendPill(trend: activePatchTrend, compact: true)
                 }
             }
 
-            Spacer(minLength: 2)
+            Spacer(minLength: 4)
 
             HStack(spacing: 0) {
                 Button(action: { store.copySmartTeamCode() }) {
@@ -378,8 +390,8 @@ public struct OverlayRootView: View {
                             .font(.system(size: 9.5, weight: .bold))
                             .fixedSize(horizontal: true, vertical: false)
                     }
-                    .padding(.leading, 7)
-                    .padding(.trailing, 5)
+                    .padding(.leading, 6.5)
+                    .padding(.trailing, 4.5)
                     .padding(.vertical, 4.5)
                 }
                 .buttonStyle(.plain)
@@ -410,7 +422,7 @@ public struct OverlayRootView: View {
                 } label: {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 7.5, weight: .bold))
-                        .frame(width: 15, height: 22)
+                        .frame(width: 14, height: 22)
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
@@ -428,18 +440,36 @@ public struct OverlayRootView: View {
                 MacToolbarIconButton(symbol: "magnifyingglass", helpText: "Tra nhanh Tướng / Đồ / Nổ Hũ (⌥K)") {
                     store.toggleQuickSearch()
                 }
-                MacToolbarIconButton(symbol: "globe", helpText: "Mở Web Tra Cứu trực tuyến") {
-                    store.openWebPortal()
-                }
                 MacToolbarIconButton(symbol: "macwindow", helpText: "Mở Kho Đội Hình Lớn (⌥M)") {
                     store.openHub(section: 1)
                 }
-                MacToolbarIconButton(symbol: store.isGhostMode ? "hand.raised.slash.fill" : "hand.raised.slash", isActive: store.isGhostMode, activeColor: UITheme.emerald, helpText: "Xuyên chuột Panel (⌥G)") {
-                    store.toggleGhostMode()
+                Menu {
+                    Button(store.isGhostMode ? "✓ Đang bật Xuyên chuột (⌥G)" : "Bật Xuyên chuột (⌥G)") {
+                        store.toggleGhostMode()
+                    }
+                    Button("Mở Web Tra Cứu trực tuyến") {
+                        store.openWebPortal()
+                    }
+                    Divider()
+                    Button("Cài đặt Overlay...") {
+                        showSettingsPopover = true
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(store.isGhostMode ? UITheme.emerald : .white.opacity(0.78))
+                        .frame(width: 24, height: 24)
+                        .background(store.isGhostMode ? UITheme.emerald.opacity(0.16) : Color.white.opacity(0.055))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(store.isGhostMode ? UITheme.emerald.opacity(0.45) : Color.white.opacity(0.07), lineWidth: 0.6)
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
-                MacToolbarIconButton(symbol: "slider.horizontal.3", helpText: "Cài đặt") {
-                    showSettingsPopover.toggle()
-                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Xuyên chuột (⌥G), Web Portal & Cài đặt")
                 .popover(isPresented: $showSettingsPopover, arrowEdge: .bottom) {
                     OverlaySettingsPopover(store: store, showSettingsPopover: $showSettingsPopover)
                 }
@@ -453,9 +483,9 @@ public struct OverlayRootView: View {
         .background(alignment: .leading) {
             CachedSplashBannerView(
                 apiName: primaryCarryApi,
-                bannerWidth: 220,
-                bannerHeight: 40,
-                bannerOpacity: 0.28,
+                bannerWidth: 260,
+                bannerHeight: 42,
+                bannerOpacity: 0.30,
                 cornerRadius: 8
             )
         }
@@ -1350,7 +1380,7 @@ public struct OverlayRootView: View {
         }
 
         return VStack(alignment: .leading, spacing: 7) {
-            MacSearchField("Tìm giáo án, tên đội hình, tướng...", text: $compSearchQuery, width: 404)
+            MacSearchField("Tìm giáo án, tên đội hình, tướng...", text: $compSearchQuery, width: 436)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
@@ -2120,9 +2150,12 @@ private struct Board4x7SectionView: View {
             uniquingKeysWith: { first, _ in first }
         )
         let newUnitSet = Set(step.transitionInApis)
-        let avatarSz: CGFloat = 34
-        let hexH: CGFloat = (avatarSz * 1.12).rounded()
+        let avatarSz: CGFloat = 42
+        let hexH: CGFloat = 47
         let cellW: CGFloat = 46
+        let cellH: CGFloat = 52
+        let hexSpacing: CGFloat = 4
+        let staggerOffset: CGFloat = (cellW + hexSpacing) * 0.5
 
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 4) {
@@ -2159,9 +2192,9 @@ private struct Board4x7SectionView: View {
                 .help("Đảo ngược trái ↔ phải bàn cờ 4×7 để xếp né góc đối thủ")
             }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 ForEach(0..<4, id: \.self) { r in
-                    HStack(spacing: 3) {
+                    HStack(spacing: hexSpacing) {
                         ForEach(0..<7, id: \.self) { c in
                             if let p = cellMap[r * 7 + c], let u = store.db.unitsByApi[p.unitApi] {
                                 let items = OverlayRootView.resolveStepUnitItems(
@@ -2175,43 +2208,40 @@ private struct Board4x7SectionView: View {
                                 let isNewlyAdded = newUnitSet.contains(u.apiName)
                                 let isThreeStar = isRerollComp && (carrySet.contains(u.apiName) || (u.cost <= 3 && !(holderItemsMap[u.apiName]?.isEmpty ?? true)))
 
-                                VisualUnitTile(
+                                BoardHexCellView(
                                     unit: u,
-                                    itemNamesVI: items,
+                                    itemsVI: items,
                                     db: store.db,
-                                    isInShop: inShop || isNewlyAdded,
-                                    highlightLabel: inShop ? "MUA" : "+MỚI",
-                                    avatarSize: avatarSz,
-                                    showName: true,
-                                    isThreeStar: isThreeStar
+                                    isInShop: inShop,
+                                    isNewlyAdded: isNewlyAdded,
+                                    isThreeStar: isThreeStar,
+                                    hexWidth: avatarSz,
+                                    hexHeight: hexH
                                 )
-                                .frame(width: cellW)
+                                .frame(width: cellW, height: cellH)
                             } else {
-                                VStack(spacing: 1) {
-                                    HexagonShape()
-                                        .fill(
-                                            LinearGradient(colors: [UITheme.sidebarBg.opacity(0.95), UITheme.bgDark.opacity(0.8)], startPoint: .top, endPoint: .bottom)
-                                        )
-                                        .overlay(
-                                            HexagonShape()
-                                                .strokeBorder(UITheme.cardBorder, lineWidth: 1.0)
-                                        )
-                                        .overlay(
-                                            HexagonShape()
-                                                .inset(by: 1.5)
-                                                .strokeBorder(Color.white.opacity(0.05), lineWidth: 0.6)
-                                        )
-                                        .frame(width: avatarSz, height: hexH)
-                                    Text(" ")
-                                        .font(.system(size: 8))
-                                }
-                                .frame(width: cellW)
+                                HexagonShape()
+                                    .fill(
+                                        LinearGradient(colors: [UITheme.sidebarBg.opacity(0.95), UITheme.bgDark.opacity(0.82)], startPoint: .top, endPoint: .bottom)
+                                    )
+                                    .overlay(
+                                        HexagonShape()
+                                            .strokeBorder(UITheme.cardBorder, lineWidth: 1.0)
+                                    )
+                                    .overlay(
+                                        HexagonShape()
+                                            .inset(by: 1.6)
+                                            .strokeBorder(Color.white.opacity(0.05), lineWidth: 0.6)
+                                    )
+                                    .frame(width: avatarSz, height: hexH)
+                                    .frame(width: cellW, height: cellH)
                             }
                         }
                     }
-                    .padding(.leading, r % 2 == 1 ? 14 : 0)
+                    .padding(.leading, r % 2 == 1 ? staggerOffset : 0)
                 }
             }
+            .padding(.vertical, 3)
         }
     }
 
@@ -2226,6 +2256,113 @@ private struct Board4x7SectionView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Compact Fixed-Size Pointy-Top Hexagon Cell for the 4×7 Honeycomb Arena.
+private struct BoardHexCellView: View {
+    let unit: UnitRecord
+    let itemsVI: [String]
+    let db: MetaDatabase
+    let isInShop: Bool
+    let isNewlyAdded: Bool
+    let isThreeStar: Bool
+    let hexWidth: CGFloat
+    let hexHeight: CGFloat
+
+    var body: some View {
+        let shape = HexagonShape()
+        let ringColor: Color = isInShop || isNewlyAdded
+            ? UITheme.emerald
+            : (isThreeStar ? UITheme.champagne : UITheme.costColor(unit.cost).opacity(0.95))
+
+        ZStack(alignment: .center) {
+            ZStack(alignment: .bottom) {
+                CachedRemoteImage(
+                    url: MetaDatabase.cdnUnitURL(apiName: unit.apiName),
+                    fallbackText: unit.nameVI,
+                    fallbackColor: UITheme.costColor(unit.cost),
+                    size: hexHeight,
+                    cornerRadius: 0
+                )
+                .frame(width: hexWidth, height: hexHeight)
+                .clipShape(shape)
+
+                LinearGradient(
+                    colors: [.clear, Color.black.opacity(0.92)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: itemsVI.isEmpty ? 18 : 25)
+                .clipShape(shape)
+
+                Text(unit.nameVI)
+                    .font(.system(size: 7.4, weight: .bold))
+                    .foregroundColor(.white)
+                    .shadow(color: .black, radius: 1.5)
+                    .lineLimit(1)
+                    .padding(.horizontal, 4)
+                    .padding(.bottom, itemsVI.isEmpty ? 5 : 13)
+            }
+            .frame(width: hexWidth, height: hexHeight)
+            .clipShape(shape)
+            .background(shape.fill(UITheme.cardBg))
+            .overlay(shape.inset(by: 1.8).strokeBorder(UITheme.bgDark.opacity(0.95), lineWidth: 0.7))
+            .overlay(shape.strokeBorder(ringColor, lineWidth: (isInShop || isThreeStar) ? 2.1 : 1.7))
+
+            if isThreeStar {
+                Text("★★★")
+                    .font(.system(size: 6.5, weight: .black))
+                    .foregroundColor(UITheme.champagne)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 0.5)
+                    .background(UITheme.bgDark.opacity(0.95))
+                    .overlay(Capsule().strokeBorder(UITheme.champagne.opacity(0.75), lineWidth: 0.5))
+                    .clipShape(Capsule())
+                    .offset(y: -(hexHeight * 0.48))
+            }
+
+            if isInShop || isNewlyAdded {
+                Text(isInShop ? "MUA" : "+MỚI")
+                    .font(.system(size: 6.5, weight: .black))
+                    .foregroundColor(UITheme.bgDark)
+                    .padding(.horizontal, 3.5)
+                    .padding(.vertical, 1)
+                    .background(UITheme.emerald)
+                    .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                    .offset(x: hexWidth * 0.24, y: -(hexHeight * 0.34))
+            } else if unit.isUnlockable {
+                Image(systemName: "lock.open.fill")
+                    .font(.system(size: 6.5, weight: .bold))
+                    .foregroundColor(UITheme.champagne)
+                    .padding(2.5)
+                    .background(UITheme.bgDark.opacity(0.92))
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5))
+                    .clipShape(Circle())
+                    .offset(x: hexWidth * 0.30, y: -(hexHeight * 0.32))
+            }
+
+            if !itemsVI.isEmpty {
+                HStack(spacing: 1.2) {
+                    ForEach(Array(itemsVI.prefix(3).enumerated()), id: \.offset) { _, itName in
+                        CachedRemoteImage(
+                            url: db.itemIconURL(forNameVI: itName),
+                            fallbackText: itName,
+                            fallbackColor: UITheme.champagne,
+                            size: 12,
+                            cornerRadius: 2.5
+                        )
+                        .overlay(RoundedRectangle(cornerRadius: 2.5).stroke(UITheme.bgDark, lineWidth: 0.7))
+                    }
+                }
+                .padding(.horizontal, 1.5)
+                .padding(.vertical, 1)
+                .background(UITheme.bgDark.opacity(0.92))
+                .cornerRadius(3.5)
+                .offset(y: hexHeight * 0.44)
+            }
+        }
+        .help("\(unit.nameVI) (\(unit.cost)v) • \(unit.traitsVI.joined(separator: ", "))\(itemsVI.isEmpty ? "" : "\nĐồ: \(itemsVI.joined(separator: ", "))")")
     }
 }
 

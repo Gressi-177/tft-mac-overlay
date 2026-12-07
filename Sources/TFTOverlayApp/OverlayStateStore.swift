@@ -63,7 +63,10 @@ public final class OverlayStateStore: ObservableObject {
     @Published public var postGameHistory: [PostGameReport]
     @Published public private(set) var matchAnalyticsSummary: MatchAnalyticsSummary
     @Published public private(set) var personalStatsProfile: PersonalStatsProfile
+    @Published public private(set) var recentPersonalStatsProfile: PersonalStatsProfile
     @Published public var preferredRiotName: String = ""
+    @Published public var personalSyncedRiotProfile: CloudPlayerProfile? = nil
+    @Published public var isSyncingPersonalRiot: Bool = false
     @Published public var currentMatchTimeline: [MatchRoundSample] = []
     @Published public var detectedRegion: String = "VN2"
     @Published public var isScoutingLobby: Bool = false
@@ -77,6 +80,7 @@ public final class OverlayStateStore: ObservableObject {
     @Published public var isLoadingPlayerProfile: Bool = false
     @Published public var isLoadingLeaderboard: Bool = false
     @Published public var playerLookupError: String? = nil
+    @Published public var playerLeaderboardError: String? = nil
 
     // Cloud Licensing, Freemium Gate & Rolldown Math State
     @Published public var licenseStatus: LicenseStatus? = nil
@@ -149,7 +153,8 @@ public final class OverlayStateStore: ObservableObject {
         let history = PostGameAnalyzer.loadHistory()
         self.postGameHistory = history
         self.matchAnalyticsSummary = PostGameAnalyzer.analyticsSummary()
-        self.personalStatsProfile = PostGameAnalyzer.personalProfile(from: history, limit: 20)
+        self.personalStatsProfile = PostGameAnalyzer.personalProfile(from: history, limit: nil)
+        self.recentPersonalStatsProfile = PostGameAnalyzer.personalProfile(from: history, limit: 20)
         self.lastEoGGameId = history.first?.id
         self.proTrialState = ProTrialQuotaStore.load()
         if let savedLic = CloudLicenseClient.loadSaved() {
@@ -657,12 +662,14 @@ public final class OverlayStateStore: ObservableObject {
 
         Task { [weak self] in
             guard let self else { return }
+            let metaDb = await MainActor.run { self.db }
             do {
                 let prof = try await LivePlayerCloudClient.lookupPlayer(
                     region: reg,
                     riotId: cleanId,
                     serverURL: base,
-                    forceRefresh: forceRefresh
+                    forceRefresh: forceRefresh,
+                    db: metaDb
                 )
                 await MainActor.run {
                     self.playerLookupProfile = prof
@@ -677,9 +684,10 @@ public final class OverlayStateStore: ObservableObject {
         }
     }
 
-    public func loadLeaderboardInHub(region: String? = nil) {
+    public func loadLeaderboardInHub(region: String? = nil, forceRefresh: Bool = false) {
         let reg = (region ?? playerLookupRegion).uppercased()
         playerLookupRegion = reg
+        playerLeaderboardError = nil
         isLoadingLeaderboard = true
         let base = cloudServerURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "http://tftoverlay.189.31.41.118.sslip.io"
@@ -687,13 +695,22 @@ public final class OverlayStateStore: ObservableObject {
 
         Task { [weak self] in
             guard let self else { return }
-            if let lb = try? await LivePlayerCloudClient.fetchLeaderboard(region: reg, limit: 40, serverURL: base) {
+            let metaDb = await MainActor.run { self.db }
+            do {
+                let lb = try await LivePlayerCloudClient.fetchLeaderboard(
+                    region: reg,
+                    limit: 80,
+                    serverURL: base,
+                    forceRefresh: forceRefresh,
+                    db: metaDb
+                )
                 await MainActor.run {
                     self.playerLeaderboard = lb
                     self.isLoadingLeaderboard = false
                 }
-            } else {
+            } catch {
                 await MainActor.run {
+                    self.playerLeaderboardError = error.localizedDescription
                     self.isLoadingLeaderboard = false
                 }
             }
@@ -787,11 +804,13 @@ public final class OverlayStateStore: ObservableObject {
 
         Task { [weak self] in
             guard let self else { return }
+            let metaDb = await MainActor.run { self.db }
             do {
                 let scouted = try await LivePlayerCloudClient.scoutLobby(
                     region: snap.region,
                     players: snap.opponents,
-                    serverURL: base
+                    serverURL: base,
+                    db: metaDb
                 )
                 await MainActor.run {
                     var updated = self.opponentEntries
@@ -830,13 +849,56 @@ public final class OverlayStateStore: ObservableObject {
         }
     }
 
+    public func syncPersonalRiotSeasonProfile(forceRefresh: Bool = false) {
+        let candidateName = preferredRiotName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetRiotId: String = {
+            if candidateName.contains("#") { return candidateName }
+            if let fromHist = postGameHistory.first(where: { $0.playerName.contains("#") })?.playerName {
+                return fromHist
+            }
+            return candidateName
+        }()
+        guard !targetRiotId.isEmpty else {
+            showToast("Hãy nhập Riot ID (VD: Tên#TAG) trong tab Tra cứu hoặc Cài đặt trước")
+            return
+        }
+        isSyncingPersonalRiot = true
+        let reg = detectedRegion
+        let base = cloudServerURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "http://tftoverlay.189.31.41.118.sslip.io"
+            : cloudServerURL
+        Task { [weak self] in
+            guard let self else { return }
+            let metaDb = await MainActor.run { self.db }
+            do {
+                let prof = try await LivePlayerCloudClient.lookupPlayer(
+                    region: reg,
+                    riotId: targetRiotId,
+                    serverURL: base,
+                    forceRefresh: forceRefresh,
+                    db: metaDb
+                )
+                await MainActor.run {
+                    self.personalSyncedRiotProfile = prof
+                    self.isSyncingPersonalRiot = false
+                    self.showToast("✓ Đã đồng bộ \(prof.riotId): \(prof.seasonStats.games) trận Mùa 19")
+                }
+            } catch {
+                await MainActor.run {
+                    self.isSyncingPersonalRiot = false
+                    self.showToast("Không đồng bộ được Riot ID: \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
     public func pushPostGameProfileToWeb(report: PostGameReport? = nil) async {
         guard !isSyncingWebGPI else { return }
         isSyncingWebGPI = true
         defer { isSyncingWebGPI = false }
 
         let targetReport = report ?? postGameHistory.first
-        let profile = PostGameAnalyzer.personalProfile(from: postGameHistory, limit: 20)
+        let profile = PostGameAnalyzer.personalProfile(from: postGameHistory, limit: nil)
         let cleanBase = cloudServerURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "http://tftoverlay.189.31.41.118.sslip.io"
             : cloudServerURL.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -998,7 +1060,8 @@ public final class OverlayStateStore: ObservableObject {
 
     private func refreshPostGameCaches() {
         matchAnalyticsSummary = PostGameAnalyzer.analyticsSummary()
-        personalStatsProfile = PostGameAnalyzer.personalProfile(from: postGameHistory, limit: 20)
+        personalStatsProfile = PostGameAnalyzer.personalProfile(from: postGameHistory, limit: nil)
+        recentPersonalStatsProfile = PostGameAnalyzer.personalProfile(from: postGameHistory, limit: 20)
     }
 
     private func checkPostGameStatsIfNeededSilent() {

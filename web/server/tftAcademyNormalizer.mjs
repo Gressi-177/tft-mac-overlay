@@ -145,11 +145,13 @@ function synthesizeStageNotesVI(guide, { earlyHolders, maxCapSwaps, altBuilds, u
   const augPriorityVI = (guide.augmentTypes || []).map((t) => AUG_CAT_VI[t] || t).join(' › ');
 
   const itemHolder = earlyHolders.find((h) => h.itemsVI.length > 0) || earlyHolders[0];
-  const holderNames = earlyHolders.map((h) => unitByApi.get(h.holderApi)?.nameVI).filter(Boolean);
-  const finalCarries = (guide.finalComp || [])
-    .filter((u) => (u.items || []).length >= 2 || u.apiName === guide.mainChampion?.apiName)
-    .map((u) => unitByApi.get(u.apiName)?.nameVI)
-    .filter(Boolean);
+  const holderNames = [...new Set(earlyHolders.map((h) => unitByApi.get(h.holderApi)?.nameVI).filter(Boolean))];
+  const finalCarries = [...new Set(
+    (guide.finalComp || [])
+      .filter((u) => (u.items || []).length >= 2 || u.apiName === guide.mainChampion?.apiName)
+      .map((u) => unitByApi.get(u.apiName)?.nameVI)
+      .filter(Boolean)
+  )];
   const mainCarryName = unitByApi.get(guide.mainChampion?.apiName)?.nameVI || finalCarries[0] || 'chủ lực chính';
   const holderLine = itemHolder
     ? `${unitByApi.get(itemHolder.holderApi)?.nameVI || itemHolder.holderApi}${itemHolder.itemsVI.length ? ` cầm ${itemHolder.itemsVI.slice(0, 2).join(' + ')}` : ''}`
@@ -195,9 +197,14 @@ function synthesizeStageNotesVI(guide, { earlyHolders, maxCapSwaps, altBuilds, u
   if (maxCapSwaps.length > 0) {
     const capText = maxCapSwaps.slice(0, 2).map((sw) => {
       const toNm = unitByApi.get(sw.toUnitApi)?.nameVI || sw.toUnitApi;
-      if (sw.fromUnitApis.length > 0) {
-        const fromNm = sw.fromUnitApis.map((a) => unitByApi.get(a)?.nameVI || a).join('/');
-        return `bỏ ${fromNm} ➔ thay ${toNm}`;
+      const fromNames = [...new Set(
+        sw.fromUnitApis
+          .filter((a) => a !== sw.toUnitApi)
+          .map((a) => unitByApi.get(a)?.nameVI || a)
+          .filter((nm) => nm && nm !== toNm)
+      )];
+      if (fromNames.length > 0) {
+        return `bỏ ${fromNames.join('/')} ➔ thay ${toNm}`;
       }
       return `lên Cấp 9 kẹp ${toNm}`;
     }).join(', ');
@@ -368,9 +375,11 @@ export function buildTFTAcademySeedPayload({
     const seenCapTo = new Set();
     for (const cap of [...(g.maxCap || []), ...(g.levelUpUnits || [])]) {
       if (!cap?.apiName || !unitByApi.has(cap.apiName)) continue;
-      const fromUnitApis = (cap.predecessors || []).filter(
-        (p) => p && !String(p).startsWith('TFT_Flex') && unitByApi.has(p)
-      );
+      const fromUnitApis = [...new Set(
+        (cap.predecessors || []).filter(
+          (p) => p && p !== cap.apiName && !String(p).startsWith('TFT_Flex') && unitByApi.has(p)
+        )
+      )];
       const swapKey = `${cap.apiName}:${fromUnitApis.join(',')}`;
       if (seenCapTo.has(swapKey)) continue;
       seenCapTo.add(swapKey);

@@ -240,11 +240,15 @@ public struct VisualUnitTile: View {
                     shape.fill(UITheme.cardBg)
                 )
                 .overlay(
+                    shape.inset(by: 1.9)
+                        .strokeBorder(UITheme.bgDark.opacity(0.95), lineWidth: 0.8)
+                )
+                .overlay(
                     shape.strokeBorder(
                         isInShop
                             ? UITheme.emerald
-                            : (isThreeStar ? UITheme.champagne : UITheme.costColor(unit.cost).opacity(0.92)),
-                        lineWidth: isInShop ? 2.4 : (isThreeStar ? 2.0 : 1.7)
+                            : (isThreeStar ? UITheme.champagne : UITheme.costColor(unit.cost).opacity(0.95)),
+                        lineWidth: isInShop ? 2.4 : (isThreeStar ? 2.1 : 1.8)
                     )
                 )
 

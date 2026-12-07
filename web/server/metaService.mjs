@@ -48,6 +48,21 @@ function augmentIconUrl(apiName) {
   return `https://cdn.metatft.com/file/metatft/augments/${String(apiName).toLowerCase()}.png`;
 }
 
+/**
+ * Strips unfilled Riot DataDragon template placeholders and orphaned season tags
+ * so tooltips never display raw tokens like `{Augment.Variant...}`.
+ */
+function sanitizeGameDescVI(raw) {
+  return String(raw || '')
+    .replace(/\{[A-Za-z0-9_.]+\}/g, '')
+    .replace(/\s*Tactician's Crown Bước Vào Arcane,?\s*2025/gi, '')
+    .replace(/\s*Khi còn hơn Máu,/g, ' Khi còn >50% Máu,')
+    .replace(/\s*Khi còn dưới Máu,/g, ' Khi còn <50% Máu,')
+    .replace(/\s+\./g, '.')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 const TREND_LABEL_VI = {
   stable: null,
   new: 'MỚI',
@@ -236,7 +251,8 @@ function buildLookups(raw, academy = {}) {
     itemByApi.set(c.apiName, cObj);
     itemByNameVI.set(c.nameVI, cObj);
   }
-  for (const it of raw.items || []) {
+  for (const rawIt of raw.items || []) {
+    const it = rawIt.descVI ? { ...rawIt, descVI: sanitizeGameDescVI(rawIt.descVI) } : rawIt;
     itemByApi.set(it.apiName, it);
     const isRad = String(it.apiName).toLowerCase().includes('radiant');
     if (isRad) {
@@ -647,7 +663,7 @@ function mapCompRecord(comp, lookups, extras, allAugments = [], { includeSteps =
     tier: aug.tier,
     rarity: aug.rarity,
     rounds: aug.rounds || ['2-1'],
-    descVI: aug.descVI || '',
+    descVI: sanitizeGameDescVI(aug.descVI),
     iconUrl: augmentIconUrl(aug.apiName)
   });
 
@@ -1046,6 +1062,34 @@ function buildOrLoadBundle(db = null) {
         };
       });
 
+    const bisHoldersByItemNameVI = new Map();
+    const sortedUnitsForHolders = units
+      .slice()
+      .sort((a, b) => (b.cost - a.cost) || (a.avgPlacement - b.avgPlacement));
+    for (const u of sortedUnitsForHolders) {
+      if (!u.curatedBIS) continue;
+      const itemGroups = [
+        ...(u.curatedBIS.coreCraftables || []),
+        ...(u.curatedBIS.flexCraftables || []),
+        ...(u.curatedBIS.radiants || []),
+        ...(u.curatedBIS.artifacts || []),
+        ...(u.curatedBIS.emblems || [])
+      ];
+      for (const bi of itemGroups) {
+        if (!bi?.nameVI) continue;
+        if (!bisHoldersByItemNameVI.has(bi.nameVI)) bisHoldersByItemNameVI.set(bi.nameVI, []);
+        const list = bisHoldersByItemNameVI.get(bi.nameVI);
+        if (list.length < 5 && !list.some((x) => x.apiName === u.apiName)) {
+          list.push({
+            apiName: u.apiName,
+            nameVI: u.nameVI,
+            cost: u.cost || 4,
+            iconUrl: u.iconUrl
+          });
+        }
+      }
+    }
+
     const items = (raw.items || [])
       .slice()
       .sort((a, b) => (a.avgPlacement || 9) - (b.avgPlacement || 9))
@@ -1057,6 +1101,18 @@ function buildOrLoadBundle(db = null) {
               ? 'Ấn Tộc Hệ'
               : (lowApi.includes('radiant') ? 'Ánh Sáng' : (it.category || 'Đồ Hoàn Chỉnh')));
         const proEntry = academy?.itemProTiers?.[it.apiName] || null;
+        const explicitHolders = (it.topHoldersVI || []).slice(0, 5).map((holderName) => {
+          const hu = lookups.unitByNameVI.get(holderName);
+          return {
+            apiName: hu?.apiName || '',
+            nameVI: holderName,
+            cost: hu?.cost || 4,
+            iconUrl: hu ? unitIconUrl(hu.apiName) : null
+          };
+        });
+        const topHolders = explicitHolders.length
+          ? explicitHolders
+          : (bisHoldersByItemNameVI.get(it.nameVI) || []).slice(0, 5);
         return {
           apiName: it.apiName,
           nameVI: it.nameVI,
@@ -1066,18 +1122,10 @@ function buildOrLoadBundle(db = null) {
           avgPlacement: it.avgPlacement || 4.3,
           winRate: it.winRate || 12.5,
           top4Rate: it.top4Rate || 52.0,
-          descVI: it.descVI || '',
+          descVI: sanitizeGameDescVI(it.descVI),
           compositionVI: it.compositionVI || [],
           recipe: resolveRecipe(it, lookups.itemByNameVI),
-          topHolders: (it.topHoldersVI || []).slice(0, 5).map((holderName) => {
-            const hu = lookups.unitByNameVI.get(holderName);
-            return {
-              apiName: hu?.apiName || '',
-              nameVI: holderName,
-              cost: hu?.cost || 4,
-              iconUrl: hu ? unitIconUrl(hu.apiName) : null
-            };
-          }),
+          topHolders,
           iconUrl: itemIconUrl(it.apiName)
         };
       });
@@ -1109,7 +1157,7 @@ function buildOrLoadBundle(db = null) {
         tier: a.tier || 'B',
         stageTiers: academy?.augmentStageTiers?.[a.apiName] || {},
         rounds: a.rounds || ['2-1', '3-2', '4-2'],
-        descVI: a.descVI || '',
+        descVI: sanitizeGameDescVI(a.descVI),
         tags: a.tags || [],
         iconUrl: augmentIconUrl(a.apiName)
       }));

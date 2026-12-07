@@ -34,6 +34,8 @@ import {
   saveRiotTxtToken,
   lookupPlayerProfile,
   getRegionalLeaderboard,
+  getMatchDetail,
+  getFeaturedRegionalPlayers,
   scoutLiveLobby,
   getRecentLookups
 } from './playerService.mjs';
@@ -185,9 +187,11 @@ export function createAppServer({ dbPath, fetchImpl = globalThis.fetch } = {}) {
       // 1b. Player Lookup, Regional Leaderboards & Live Lobby Scouting
       if (method === 'GET' && pathname === '/api/players/recent') {
         const limit = Number(url.searchParams.get('limit') || 8);
+        const region = url.searchParams.get('region') || 'VN2';
         return sendJSON(res, 200, {
           regions: Object.values(REGION_CONFIGS).map((r) => ({ region: r.region, defaultTag: r.defaultTag, labelVI: r.labelVI })),
           recent: getRecentLookups(db, limit),
+          featured: getFeaturedRegionalPlayers(db, region, 6),
           riotStatus: {
             configured: getRiotApiStatus(db).configured,
             activeEngine: getRiotApiStatus(db).activeEngine
@@ -197,7 +201,7 @@ export function createAppServer({ dbPath, fetchImpl = globalThis.fetch } = {}) {
 
       if (method === 'GET' && pathname === '/api/players/leaderboard') {
         const region = url.searchParams.get('region') || 'VN2';
-        const limit = Number(url.searchParams.get('limit') || 60);
+        const limit = Number(url.searchParams.get('limit') || 150);
         const forceRefresh = url.searchParams.get('refresh') === '1';
         try {
           const lb = await getRegionalLeaderboard(db, { region, limit, forceRefresh, fetchImpl });
@@ -218,6 +222,18 @@ export function createAppServer({ dbPath, fetchImpl = globalThis.fetch } = {}) {
           return sendJSON(res, 200, prof);
         } catch (err) {
           return sendJSON(res, err?.status || 502, { error: err?.message || 'Không tra cứu được hồ sơ người chơi.' });
+        }
+      }
+
+      if (method === 'GET' && pathname === '/api/players/match') {
+        const region = url.searchParams.get('region') || 'VN2';
+        const matchId = url.searchParams.get('matchId') || '';
+        const selfRiotId = url.searchParams.get('self') || '';
+        try {
+          const detail = await getMatchDetail(db, { region, matchId, selfRiotId, fetchImpl });
+          return sendJSON(res, 200, detail);
+        } catch (err) {
+          return sendJSON(res, err?.status || 502, { error: err?.message || 'Không tải được chi tiết 8 nhà trong ván.' });
         }
       }
 

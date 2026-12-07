@@ -1,7 +1,7 @@
 {
   "source": "TFTAcademy",
   "tftSet": "TFTSet19",
-  "syncedAtISO": "2026-12-07T08:12:47.402Z",
+  "syncedAtISO": "2026-12-07T09:24:36.624Z",
   "augmentStageTiers": {
     "DA_FeelingLuckyPlus": {
       "4-2": "S",
@@ -6647,7 +6647,7 @@
         "generalVI": "Bài tình huống (cần đúng Lõi / Ấn mở đầu) · Lối đánh Fast 9 · Ưu tiên Lõi: Kinh tế › Trang bị › Giao tranh. Ưu tiên kẹp Heartsteel/Jazz hoặc bộ 9 hệ mở Smeech trước khi chốt bàn cuối. Rakan (7v): Thắng 4 giao tranh liên tiếp ở Cấp 8 trở lên / Thua 3 giao tranh liên tiếp ở Cấp 8+. Sona (7v): Tướng Collab được truyền cảm hứng 20 lần trong giao tranh người chơi..",
         "stage2VI": "Chơi chuỗi thắng hoặc ghép đồ đa dụng sớm trên Zoe cầm Quyền Trượng Thiên Thần + Mũ Thích Nghi (Kobuko, Ziggs, Zoe, Renekton).",
         "stage3VI": "Lên Cấp 6 ở 3-2, giữ cứng 50v và lấy Lõi Kinh Tế/Trang bị để bảo toàn >65 máu qua Stage 3.",
-        "stage4VI": "Nếu máu khỏe, nhịn roll ở Cấp 8 để đẩy thẳng Cấp 9 vào 4-7/5-1 xả vàng chốt dàn 5-7 vàng (Leona, Rakan, Rakan). Mở trần cuối trận: bỏ Rakan ➔ thay Nidalee."
+        "stage4VI": "Nếu máu khỏe, nhịn roll ở Cấp 8 để đẩy thẳng Cấp 9 vào 4-7/5-1 xả vàng chốt dàn 5-7 vàng (Leona, Rakan, Sona). Mở trần cuối trận: bỏ Rakan ➔ thay Nidalee."
       }
     },
     {

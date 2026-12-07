@@ -104,7 +104,7 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
             host.layoutSubtreeIfNeeded()
             let fitted = host.fittingSize
             let screenRect = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-            let w = max(428, fitted.width)
+            let w = max(460, fitted.width)
             let h = max(130, fitted.height)
 
             // Default to Top-Left so TFT's right-side 8-player HP scoreboard is never covered;

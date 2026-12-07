@@ -221,6 +221,13 @@ export function openDatabase(dbPath = resolveDatabasePath()) {
       payload_json TEXT NOT NULL,
       fetched_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS match_details_cache (
+      match_id TEXT PRIMARY KEY,
+      region TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      fetched_at TEXT NOT NULL
+    );
   `);
 
   db.liveSnapshotPath = dbPath !== ':memory:'

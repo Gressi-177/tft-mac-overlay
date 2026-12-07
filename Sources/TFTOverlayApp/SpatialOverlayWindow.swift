@@ -135,10 +135,10 @@ private struct SpatialAugmentCardOverlay: View {
     }
 
     private var headlineText: String {
-        if isTrap { return "Bẫy lõi · Né ngay (Hạng \(effTier))" }
-        if isBestPick { return "Khuyên chọn · Hạng \(effTier)" }
-        if isAvoid { return "Đổi lại · Hạng \(effTier)" }
-        return "Hạng #\(rank) · Tier \(effTier)"
+        if isTrap { return "BẪY LÕI · NÉ NGAY" }
+        if isBestPick { return "#1 KHUYÊN CHỌN" }
+        if isAvoid { return "ĐỔI LẠI" }
+        return "HẠNG #\(rank)"
     }
 
     var body: some View {
@@ -151,50 +151,66 @@ private struct SpatialAugmentCardOverlay: View {
         )
         let fontScale = CGFloat(max(0.85, min(1.32, box.uiScale)))
         let cardShape = RoundedRectangle(cornerRadius: 12 * fontScale, style: .continuous)
+        let stageLabel = store.telemetry.stage?.label ?? ""
+        let tierPillText = stageLabel.isEmpty ? effTier : "\(stageLabel) · \(effTier)"
 
         ZStack {
             if isBestPick || isTrap {
                 cardShape
                     .stroke(accentColor.opacity(0.95), lineWidth: 2.5 * fontScale)
-                    .background(cardShape.fill(accentColor.opacity(0.04)))
+                    .background(cardShape.fill(accentColor.opacity(0.045)))
                     .frame(width: box.frameWidth, height: box.frameHeight)
                     .position(x: box.frameCenterX, y: box.frameCenterY)
             }
 
             VStack(spacing: 3) {
-                VStack(alignment: .center, spacing: 2.5) {
-                    HStack(spacing: 4.5 * fontScale) {
+                VStack(alignment: .center, spacing: 3) {
+                    HStack(spacing: 5 * fontScale) {
+                        Text(tierPillText)
+                            .font(.system(size: 9.2 * fontScale, weight: .black, design: .monospaced))
+                            .foregroundColor(UITheme.bgDark)
+                            .padding(.horizontal, 5.5 * fontScale)
+                            .padding(.vertical, 1.5 * fontScale)
+                            .background(accentColor)
+                            .clipShape(RoundedRectangle(cornerRadius: 4 * fontScale, style: .continuous))
+
                         Image(systemName: symbolName)
-                            .font(.system(size: 10.5 * fontScale, weight: .semibold))
+                            .font(.system(size: 10.2 * fontScale, weight: .bold))
                             .foregroundColor(accentColor)
                         Text(headlineText)
-                            .font(.system(size: 11 * fontScale, weight: .semibold))
+                            .font(.system(size: 11 * fontScale, weight: .heavy))
                             .foregroundColor(.white)
                             .lineLimit(1)
                     }
 
                     if let statLine, !statLine.isEmpty {
                         Text(UITheme.cleanText(statLine))
-                            .font(.system(size: 9.2 * fontScale, weight: .medium, design: .monospaced))
-                            .foregroundColor(.white.opacity(0.76))
+                            .font(.system(size: 9.2 * fontScale, weight: .semibold, design: .monospaced))
+                            .foregroundColor(.white.opacity(0.80))
                             .lineLimit(1)
                     }
 
                     if let synergyNote, !synergyNote.isEmpty {
                         Text(UITheme.cleanText(synergyNote))
-                            .font(.system(size: 9.5 * fontScale, weight: .medium))
+                            .font(.system(size: 9.5 * fontScale, weight: .semibold))
                             .foregroundColor(isAvoid ? Color(red: 1.0, green: 0.65, blue: 0.65) : UITheme.emerald)
                             .lineLimit(1)
                     }
                 }
                 .padding(.horizontal, 11 * fontScale)
-                .padding(.vertical, 6 * fontScale)
-                .background(Color(red: 0.08, green: 0.08, blue: 0.095).opacity(0.96))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 9 * fontScale, style: .continuous)
-                        .strokeBorder(accentColor.opacity(0.88), lineWidth: 1.0 * fontScale)
+                .padding(.vertical, 6.5 * fontScale)
+                .background(
+                    LinearGradient(
+                        colors: [Color(red: 0.08, green: 0.095, blue: 0.145).opacity(0.98), Color(red: 0.04, green: 0.045, blue: 0.075).opacity(0.98)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 9 * fontScale, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10 * fontScale, style: .continuous)
+                        .strokeBorder(accentColor.opacity(0.90), lineWidth: 1.15 * fontScale)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 10 * fontScale, style: .continuous))
 
                 Image(systemName: "arrowtriangle.down.fill")
                     .font(.system(size: 7.5 * fontScale))

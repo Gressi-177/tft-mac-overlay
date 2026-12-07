@@ -819,6 +819,11 @@ struct TFTDomainTests {
         let profile = PostGameAnalyzer.personalProfile(from: [report!], limit: 20)
         #expect(profile.gamesCount == 1)
         #expect(profile.avgPlacement == 6.0)
+
+        let fullProfile = PostGameAnalyzer.personalProfile(from: Array(repeating: report!, count: 25))
+        #expect(fullProfile.gamesCount == 25)
+        let capped20 = PostGameAnalyzer.personalProfile(from: Array(repeating: report!, count: 25), limit: 20)
+        #expect(capped20.gamesCount == 20)
     }
 
     @Test("v5.0 LiveLobbyLogWatcher parses TFT.log self Riot ID, base64 region, 8-player lobby, and QuickSearch Name#TAG")
@@ -1043,5 +1048,114 @@ struct TFTDomainTests {
         let firstAhri = try #require(quickAhri.first(where: { $0.unitApi == "DA_19_Ahri" }))
         #expect(firstAhri.detailLines.contains(where: { $0.contains("Đồ đúc chuẩn") }))
         #expect(firstAhri.detailLines.contains(where: { $0.contains("Đập Ánh Sáng") }))
+    }
+
+    @Test("v5.5 Direct Set 19 Player Engine filters Set 18 pollution and enriches Set 19 comps & Team Planner codes")
+    func testDirectSet19PlayerEngineAndLeaderboardParser() throws {
+        let db = try MetaDatabase.loadBestAvailable()
+        let statsPayload: [String: Any] = [
+            "playerInfo": [
+                "profileIconId": 7128,
+                "name": "SSC Inusaki",
+                "tag": "giang",
+                "puuid": "mock-puuid-inusaki",
+                "rankedLeague": ["GRANDMASTER I", 478],
+                "setsRanks": [
+                    ["set": 190, "ranked": [1796600000, "GRANDMASTER I", 478, 99], "played": true]
+                ]
+            ],
+            "queueSeasonStats": [
+                "1100": ["games": 99, "avgPlace": 3.35, "top4": 71, "win": 32]
+            ],
+            "matches": [
+                [
+                    "id": "VN2_S19_1",
+                    "patch": 16240,
+                    "queueId": 1100,
+                    "lpDiff": 38,
+                    "info": [
+                        "level": 9,
+                        "lastRound": 34,
+                        "placement": 1,
+                        "units": [
+                            ["id": "DA_Jhin19", "tier": 2, "items2": ["DA_InfinityEdge", "DA_Component_RecurveBow"]],
+                            ["id": "DA_Vladimir19", "tier": 2, "items2": ["DA_WarmogsArmor"]],
+                            ["id": "DA_Thresh19", "tier": 2, "items2": []],
+                            ["id": "DA_19_Ahri", "tier": 2, "items2": []]
+                        ]
+                    ]
+                ],
+                [
+                    "id": "VN2_S18_OLD",
+                    "patch": 16220,
+                    "queueId": 1090,
+                    "info": [
+                        "level": 8,
+                        "lastRound": 29,
+                        "placement": 8,
+                        "units": [
+                            ["id": "DA_18_Kennen", "tier": 2, "items2": []]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+        let statsData = try JSONSerialization.data(withJSONObject: statsPayload)
+        let prof = try LivePlayerCloudClient.parseDirectSet19Stats2Payload(
+            jsonData: statsData,
+            region: "VN2",
+            defaultGameName: "SSC Inusaki",
+            defaultTagLine: "giang",
+            isPureSet19: true,
+            db: db
+        )
+
+        #expect(prof.schemaVer == 4)
+        #expect(prof.riotId == "SSC Inusaki#giang")
+        #expect(prof.rankShortBadge == "ĐCT 478")
+        #expect(prof.pastSetRanks?.first?.tier == "GRANDMASTER")
+        #expect(prof.pastSetRanks?.first?.shortBadge == "ĐCT 478")
+        #expect(prof.seasonStats.winRate == 32.3)
+        #expect(prof.recentStats.winRate == 100.0)
+        #expect(prof.matches.count == 1)
+        #expect((prof.matches[0].boardGold ?? 0) > 0)
+        #expect(prof.matches[0].stageLabel == "Stage 6-2")
+        #expect(prof.matches[0].lpDiff == 38)
+        #expect(prof.matches[0].units.first?.items.contains(where: { $0.nameVI == "Cung Gỗ" }) == true)
+        #expect(prof.topUnits.allSatisfy { !$0.apiName.contains("18") })
+        #expect(prof.gpi?.overall ?? 0 >= 40)
+
+        let lbJson: [String: Any] = [
+            "props": [
+                "pageProps": [
+                    "data": [
+                        "thresholds": [500, 200],
+                        "entries": [
+                            [
+                                "num": 0,
+                                "playerName": "SSC Inusaki",
+                                "tag": "giang",
+                                "rank": ["GRANDMASTER I", 478],
+                                "games": 99,
+                                "top4": 71,
+                                "won": 32,
+                                "patchGames": 25,
+                                "patchTop4": 20,
+                                "patchWon": 9,
+                                "mostPlayedUnits": ["da_smeech19", "da_19_ahri"]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+        let lbJsonStr = String(data: try JSONSerialization.data(withJSONObject: lbJson), encoding: .utf8)!
+        let htmlData = Data("<html><script id=\"__NEXT_DATA__\" type=\"application/json\">\(lbJsonStr)</script></html>".utf8)
+        let lb = try LivePlayerCloudClient.parseDirectLeaderboardNextData(htmlData: htmlData, region: "VN2", limit: 20, db: db)
+        #expect(lb.schemaVer == 4)
+        #expect(lb.thresholds == [500, 200])
+        #expect(lb.entries.first?.riotId == "SSC Inusaki#giang")
+        #expect(lb.entries.first?.patchWinRate == 36.0)
+        #expect(lb.entries.first?.topUnits.first?.nameVI == "Smeech")
     }
 }

@@ -549,3 +549,207 @@ test('v5.0 Player Lookup, Leaderboards, Lobby Scout & Admin Riot Key Dual-Provid
   assert.equal(riotTxt200.status, 200);
   assert.equal(await riotTxt200.text(), 'riot-verify-token-998877');
 });
+
+test('v5.5 Set 19 Pure Player Engine, 8-Player Match Detail API, BXH TierCounts & Chat Lobby Sanitizer', async (t) => {
+  const { dir, dbPath } = makeTempDB();
+  let matchDetailFetches = 0;
+
+  const mockStats2 = {
+    playerInfo: {
+      profileIconId: 7128,
+      name: 'SSC Inusaki',
+      region: 'vn2',
+      tag: 'giang',
+      puuid: 'puuid-inusaki',
+      localRank: [26, 0.0000372],
+      rankedLeague: ['GRANDMASTER I', 520],
+      setsRanks: [
+        { set: 190, ranked: [1796600000, 'GRANDMASTER I', 520, 99], played: true },
+        { set: 180, ranked: [1790000000, 'CHALLENGER I', 810, 220], played: true }
+      ]
+    },
+    queueSeasonStats: {
+      1100: { games: 99, avgPlace: 3.35, top4: 71, win: 32 }
+    },
+    rankHistory: [[1796600000, 'GRANDMASTER I', 520, 99], [1796580000, 'GRANDMASTER I', 478, 98]],
+    matches: [
+      {
+        id: 'VN2_SET19_1',
+        dateTime: 1796600000000,
+        duration: 2150,
+        patch: 16240,
+        queueId: 1100,
+        rankAfter: ['GRANDMASTER I', 520],
+        lpDiff: 42,
+        info: {
+          level: 9,
+          lastRound: 34,
+          placement: 1,
+          units: [
+            { id: 'DA_Jhin19', tier: 2, items2: ['DA_InfinityEdge', 'DA_Component_RecurveBow'] },
+            { id: 'DA_Vladimir19', tier: 2, items2: ['DA_WarmogsArmor'] },
+            { id: 'DA_Thresh19', tier: 2, items2: [] },
+            { id: 'DA_19_Ahri', tier: 2, items2: [] }
+          ]
+        }
+      },
+      {
+        id: 'VN2_OLD_SET18',
+        dateTime: 1793000000000,
+        duration: 1900,
+        patch: 16220,
+        queueId: 1090,
+        info: {
+          level: 8,
+          lastRound: 29,
+          placement: 7,
+          units: [{ id: 'DA_18_Kennen', tier: 2, items2: [] }]
+        }
+      }
+    ]
+  };
+
+  const mockMatch8P = {
+    id: 'VN2_SET19_1',
+    ranks: {
+      'SSC Inusaki': ['GRANDMASTER I', 520],
+      'Opponent B': ['CHALLENGER I', 740]
+    },
+    info: {
+      queueId: 1100,
+      dateTime: 1796600000000,
+      duration: 2150,
+      patch: 16240,
+      participants: Array.from({ length: 8 }, (_, idx) => ({
+        name: idx === 0 ? 'SSC Inusaki' : (idx === 1 ? 'Opponent B' : `Nhà Số ${idx + 1}`),
+        tag: idx === 0 ? 'giang' : 'VN2',
+        placement: idx + 1,
+        level: 9 - (idx > 4 ? 1 : 0),
+        lastRound: 34 - idx,
+        totalDamageToPlayers: 140 - idx * 10,
+        units: [
+          {
+            id: idx <= 1 ? 'DA_Jhin19' : 'DA_Rell19',
+            tier: 2,
+            items2: idx === 0 ? ['DA_InfinityEdge', 'DA_LastWhisper'] : []
+          }
+        ]
+      }))
+    }
+  };
+
+  const mockLeaderboardNextData = {
+    props: {
+      pageProps: {
+        data: {
+          date: '2026-12-07T10:00:00Z',
+          thresholds: [500, 200],
+          entries: [
+            { num: 0, region: 'vn2', playerName: 'SSC Inusaki', tag: 'giang', rank: ['GRANDMASTER I', 520], games: 99, top4: 71, won: 32, patchGames: 25, patchTop4: 20, patchWon: 9, mostPlayedUnits: ['DA_Jhin19'] },
+            { num: 1, region: 'vn2', playerName: 'Opponent B', tag: 'VN2', rank: ['CHALLENGER I', 740], games: 120, top4: 84, won: 30, patchGames: 40, patchTop4: 28, patchWon: 10, mostPlayedUnits: ['DA_Jhin19'] }
+          ]
+        }
+      }
+    }
+  };
+
+  const mockFetch = async (url) => {
+    const u = String(url);
+    if (u.includes('ap.tft.tools/player/stats2/vn2/SSC%20Inusaki/giang/190/1000')) {
+      return new Response(JSON.stringify(mockStats2), { status: 200 });
+    }
+    if (u.includes('ap.tft.tools/player/stats2/vn2/Opponent%20B/VN2/190/1000')) {
+      return new Response(JSON.stringify({
+        ...mockStats2,
+        playerInfo: { ...mockStats2.playerInfo, name: 'Opponent B', tag: 'VN2', puuid: 'puuid-opp-b', rankedLeague: ['CHALLENGER I', 740] }
+      }), { status: 200 });
+    }
+    if (u.includes('api.tft.tools/match/VN2_SET19_1')) {
+      matchDetailFetches += 1;
+      return new Response(JSON.stringify(mockMatch8P), { status: 200 });
+    }
+    if (u.includes('tactics.tools/leaderboards/vn')) {
+      return new Response(`<html><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(mockLeaderboardNextData)}</script></html>`, { status: 200 });
+    }
+    return new Response('Not found', { status: 404 });
+  };
+
+  const server = createAppServer({ dbPath, fetchImpl: mockFetch });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  // 1. Set 19 Pure Player Engine strips Set 18 & resolves component names + stageLabel + lpDiff + tiny topPct
+  const pRes = await fetch(`${baseUrl}/api/players/lookup?region=VN2&riotId=${encodeURIComponent('SSC Inusaki#giang')}`);
+  assert.equal(pRes.status, 200);
+  const prof = await pRes.json();
+  assert.equal(prof.schemaVer, 4);
+  assert.equal(prof.seasonStats.games, 99);
+  assert.equal(prof.seasonStats.winRate, 32.3, 'seasonStats.winRate must preserve authoritative 32/99 full-season winRate');
+  assert.equal(prof.recentStats.winRate, 100, 'recentStats.winRate reflects loaded recent matches separately');
+  assert.equal(prof.analyticsWindows.season.games, 1);
+  assert.ok(prof.pastSetRanks.length >= 2);
+  assert.equal(prof.pastSetRanks[0].tier, 'GRANDMASTER');
+  assert.equal(prof.pastSetRanks[0].shortBadge, 'ĐCT 520');
+  assert.ok(prof.tierEmblemUrl && prof.tierEmblemUrl.includes('grandmaster.png'));
+  assert.equal(prof.localRank.topPct, 0.004);
+  assert.equal(prof.archivedMatchCount, 1);
+  assert.equal(prof.matches.length, 1);
+  assert.ok(prof.matches[0].boardGold > 0);
+  assert.equal(prof.matches[0].stageLabel, 'Stage 6-2');
+  assert.equal(prof.matches[0].lpDiff, 42);
+  assert.equal(prof.matches[0].rankAfterShort, 'ĐCT 520');
+  assert.equal(prof.matches[0].canLoadParticipants, true);
+  assert.ok(prof.matches[0].units[0].items.some((it) => it.nameVI === 'Cung Gỗ'));
+  assert.ok(!prof.topUnits.some((u) => u.apiName.includes('18')));
+
+  // 2. 8-Player Match Detail API + SQLite cache
+  const mRes1 = await fetch(`${baseUrl}/api/players/match?region=VN2&matchId=VN2_SET19_1&self=${encodeURIComponent('SSC Inusaki#giang')}`);
+  assert.equal(mRes1.status, 200);
+  const det1 = await mRes1.json();
+  assert.equal(det1.participants.length, 8);
+  assert.equal(det1.participants[0].isMe, true);
+  assert.equal(det1.participants[1].rankShortBadge, 'TĐ 740');
+  assert.ok(det1.participants[1].contestedUnitsVI.includes('Jhin'));
+  assert.equal(matchDetailFetches, 1);
+
+  const mRes2 = await fetch(`${baseUrl}/api/players/match?region=VN2&matchId=VN2_SET19_1&self=${encodeURIComponent('Opponent B#VN2')}`);
+  assert.equal(mRes2.status, 200);
+  const det2 = await mRes2.json();
+  assert.equal(det2.cached, true);
+  assert.equal(det2.participants[1].isMe, true);
+  assert.equal(matchDetailFetches, 1, 'Second match detail lookup must serve from SQLite cache');
+
+  // 3. BXH tierCounts & Featured Candidates + Dirty Chat Lobby Scout + Conflict Detection
+  const lbRes = await fetch(`${baseUrl}/api/players/leaderboard?region=VN2&limit=150`);
+  assert.equal(lbRes.status, 200);
+  const lb = await lbRes.json();
+  assert.equal(lb.tierCounts.challenger, 1);
+  assert.equal(lb.tierCounts.grandmaster, 1);
+  assert.equal(lb.entries[0].rankShortBadge, 'ĐCT 520');
+  assert.ok(lb.entries[0].rankEmblemUrl && lb.entries[0].rankEmblemUrl.includes('grandmaster.png'));
+  assert.equal(lb.entries[0].patchGames, 25);
+  assert.equal(lb.entries[0].patchWinRate, 36);
+  assert.ok(lb.entries[0].heroSplashUrl.includes('da_jhin19'));
+
+  const recRes = await fetch(`${baseUrl}/api/players/recent?region=VN2`);
+  const rec = await recRes.json();
+  assert.equal(rec.featured[0].riotId, 'SSC Inusaki#giang');
+
+  const scoutRes = await fetch(`${baseUrl}/api/players/lobby-scout`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      region: 'VN2',
+      players: ['[12:04] SSC Inusaki#giang đã tham gia phòng', '• Opponent B#VN2']
+    })
+  });
+  assert.equal(scoutRes.status, 200);
+  const scout = await scoutRes.json();
+  assert.equal(scout.players.length, 2);
+  assert.ok(scout.players.every((p) => p.found));
+  assert.ok(scout.lobbyConflicts.some((c) => c.label === 'Jhin' && c.players.length === 2));
+});

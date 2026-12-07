@@ -47,8 +47,8 @@ public extension View {
             .background(
                 LinearGradient(
                     colors: [
-                        Color(red: 0.086, green: 0.086, blue: 0.145).opacity(0.97),
-                        UITheme.bgDark.opacity(0.98)
+                        Color(red: 0.067, green: 0.078, blue: 0.125).opacity(0.98),
+                        UITheme.bgDark.opacity(0.99)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -59,7 +59,7 @@ public extension View {
                 shape.strokeBorder(
                     borderColor.map { AnyShapeStyle($0) } ?? AnyShapeStyle(
                         LinearGradient(
-                            colors: [Color.white.opacity(0.14), UITheme.cardBorder],
+                            colors: [Color.white.opacity(0.16), UITheme.cardBorder],
                             startPoint: .top,
                             endPoint: .bottom
                         )
@@ -103,42 +103,42 @@ public struct HexagonShape: InsettableShape, Sendable {
 }
 
 public enum UITheme {
-    // Mobalytics Matte Obsidian Esports Palette (synced 1:1 with Web Portal #12121f)
-    public static let bgDark = Color(red: 0.071, green: 0.071, blue: 0.122)       // #12121f
-    public static let sidebarBg = Color(red: 0.094, green: 0.094, blue: 0.157)    // #181828
-    public static let cardBg = Color(red: 0.122, green: 0.122, blue: 0.188)       // #1f1f30
-    public static let surfaceSubtle = Color.white.opacity(0.05)
-    public static let surfaceSelected = Color(red: 0.361, green: 0.424, blue: 1.0).opacity(0.22)
-    public static let cardBorder = Color(red: 0.180, green: 0.180, blue: 0.275).opacity(0.95) // #2e2e46
+    // Challenger Obsidian Esports Palette (synced 1:1 with Web Portal #090a0f)
+    public static let bgDark = Color(red: 0.035, green: 0.039, blue: 0.059)       // #090a0f
+    public static let sidebarBg = Color(red: 0.059, green: 0.071, blue: 0.110)    // #0f121c
+    public static let cardBg = Color(red: 0.082, green: 0.094, blue: 0.141)       // #151824
+    public static let surfaceSubtle = Color.white.opacity(0.055)
+    public static let surfaceSelected = Color(red: 0.388, green: 0.400, blue: 0.945).opacity(0.24)
+    public static let cardBorder = Color(red: 0.141, green: 0.161, blue: 0.239).opacity(0.95) // #24293d
 
-    // Mobalytics Accents
-    public static let accentCyan = Color(red: 0.227, green: 0.780, blue: 1.0)     // #3ac7ff
-    public static let appleBlue = Color(red: 0.361, green: 0.424, blue: 1.0)      // #5c6cff
-    public static let emerald = Color(red: 0.239, green: 0.839, blue: 0.549)      // #3dd68c
-    public static let amber = Color(red: 0.949, green: 0.659, blue: 0.231)        // #f2a83b
-    public static let crimson = Color(red: 1.0, green: 0.361, blue: 0.486)        // #ff5c7c
-    public static let indigo = Color(red: 0.361, green: 0.424, blue: 1.0)         // #5c6cff
-    public static let champagne = Color(red: 0.949, green: 0.749, blue: 0.263)    // #f2bf43
-    public static let platinum = Color(red: 0.945, green: 0.953, blue: 1.0)       // #f1f3ff
+    // Challenger Accents & Warm-to-Cool Tier Spectrum
+    public static let accentCyan = Color(red: 0.220, green: 0.741, blue: 0.973)     // #38bdf8
+    public static let appleBlue = Color(red: 0.388, green: 0.400, blue: 0.945)      // #6366f1
+    public static let emerald = Color(red: 0.204, green: 0.827, blue: 0.600)        // #34d399
+    public static let amber = Color(red: 0.976, green: 0.451, blue: 0.086)          // #f97316
+    public static let crimson = Color(red: 0.937, green: 0.267, blue: 0.267)        // #ef4444
+    public static let indigo = Color(red: 0.388, green: 0.400, blue: 0.945)         // #6366f1
+    public static let champagne = Color(red: 0.961, green: 0.769, blue: 0.318)      // #f5c451
+    public static let platinum = Color(red: 0.953, green: 0.961, blue: 0.988)       // #f3f5fc
 
     public static func costColor(_ cost: Int) -> Color {
         switch cost {
-        case 1: return Color(red: 0.56, green: 0.62, blue: 0.75)
-        case 2: return emerald
-        case 3: return accentCyan
-        case 4: return Color(red: 0.659, green: 0.392, blue: 1.0)                 // #A864FF
-        case 5: return champagne
-        default: return Color(red: 1.0, green: 0.369, blue: 0.494)
+        case 1: return Color(red: 0.431, green: 0.471, blue: 0.569)                 // #6e7891
+        case 2: return Color(red: 0.133, green: 0.773, blue: 0.369)                 // #22c55e
+        case 3: return accentCyan                                                   // #38bdf8
+        case 4: return Color(red: 0.753, green: 0.337, blue: 1.000)                 // #c056ff
+        case 5: return champagne                                                    // #f5c451
+        default: return Color(red: 1.000, green: 0.435, blue: 0.710)                // 7v Exodia Prism
         }
     }
 
     public static func tierColor(_ tier: String) -> Color {
         switch tier {
-        case "S": return Color(red: 1.0, green: 0.369, blue: 0.494)               // #FF5E7E
-        case "A": return Color(red: 0.659, green: 0.392, blue: 1.0)               // #A864FF
-        case "B": return accentCyan                                               // #3EC5FF
-        case "C": return emerald                                                  // #56D364
-        case "X": return Color(red: 0.78, green: 0.52, blue: 0.96)                // Situational Violet
+        case "S": return Color(red: 0.937, green: 0.267, blue: 0.267)               // #ef4444 Crimson
+        case "A": return Color(red: 0.976, green: 0.451, blue: 0.086)               // #f97316 Orange
+        case "B": return Color(red: 0.918, green: 0.702, blue: 0.031)               // #eab308 Gold
+        case "C": return Color(red: 0.518, green: 0.800, blue: 0.086)               // #84cc16 Lime
+        case "X": return Color(red: 0.220, green: 0.741, blue: 0.973)               // #38bdf8 Sky Cyan
         default: return Color(white: 0.55)
         }
     }
@@ -219,7 +219,10 @@ public enum UITheme {
         for (src, dst) in hotkeyReplacements {
             out = out.replacingOccurrences(of: src, with: dst)
         }
-        return out.trimmingCharacters(in: .whitespacesAndNewlines)
+        out = out.replacingOccurrences(of: "\\{[A-Za-z0-9_.]+\\}", with: "", options: .regularExpression)
+        out = out.replacingOccurrences(of: "Tactician's Crown Bước Vào Arcane, 2025", with: "")
+        out = out.replacingOccurrences(of: "Tactician's Crown Bước Vào Arcane,2025", with: "")
+        return out.replacingOccurrences(of: "  ", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
@@ -276,7 +279,7 @@ public struct TierBadgeView: View {
             .background(
                 LinearGradient(colors: [c.opacity(0.95), c.opacity(0.60)], startPoint: .top, endPoint: .bottom)
             )
-            .foregroundColor(tier == "B" || tier == "C" ? UITheme.bgDark : .white)
+            .foregroundColor(tier == "B" || tier == "C" || tier == "X" ? UITheme.bgDark : .white)
             .overlay(shape.strokeBorder(Color.white.opacity(0.45), lineWidth: 0.9))
             .clipShape(shape)
     }

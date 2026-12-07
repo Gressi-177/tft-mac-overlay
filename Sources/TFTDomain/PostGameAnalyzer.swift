@@ -79,6 +79,21 @@ public struct PostGameGPIScores: Codable, Equatable, Sendable {
         self.upgrade = upgrade
         self.survivability = survivability
     }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let e = (try? c.decode(Int.self, forKey: .economy)) ?? 70
+        let t = (try? c.decode(Int.self, forKey: .tempo)) ?? 70
+        let it = (try? c.decode(Int.self, forKey: .itemization)) ?? 70
+        let u = (try? c.decode(Int.self, forKey: .upgrade)) ?? 70
+        let s = (try? c.decode(Int.self, forKey: .survivability)) ?? 70
+        self.economy = e
+        self.tempo = t
+        self.itemization = it
+        self.upgrade = u
+        self.survivability = s
+        self.overall = (try? c.decode(Int.self, forKey: .overall)) ?? Int((Double(e + t + it + u + s) / 5.0).rounded())
+    }
 }
 
 public struct EoGLobbyOpponent: Codable, Equatable, Sendable, Identifiable {
@@ -505,8 +520,13 @@ public enum PostGameAnalyzer {
         )
     }
 
-    public static func personalProfile(from history: [PostGameReport], limit: Int = 20) -> PersonalStatsProfile {
-        let slice = Array(history.prefix(limit))
+    public static func personalProfile(from history: [PostGameReport], limit: Int? = nil) -> PersonalStatsProfile {
+        let slice: [PostGameReport] = {
+            if let limit, limit > 0 {
+                return Array(history.prefix(limit))
+            }
+            return history
+        }()
         guard !slice.isEmpty else {
             return PersonalStatsProfile(
                 gamesCount: 0,
