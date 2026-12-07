@@ -30,16 +30,32 @@ pub fn run() {
     let platform = current_platform();
     let db_path = platform.app_data_dir().join("tft_local.sqlite");
     let db = Arc::new(SqliteDb::open(db_path).expect("open sqlite db"));
-    let default_server = std::env::var("TFT_SERVER_URL").unwrap_or_else(|_| "http://localhost:8787".into());
+    let default_server = std::env::var("TFT_SERVER_URL").unwrap_or_else(|_| "http://127.0.0.1:4310".into());
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            let mut handled_link = false;
             for arg in args {
                 if arg.starts_with("tftoverlay://") || arg.starts_with("TFTOVERLAY://") {
                     let _ = deep_link::handle_deep_link_url(app, &arg);
+                    handled_link = true;
+                }
+            }
+            if !handled_link {
+                if let Some(dock) = app.get_webview_window("top-dock") {
+                    let _ = dock.unminimize();
+                    let _ = dock.show();
                 }
             }
         }))
+        .on_window_event(|win, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if matches!(win.label(), "top-dock" | "quick-palette" | "spatial-ar") {
+                    api.prevent_close();
+                    let _ = win.hide();
+                }
+            }
+        })
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(move |app| {

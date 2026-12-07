@@ -20,8 +20,10 @@ impl PlatformOverlay for WindowsPlatform {
         if hwnd_raw == 0 { return Err("Invalid HWND (0)".into()); }
         let hwnd = HWND(hwnd_raw as *mut _);
         unsafe {
+            // Do NOT force WS_EX_LAYERED here: tao uses WS_EX_NOREDIRECTIONBITMAP for WebView2 transparency;
+            // adding WS_EX_LAYERED without SetLayeredWindowAttributes hides the entire window at 0 alpha.
             let mut ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
-            ex |= WS_EX_TOPMOST.0 | WS_EX_LAYERED.0 | WS_EX_TOOLWINDOW.0;
+            ex |= WS_EX_TOPMOST.0 | WS_EX_TOOLWINDOW.0;
             if non_activating { ex |= WS_EX_NOACTIVATE.0; } else { ex &= !WS_EX_NOACTIVATE.0; }
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex as isize);
             let affinity = if capture_excluded { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };

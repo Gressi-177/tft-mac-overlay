@@ -24,6 +24,7 @@ async function init() {
       extras: bundle.extras
     })
   });
+  document.getElementById('btn-open-demo')?.addEventListener('click', () => invokeCmd('open_demo_simulator'));
   tabsEl.addEventListener('click', (ev) => {
     const btn = ev.target.closest('[data-tab]');
     if (!btn) return;
@@ -38,7 +39,8 @@ async function handleAction(ev) {
   const pin = ev.target.closest('[data-pin-comp]');
   if (pin) {
     const comp = state.bundle.snapshot.comps.find((c) => c.id === pin.dataset.pinComp);
-    const code = encodeTeamCode((comp?.steps?.at(-1)?.board || []).map((b) => b.unitApi), state.metaIndex, comp?.teamCode);
+    const apis = comp?.steps?.at(-1)?.unitApis || comp?.unitApis || [];
+    const code = comp?.teamCode || encodeTeamCode(apis, state.metaIndex.snapshot);
     await invokeCmd('set_pinned_comp', { compId: comp?.id || null, teamCode: code });
     document.getElementById('hub-status').textContent = `Đã ghim ${comp?.title || ''}`;
     return;
@@ -70,7 +72,7 @@ async function handleAction(ev) {
 function render() {
   for (const el of tabsEl.querySelectorAll('[data-tab]')) el.classList.toggle('active', el.dataset.tab === state.tab);
   const badge = document.getElementById('hub-license-badge');
-  badge.textContent = state.entitlement?.isProActive ? 'PRO ACTIVE' : `Free (${state.entitlement?.remainingTrialSessions ?? 0}/3)`;
+  badge.textContent = state.entitlement?.isProActive ? 'PRO ACTIVE' : `Free (${Number(state.entitlement?.remainingTrialSessions ?? 0)}/3)`;
   badge.className = `badge ${state.entitlement?.isProActive ? 'ok' : ''}`;
 
   const renderers = {
@@ -102,16 +104,16 @@ const renderBuilder = () => {
 };
 
 const renderUnits = () => (state.bundle?.snapshot?.units || []).slice(0, 30).map((u) => `
-  <div class="card" style="display:flex;justify-content:space-between;"><span><b>${esc(u.nameVi)}</b> (${Number(u.cost || 1)}g)</span><span>Avg #${Number(u.avgPlacement || 0).toFixed(2)}</span></div>`).join('');
+  <div class="card" style="display:flex;justify-content:space-between;"><span><b>${esc(u.nameVI || u.nameVi)}</b> (${Number(u.cost || 1)}v)</span><span>Avg #${Number(u.avgPlacement || 0).toFixed(2)}</span></div>`).join('');
 
 const renderItems = () => (state.bundle?.snapshot?.items || []).slice(0, 30).map((i) => `
-  <div class="card" style="display:flex;justify-content:space-between;"><span><b>${esc(i.nameVi)}</b> (${esc(i.category)})</span><span class="badge">${esc(i.tier)}</span></div>`).join('');
+  <div class="card" style="display:flex;justify-content:space-between;"><span><b>${esc(i.nameVI || i.nameVi)}</b> (${esc(i.category)})</span><span class="badge">${esc(i.tier)}</span></div>`).join('');
 
 const renderAugments = () => (state.bundle?.snapshot?.augments || []).slice(0, 30).map((a) => `
-  <div class="card" style="display:flex;justify-content:space-between;"><span><b>${esc(a.nameVi)}</b> (${esc(a.rarity)})</span><span class="badge">${esc(a.tier)}</span></div>`).join('');
+  <div class="card" style="display:flex;justify-content:space-between;"><span><b>${esc(a.nameVI || a.nameVi)}</b> (${esc(a.rarity)})</span><span class="badge">${esc(a.tier)}</span></div>`).join('');
 
-const renderFlex = () => rankFlexComps(state.metaIndex, { unitApis: [], componentKeys: ['BF', 'ROD'] }, 6).map((r) => `
-  <div class="card" style="display:flex;justify-content:space-between;align-items:center;"><div><b>${esc(r.comp.title)}</b><div style="color:var(--muted);">${esc(r.reason)}</div></div><button class="btn" data-pin-comp="${esc(r.comp.id)}">Ghim</button></div>`).join('');
+const renderFlex = () => rankFlexComps({ metaIndex: state.metaIndex, componentsVI: ['Kiếm B.F.', 'Gậy Quá Khổ'], limit: 6 }).map((r) => `
+  <div class="card" style="display:flex;justify-content:space-between;align-items:center;"><div><b>${esc(r.comp.title)}</b><div style="color:var(--muted);">${esc(r.reasonVI)}</div></div><button class="btn" data-pin-comp="${esc(r.comp.id)}">Ghim</button></div>`).join('');
 
 const renderGpi = () => {
   const hist = state.bundle?.matchHistory || [];
@@ -122,11 +124,11 @@ const renderLicense = () => `
   <div class="card" style="display:flex;flex-direction:column;gap:8px;max-width:520px;">
     <b>Kích hoạt TFTOverlay Pro (Windows/macOS)</b>
     <div style="font-size:11px;color:var(--muted);">Hardware ID: <code>${esc(state.flags?.hardwareId)}</code></div>
-    <input id="lic-srv-input" class="input-field" value="${esc(state.flags?.serverUrl || 'http://localhost:8787')}" />
+    <input id="lic-srv-input" class="input-field" value="${esc(state.flags?.serverUrl || 'http://127.0.0.1:4310')}" />
     <input id="lic-key-input" class="input-field" placeholder="TFTP-XXXX-XXXX-XXXX-XXXX" />
     <div style="display:flex;gap:8px;">
       <button id="btn-activate-key" class="btn primary">Kích hoạt Key</button>
-      <button id="btn-hub-trial" class="btn">Dùng thử 1 trận (${state.entitlement?.remainingTrialSessions ?? 0}/3)</button>
+      <button id="btn-hub-trial" class="btn">Dùng thử 1 trận (${Number(state.entitlement?.remainingTrialSessions ?? 0)}/3)</button>
     </div>
     <div id="lic-msg" style="color:var(--gold);font-size:11px;"></div>
   </div>`;

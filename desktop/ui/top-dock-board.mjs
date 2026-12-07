@@ -1,38 +1,67 @@
 import {
   buildStageBuyPlan,
+  encodeTeamCode,
   estimateRolldown,
-  rankFlexComps,
   nextLikelyOpponentIds,
-  encodeTeamCode
+  rankFlexComps
 } from './vendor/tft-domain/index.mjs';
 
 export function resolveActiveComp(bundle, pinnedCompId) {
   const comps = bundle?.snapshot?.comps || [];
-  const curated = bundle?.curatedPlaybooks || [];
+  const curated = [...(bundle?.userPlaybooks || []), ...(bundle?.curatedPlaybooks || [])];
   const byId = comps.find((c) => c.id === pinnedCompId);
   if (byId) return byId;
   const pb = curated.find((p) => p.id === pinnedCompId || p.linkedCompId === pinnedCompId);
-  if (pb) {
-    return comps.find((c) => c.id === pb.linkedCompId) || comps[0] || null;
-  }
+  if (pb) return comps.find((c) => c.id === pb.linkedCompId) || comps[0] || null;
   return comps[0] || null;
 }
 
-export function renderBoardDrawer(comp, metaIndex, selectedLv, mirrored) {
-  const steps = comp?.steps || [];
-  const step = steps.find((s) => s.level === selectedLv) || steps[steps.length - 1];
-  const board = step?.board || [];
+export function resolvePlaybookForComp(bundle, comp, pinnedCompId) {
+  const list = [...(bundle?.userPlaybooks || []), ...(bundle?.curatedPlaybooks || [])];
+  const hit = list.find((p) => p.id === pinnedCompId || (comp && p.linkedCompId === comp.id));
+  if (hit && hit.stages?.length) return hit;
+  return {
+    id: comp?.id || 'default',
+    title: comp?.title || 'Meta Comp',
+    playstyle: comp?.style || 'Fast 8',
+    carries: comp?.carries || [],
+    stages: (comp?.steps || []).map((s) => ({
+      targetLevel: s.targetLevel ?? s.level ?? 8,
+      unitApis: s.unitApis || (s.positions || []).map((p) => p.unitApi),
+      positions: s.positions || s.board || [],
+      altOpeners: s.altOpeners || [],
+      benchHoldApis: s.benchHoldApis || [],
+      itemHolders: s.itemHolders || [],
+      transitionOutApis: s.transitionOutApis || [],
+      rollTone: s.rollTone || 'standard'
+    }))
+  };
+}
+
+export function renderBoardDrawer(bundle, comp, metaIndex, selectedLv, mirrored, pinnedCompId) {
+  const playbook = resolvePlaybookForComp(bundle, comp, pinnedCompId);
+  const stages = playbook.stages || [];
+  let stageIndex = Math.max(0, stages.length - 1);
+  let bestDiff = Infinity;
+  stages.forEach((s, idx) => {
+    const lv = Number(s.targetLevel ?? s.level ?? 8);
+    const diff = Math.abs(lv - selectedLv);
+    if (diff < bestDiff) { bestDiff = diff; stageIndex = idx; }
+  });
+  const step = stages[stageIndex] || {};
+  const positions = step.positions || step.board || [];
+  const carryApis = new Set((playbook.carries || []).map((c) => c.unitApi));
+
   const grid = Array.from({ length: 4 }, () => Array(7).fill(null));
-  for (const pos of board) {
-    const row = Math.max(0, Math.min(3, Number(pos.row || 0)));
-    const rawCol = Math.max(0, Math.min(6, Number(pos.col || 0)));
+  for (const pos of positions) {
+    const row = Math.max(0, Math.min(3, Number(pos.row ?? 0)));
+    const rawCol = Math.max(0, Math.min(6, Number(pos.col ?? 0)));
     const col = mirrored ? 6 - rawCol : rawCol;
-    const unit = metaIndex?.unitByApi?.[pos.unitApi];
+    const unit = metaIndex?.unitsByApi?.get(pos.unitApi);
     grid[row][col] = {
-      name: (unit?.nameVi || pos.unitApi || '').slice(0, 8),
+      name: (unit?.nameVI || pos.unitApi || '').slice(0, 8),
       cost: unit?.cost || 1,
-      star: pos.star || (pos.isCarry ? 2 : 1),
-      carry: Boolean(pos.isCarry)
+      star: Number(pos.star || (carryApis.has(pos.unitApi) ? 2 : 1))
     };
   }
 
@@ -41,37 +70,37 @@ export function renderBoardDrawer(comp, metaIndex, selectedLv, mirrored) {
       const colsHtml = cells
         .map((cell) =>
           cell
-            ? `<div class="hex-cell filled" style="border-color:${costColor(Number(cell.cost || 1))}"><span>${escapeHtml(cell.name)}</span>${Number(cell.star || 1) > 1 ? `<small style="color:var(--gold)">★${Number(cell.star)}</small>` : ''}</div>`
-            : `<div class="hex-cell"></div>`
+            ? `<div class="hex-cell filled" style="border-color:${costColor(Number(cell.cost || 1))}"><span>${escapeHtml(cell.name)}</span>${cell.star > 1 ? `<small style="color:var(--gold)">★${cell.star}</small>` : ''}</div>`
+            : '<div class="hex-cell"></div>'
         )
         .join('');
       return `<div class="hex-row ${r % 2 === 1 ? 'odd' : ''}">${colsHtml}</div>`;
     })
     .join('');
 
-  const buyPlan = buildStageBuyPlan(comp, selectedLv, metaIndex);
-  const buyList = buyPlan.buyNowUnits
-    .slice(0, 6)
-    .map((u) => `<span class="badge">${escapeHtml(u.nameVi)} (${Number(u.cost || 1)}g)</span>`)
+  const buyPlan = buildStageBuyPlan({ metaIndex, playbook, stageIndex });
+  const radarItems = [...(buyPlan.splashUnits || []), ...(buyPlan.holdUnits || [])].slice(0, 6);
+  const buyList = radarItems
+    .map((it) => `<span class="badge">${escapeHtml(it.unit?.nameVI || '')} (${Number(it.unit?.cost || 1)}v • ${escapeHtml(it.badgeText || '')})</span>`)
     .join('');
 
   return `
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-        <strong>Đội hình Lv${step?.level || selectedLv} (${board.length} tướng)</strong>
+        <strong>Đội hình Lv${Number(step.targetLevel ?? selectedLv)} (${positions.length} tướng)</strong>
         <button id="btn-mirror" class="btn">⇄ Lật bên</button>
       </div>
       <div class="hex-board">${rowsHtml}</div>
     </div>
     <div class="card">
-      <div style="margin-bottom:4px;color:var(--gold);font-weight:700;">Radar Mua & Giữ (Stage ${selectedLv})</div>
-      <div style="display:flex;flex-wrap:wrap;gap:4px;">${buyList || '<span class="muted">Đủ khung đội hình</span>'}</div>
+      <div style="margin-bottom:4px;color:var(--gold);font-weight:700;">Radar Mua & Giữ (Lv${Number(step.targetLevel ?? selectedLv)})</div>
+      <div style="display:flex;flex-wrap:wrap;gap:4px;">${buyList || '<span style="color:var(--muted)">Đủ khung đội hình</span>'}</div>
     </div>`;
 }
 
 export function renderFlexDrawer(metaIndex, comp, entitlement) {
   if (!entitlement?.isProActive) {
-    const left = entitlement?.remainingTrialSessions ?? 0;
+    const left = Number(entitlement?.remainingTrialSessions ?? 0);
     return `
       <div class="card" style="text-align:center;padding:16px;">
         <div style="font-weight:700;color:var(--gold);margin-bottom:6px;">Xoay Bài Pro #1</div>
@@ -79,49 +108,44 @@ export function renderFlexDrawer(metaIndex, comp, entitlement) {
         <button id="btn-start-trial" class="btn primary" ${left <= 0 ? 'disabled' : ''}>Dùng thử 1 trận (40m)</button>
       </div>`;
   }
-  const carries = (comp?.carries || []).slice(0, 2).map((c) => c.unitApi);
-  const ranked = rankFlexComps(metaIndex, { unitApis: carries, componentKeys: ['BF', 'ROD'] }, 4);
-  const list = ranked
+  const ranked = rankFlexComps({ metaIndex, componentsVI: ['Kiếm B.F.', 'Gậy Quá Khổ'], limit: 4 });
+  return ranked
     .map(
       (r) => `<div class="card" style="display:flex;justify-content:space-between;align-items:center;">
-        <div><b>${escapeHtml(r.comp.title)}</b><div style="color:var(--muted);font-size:10px;">${escapeHtml(r.reason)}</div></div>
+        <div><b>${escapeHtml(r.comp.title)}</b> <span class="badge tier-a">${Number(r.matchScore)}đ</span>
+        <div style="color:var(--muted);font-size:10px;">${escapeHtml(r.reasonVI)}</div></div>
         <button class="btn" data-pin-id="${escapeHtml(r.comp.id)}">Ghim</button>
       </div>`
     )
-    .join('');
-  return list || '<div class="card">Chưa có gợi ý xoay bài phù hợp.</div>';
+    .join('') || '<div class="card">Chưa có gợi ý xoay bài phù hợp.</div>';
 }
 
 export function renderPoolDrawer(metaIndex, comp, selectedLv, entitlement) {
-  if (!entitlement?.isProActive) {
-    return renderFlexDrawer(metaIndex, comp, entitlement);
-  }
-  const carryApi = comp?.carries?.[0]?.unitApi || comp?.steps?.[comp.steps.length - 1]?.board?.[0]?.unitApi;
-  const carry = metaIndex?.unitByApi?.[carryApi];
+  if (!entitlement?.isProActive) return renderFlexDrawer(metaIndex, comp, entitlement);
+  const carryApi = comp?.carries?.[0]?.unitApi || comp?.unitApis?.[0];
+  const carry = metaIndex?.unitsByApi?.get(carryApi) || metaIndex?.snapshot?.units?.find((u) => u.cost === 4);
   const est = estimateRolldown({
     level: selectedLv,
-    unitCost: carry?.cost || 4,
-    targetCopies: 3,
+    gold: 50,
+    reserveFloor: 10,
+    targetUnit: carry,
+    metaIndex,
     ownedCopies: 1,
-    contestedCopies: 2,
-    sameCostDeadCopies: 4,
-    availableGold: 40
+    contestedCopiesOut: 2
   });
+  if (!est) return '<div class="card">Chưa đủ dữ liệu bể tướng cho chủ lực này.</div>';
   return `
     <div class="card">
-      <div style="font-weight:700;color:var(--gold);margin-bottom:6px;">Toán Siêu Bội: ${escapeHtml(carry?.nameVi || 'Carry chính')}</div>
-      <div>Xác suất chạm mốc với 40v (Lv${selectedLv}): <b>${(est.hitProbability * 100).toFixed(1)}%</b></div>
-      <div>Kỳ vọng vàng roll: <b>${est.expectedGold}v</b> (${est.expectedRolls} lượt roll)</div>
+      <div style="font-weight:700;color:var(--gold);margin-bottom:6px;">Toán Siêu Bội: ${escapeHtml(carry?.nameVI || 'Carry chính')}</div>
+      <div>${escapeHtml(est.summaryVI)}</div>
+      <div style="color:var(--muted);margin-top:4px;">Chạm 1 con: <b>${Number(est.hitOneProbPercent)}%</b> • Lên mốc: <b>${Number(est.hitTwoStarProbPercent)}%</b>${est.expectedGoldToHit != null ? ` • E[Gold] ~<b>${Number(est.expectedGoldToHit)}v</b>` : ''}</div>
     </div>`;
 }
 
 export function renderLobbyDrawer(sensor) {
   const opps = sensor?.opponents || [];
-  if (!opps.length) {
-    return `<div class="card">Chờ LCU hoặc TFT.log phát hiện 7 đối thủ trong trận...</div>`;
-  }
-  const ids = opps.map((o) => o.riotId);
-  const nextIds = new Set(nextLikelyOpponentIds(ids, []));
+  if (!opps.length) return '<div class="card">Chờ LCU hoặc TFT.log phát hiện 7 đối thủ trong trận...</div>';
+  const nextIds = new Set(nextLikelyOpponentIds(opps.map((o) => o.riotId), []));
   return opps
     .map(
       (o) => `<div class="card" style="display:flex;justify-content:space-between;align-items:center;">
@@ -133,21 +157,19 @@ export function renderLobbyDrawer(sensor) {
 }
 
 export function renderPinDrawer(bundle, pinnedId) {
-  const comps = (bundle?.snapshot?.comps || []).slice(0, 12);
-  return comps
-    .map(
-      (c) => `<div class="card" style="display:flex;justify-content:space-between;align-items:center;">
-        <div><span class="badge ${c.tier === 'S' ? 'tier-s' : 'tier-a'}">${escapeHtml(c.tier)}</span> <b>${escapeHtml(c.title)}</b></div>
-        <button class="btn ${c.id === pinnedId ? 'primary' : ''}" data-pin-id="${escapeHtml(c.id)}">${c.id === pinnedId ? 'Đang ghim' : 'Ghim'}</button>
-      </div>`
-    )
-    .join('');
+  return (bundle?.snapshot?.comps || []).slice(0, 12).map(
+    (c) => `<div class="card" style="display:flex;justify-content:space-between;align-items:center;">
+      <div><span class="badge ${c.tier === 'S' ? 'tier-s' : 'tier-a'}">${escapeHtml(c.tier)}</span> <b>${escapeHtml(c.title)}</b></div>
+      <button class="btn ${c.id === pinnedId ? 'primary' : ''}" data-pin-id="${escapeHtml(c.id)}">${c.id === pinnedId ? 'Đang ghim' : 'Ghim'}</button>
+    </div>`
+  ).join('');
 }
 
 export function buildTeamCodeForComp(comp, metaIndex) {
+  if (comp?.teamCode) return comp.teamCode;
   const lastStep = comp?.steps?.[comp.steps.length - 1];
-  const apis = (lastStep?.board || []).map((b) => b.unitApi);
-  return encodeTeamCode(apis, metaIndex, comp?.teamCode);
+  const apis = lastStep?.unitApis || comp?.unitApis || [];
+  return encodeTeamCode(apis, metaIndex?.snapshot);
 }
 
 function costColor(cost) {

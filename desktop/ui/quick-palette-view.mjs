@@ -1,4 +1,4 @@
-import { createQuickSearchIndex, searchQuickPalette } from './vendor/tft-domain/index.mjs';
+import { createMetaIndex, createQuickSearchIndex, searchQuickPalette } from './vendor/tft-domain/index.mjs';
 import { invokeCmd, listenEvent } from './ipc-bridge.mjs';
 
 const inputEl = document.getElementById('palette-input');
@@ -6,13 +6,18 @@ const resultsEl = document.getElementById('palette-results');
 const closeBtn = document.getElementById('btn-close-palette');
 
 let searchIndex = null;
-let bundleCache = null;
 let currentResults = [];
 let activeIdx = 0;
 
 async function init() {
-  bundleCache = await invokeCmd('get_bootstrap_bundle');
-  searchIndex = createQuickSearchIndex(bundleCache.snapshot, bundleCache.curatedPlaybooks);
+  const bundleCache = await invokeCmd('get_bootstrap_bundle');
+  const metaIndex = createMetaIndex({
+    snapshot: bundleCache.snapshot,
+    curatedPlaybooks: bundleCache.curatedPlaybooks,
+    academySeed: bundleCache.academy,
+    extras: bundleCache.extras
+  });
+  searchIndex = createQuickSearchIndex(metaIndex, bundleCache.extras);
   renderResults('');
 
   inputEl.addEventListener('input', () => {
@@ -56,12 +61,12 @@ async function init() {
 }
 
 function renderResults(query) {
-  currentResults = searchQuickPalette(searchIndex, query, 12);
+  currentResults = searchQuickPalette(searchIndex, query, { limit: 12 });
   resultsEl.innerHTML = currentResults
     .map(
       (item, idx) => `<div class="card ${idx === activeIdx ? 'active-row' : ''}" data-idx="${idx}" role="button" style="display:flex;justify-content:space-between;align-items:center;border-color:${idx === activeIdx ? 'var(--gold)' : 'rgba(255,255,255,0.08)'}">
         <div>
-          <span class="badge">${escapeHtml(item.category)}</span>
+          <span class="badge">${escapeHtml(item.badge || item.category)}</span>
           <strong style="margin-left:6px;">${escapeHtml(item.title)}</strong>
           <div style="font-size:10px;color:var(--muted);margin-top:2px;">${escapeHtml(item.subtitle || '')}</div>
         </div>
@@ -79,9 +84,9 @@ function highlightActive() {
 }
 
 async function selectEntry(entry) {
-  if (entry.compId || entry.teamCode) {
+  if (entry.compIdToPin || entry.teamCode) {
     await invokeCmd('set_pinned_comp', {
-      compId: entry.compId || entry.id || null,
+      compId: entry.compIdToPin || null,
       teamCode: entry.teamCode || null
     });
   }

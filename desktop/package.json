@@ -6,6 +6,6 @@
   "description": "Unified cross-platform Tauri v2 desktop companion & overlay for TFT Set 19",
   "scripts": {
     "prepare:assets": "node ./scripts/prepare-assets.mjs",
-    "test": "node ./scripts/prepare-assets.mjs"
+    "test": "node ./scripts/prepare-assets.mjs && node --no-warnings --test ./tests/ui-domain-smoke.test.mjs"
   }
 }

@@ -153,11 +153,16 @@ function renderAll() {
   }
 
   let html = '';
-  if (state.activeDrawer === 'board') html = renderBoardDrawer(comp, state.metaIndex, state.selectedLv, state.mirrored);
-  else if (state.activeDrawer === 'flex') html = renderFlexDrawer(state.metaIndex, comp, state.entitlement);
-  else if (state.activeDrawer === 'pool') html = renderPoolDrawer(state.metaIndex, comp, state.selectedLv, state.entitlement);
-  else if (state.activeDrawer === 'lobby') html = renderLobbyDrawer(state.sensor);
-  else html = renderPinDrawer(state.bundle, state.pinnedCompId);
+  try {
+    if (state.activeDrawer === 'board') html = renderBoardDrawer(state.bundle, comp, state.metaIndex, state.selectedLv, state.mirrored, state.pinnedCompId);
+    else if (state.activeDrawer === 'flex') html = renderFlexDrawer(state.metaIndex, comp, state.entitlement);
+    else if (state.activeDrawer === 'pool') html = renderPoolDrawer(state.metaIndex, comp, state.selectedLv, state.entitlement);
+    else if (state.activeDrawer === 'lobby') html = renderLobbyDrawer(state.sensor);
+    else html = renderPinDrawer(state.bundle, state.pinnedCompId);
+  } catch (err) {
+    const esc = (s) => String(s || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
+    html = `<div class="warning-banner">Lỗi hiển thị tab: ${esc(err.message)}</div>`;
+  }
 
   qs('drawer-content').innerHTML = html;
 }

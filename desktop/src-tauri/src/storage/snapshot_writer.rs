@@ -36,7 +36,7 @@ fn insert_units(tx: &Connection, val: Option<&Value>) -> Result<(), String> {
         let api = s(u, "apiName");
         if api.is_empty() { continue; }
         stmt.execute(params![
-            api, s(u, "nameVi"), s(u, "nameEn"), n_i(u, "cost"), s(u, "code"), s(u, "role"),
+            api, s2(u, "nameVI", "nameVi"), s2(u, "nameEN", "nameEn"), n_i(u, "cost"), s(u, "code"), s(u, "role"),
             n_f(u, "avgPlacement"), n_f(u, "winRate"), n_f(u, "top4Rate"), n_f(u, "pickRate"), n_i(u, "gamesCount"),
             serde_json::to_string(u).unwrap_or_default()
         ]).map_err(|e| e.to_string())?;
@@ -51,7 +51,7 @@ fn insert_items(tx: &Connection, val: Option<&Value>) -> Result<(), String> {
     for it in items {
         let api = s(it, "apiName");
         if api.is_empty() { continue; }
-        stmt.execute(params![api, s(it, "nameVi"), s(it, "category"), s(it, "tier"), n_f(it, "avgPlacement"), serde_json::to_string(it).unwrap_or_default()]).map_err(|e| e.to_string())?;
+        stmt.execute(params![api, s2(it, "nameVI", "nameVi"), s(it, "category"), s(it, "tier"), n_f(it, "avgPlacement"), serde_json::to_string(it).unwrap_or_default()]).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -63,7 +63,7 @@ fn insert_augments(tx: &Connection, val: Option<&Value>) -> Result<(), String> {
     for aug in items {
         let api = s(aug, "apiName");
         if api.is_empty() { continue; }
-        stmt.execute(params![api, s(aug, "nameVi"), s(aug, "tier"), s(aug, "rarity"), serde_json::to_string(aug).unwrap_or_default()]).map_err(|e| e.to_string())?;
+        stmt.execute(params![api, s2(aug, "nameVI", "nameVi"), s(aug, "tier"), s(aug, "rarity"), serde_json::to_string(aug).unwrap_or_default()]).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -76,7 +76,7 @@ fn insert_traits(tx: &Connection, val: Option<&Value>) -> Result<(), String> {
         let api = s(tr, "apiName");
         if api.is_empty() { continue; }
         let uniq = if tr.get("isUnique").and_then(|v| v.as_bool()).unwrap_or(false) { 1 } else { 0 };
-        stmt.execute(params![api, s(tr, "nameVi"), uniq, serde_json::to_string(tr).unwrap_or_default()]).map_err(|e| e.to_string())?;
+        stmt.execute(params![api, s2(tr, "nameVI", "nameVi"), uniq, serde_json::to_string(tr).unwrap_or_default()]).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -96,5 +96,8 @@ fn insert_comps(tx: &Connection, val: Option<&Value>) -> Result<(), String> {
 }
 
 pub fn s<'a>(v: &'a Value, k: &str) -> &'a str { v.get(k).and_then(|x| x.as_str()).unwrap_or("") }
+fn s2<'a>(v: &'a Value, k1: &str, k2: &str) -> &'a str {
+    v.get(k1).or_else(|| v.get(k2)).and_then(|x| x.as_str()).unwrap_or("")
+}
 fn n_i(v: &Value, k: &str) -> i64 { v.get(k).and_then(|x| x.as_i64()).unwrap_or(0) }
 fn n_f(v: &Value, k: &str) -> f64 { v.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0) }
