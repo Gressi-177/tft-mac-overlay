@@ -6,6 +6,7 @@ pub mod hotkey_manager;
 pub mod platform;
 pub mod riot_sensor;
 pub mod storage;
+pub mod ui_verifier;
 pub mod vision;
 
 use app_state::{ensure_demo_simulator_window, ensure_meta_hub_window, AppState};
@@ -31,8 +32,14 @@ pub fn run() {
     let db_path = platform.app_data_dir().join("tft_local.sqlite");
     let db = Arc::new(SqliteDb::open(db_path).expect("open sqlite db"));
     let default_server = std::env::var("TFT_SERVER_URL").unwrap_or_else(|_| "http://127.0.0.1:4310".into());
+    let seeds_dir = resolve_seeds_dir(None);
+    let models_dir = resolve_models_dir(None);
+    let _ = hydrate_from_seed_dir(&db, &seeds_dir);
+    let state = AppState::new(Arc::clone(&db), seeds_dir, models_dir, default_server.clone())
+        .expect("initialize TFTOverlay AppState");
 
     tauri::Builder::default()
+        .manage(state)
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             let mut handled_link = false;
             for arg in args {
@@ -59,16 +66,8 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(move |app| {
-            let res_dir = app.path().resource_dir().ok();
-            let seeds_dir = resolve_seeds_dir(res_dir.clone());
-            let models_dir = resolve_models_dir(res_dir);
-            let _ = hydrate_from_seed_dir(&db, &seeds_dir);
-
-            let state = AppState::new(Arc::clone(&db), seeds_dir, models_dir, default_server.clone())
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
-            app.manage(state);
-
             platform::window_bridge::apply_native_window_styles(&app.handle());
+            ui_verifier::maybe_arm_timeout(&app.handle());
             setup_tray(&app.handle());
             hotkey_manager::register_hotkeys(&app.handle());
             spawn_riot_sensor_loop(app.handle().clone());
@@ -108,7 +107,8 @@ pub fn run() {
             commands_vision::set_augment_ar_active,
             commands_vision::trigger_manual_scan,
             commands_vision::open_demo_simulator,
-            commands_vision::run_demo_scenario_ocr
+            commands_vision::run_demo_scenario_ocr,
+            ui_verifier::report_ui_boot
         ])
         .run(tauri::generate_context!())
         .expect("error running TFTOverlay Tauri app");

@@ -10,7 +10,7 @@ import {
   resolutionKey,
   shopCardBox
 } from './vendor/tft-domain/index.mjs';
-import { invokeCmd, listenEvent } from './ipc-bridge.mjs';
+import { formatErr, invokeCmd, listenEvent } from './ipc-bridge.mjs';
 
 const canvas = document.getElementById('ar-canvas');
 const toolbar = document.getElementById('cal-toolbar');
@@ -188,4 +188,4 @@ async function saveCalibration() {
 }
 
 const esc = (s) => String(s || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
-init().catch((err) => { canvas.innerHTML = `<div class="warning-banner">${esc(err.message)}</div>`; });
+init().catch((err) => { canvas.innerHTML = `<div class="warning-banner">${esc(formatErr(err))}</div>`; });

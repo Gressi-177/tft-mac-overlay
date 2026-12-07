@@ -1,25 +1,40 @@
-const tauriCore = window.__TAURI__?.core;
-const tauriEvent = window.__TAURI__?.event;
-const tauriWindow = window.__TAURI__?.window;
+export function formatErr(err) {
+  if (typeof err === 'string' && err.trim()) return err.trim();
+  if (err?.message && String(err.message).trim()) return String(err.message).trim();
+  try {
+    const text = typeof err === 'object' && err !== null ? JSON.stringify(err) : String(err ?? '');
+    if (text && text !== '{}' && text !== 'undefined' && text !== 'null') return text;
+  } catch {
+    // Ignore circular serialization failures
+  }
+  return 'IPC request blocked or failed';
+}
 
 export async function invokeCmd(name, args = {}) {
-  if (!tauriCore?.invoke) {
+  const invoke = window.__TAURI__?.core?.invoke || window.__TAURI_INTERNALS__?.invoke;
+  if (!invoke) {
     throw new Error(`Tauri IPC unavailable for ${name}`);
   }
-  return tauriCore.invoke(name, args);
+  try {
+    return await invoke(name, args);
+  } catch (err) {
+    throw new Error(`[${name}] ${formatErr(err)}`);
+  }
 }
 
 export async function listenEvent(eventName, handler) {
-  if (!tauriEvent?.listen) {
+  const listen = window.__TAURI__?.event?.listen;
+  if (!listen) {
     return () => {};
   }
-  return tauriEvent.listen(eventName, (ev) => handler(ev.payload));
+  return listen(eventName, (ev) => handler(ev.payload));
 }
 
 export async function startWindowDrag() {
-  if (tauriWindow?.getCurrentWindow) {
+  const getCurrentWindow = window.__TAURI__?.window?.getCurrentWindow;
+  if (getCurrentWindow) {
     try {
-      await tauriWindow.getCurrentWindow().startDragging();
+      await getCurrentWindow().startDragging();
     } catch {
       // Ignore drag failure when non-draggable context
     }

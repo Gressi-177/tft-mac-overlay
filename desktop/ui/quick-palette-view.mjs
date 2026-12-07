@@ -1,5 +1,5 @@
 import { createMetaIndex, createQuickSearchIndex, searchQuickPalette } from './vendor/tft-domain/index.mjs';
-import { invokeCmd, listenEvent } from './ipc-bridge.mjs';
+import { formatErr, invokeCmd, listenEvent } from './ipc-bridge.mjs';
 
 const inputEl = document.getElementById('palette-input');
 const resultsEl = document.getElementById('palette-results');
@@ -102,5 +102,5 @@ function escapeHtml(str) {
 }
 
 init().catch((err) => {
-  resultsEl.innerHTML = `<div class="warning-banner">${escapeHtml(err.message)}</div>`;
+  resultsEl.innerHTML = `<div class="warning-banner">${escapeHtml(formatErr(err))}</div>`;
 });

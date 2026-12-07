@@ -88,6 +88,11 @@ pub fn resolve_models_dir(resource_dir: Option<PathBuf>) -> PathBuf {
                 return exe_models;
             }
         }
+        if let Some(mac_res) = exe.parent().and_then(|d| d.parent()).map(|c| c.join("Resources").join("models")) {
+            if mac_res.exists() {
+                return mac_res;
+            }
+        }
     }
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("resources")

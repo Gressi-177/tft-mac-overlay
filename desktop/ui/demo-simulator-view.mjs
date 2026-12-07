@@ -1,5 +1,5 @@
 import { createMetaIndex, parseObservations } from './vendor/tft-domain/index.mjs';
-import { invokeCmd } from './ipc-bridge.mjs';
+import { formatErr, invokeCmd } from './ipc-bridge.mjs';
 
 const SCENARIOS = [
   { id: 0, title: '1. Vòng 2-1: Chọn 3 Lõi', stage: '2-1', hp: 100, lv: 4, gold: 10, augments: ['Rich Get Richer', 'Component Buffet', 'Pandora Items'], shop: ['Lillia', 'Neeko', 'Gragas', 'Jhin', 'Zac'] },
@@ -75,4 +75,4 @@ function render() {
 }
 
 const esc = (s) => String(s || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
-init().catch((err) => { bodyEl.innerHTML = `<div class="warning-banner">${esc(err.message)}</div>`; });
+init().catch((err) => { bodyEl.innerHTML = `<div class="warning-banner">${esc(formatErr(err))}</div>`; });

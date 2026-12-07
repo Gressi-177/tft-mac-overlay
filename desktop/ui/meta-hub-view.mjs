@@ -1,5 +1,5 @@
 import { createMetaIndex, encodeTeamCode, rankFlexComps } from './vendor/tft-domain/index.mjs';
-import { fetchCloudPlayerStats, invokeCmd } from './ipc-bridge.mjs';
+import { fetchCloudPlayerStats, formatErr, invokeCmd } from './ipc-bridge.mjs';
 
 const state = { tab: 'meta', bundle: null, metaIndex: null, sensor: null, flags: null, entitlement: null };
 const tabsEl = document.getElementById('hub-tabs');
@@ -140,4 +140,4 @@ const renderLookup = () => `
   </div>
   <pre id="lookup-result" class="card" style="white-space:pre-wrap;color:var(--muted);"></pre>`;
 
-init().catch((err) => { contentEl.innerHTML = `<div class="warning-banner">${esc(err.message)}</div>`; });
+init().catch((err) => { contentEl.innerHTML = `<div class="warning-banner">${esc(formatErr(err))}</div>`; });

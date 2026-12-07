@@ -120,6 +120,9 @@ pub fn resolve_seeds_dir(resource_dir: Option<PathBuf>) -> PathBuf {
         if let Some(exe_seeds) = exe.parent().map(|d| d.join("seeds")) {
             if exe_seeds.exists() { return exe_seeds; }
         }
+        if let Some(mac_res) = exe.parent().and_then(|d| d.parent()).map(|c| c.join("Resources").join("seeds")) {
+            if mac_res.exists() { return mac_res; }
+        }
     }
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources").join("seeds")
 }

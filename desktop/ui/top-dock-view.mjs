@@ -1,5 +1,5 @@
 import { createMetaIndex } from './vendor/tft-domain/index.mjs';
-import { invokeCmd, listenEvent } from './ipc-bridge.mjs';
+import { formatErr, invokeCmd, listenEvent } from './ipc-bridge.mjs';
 import {
   buildTeamCodeForComp,
   renderBoardDrawer,
@@ -49,6 +49,8 @@ async function init() {
   bindStaticActions();
   bindEvents();
   renderAll();
+  const active = resolveActiveComp(state.bundle, state.pinnedCompId);
+  invokeCmd('report_ui_boot', { ok: true, detail: active?.title || 'ready' }).catch(() => {});
 }
 
 function bindStaticActions() {
@@ -161,7 +163,7 @@ function renderAll() {
     else html = renderPinDrawer(state.bundle, state.pinnedCompId);
   } catch (err) {
     const esc = (s) => String(s || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
-    html = `<div class="warning-banner">Lỗi hiển thị tab: ${esc(err.message)}</div>`;
+    html = `<div class="warning-banner">Lỗi hiển thị tab: ${esc(formatErr(err))}</div>`;
   }
 
   qs('drawer-content').innerHTML = html;
@@ -169,5 +171,7 @@ function renderAll() {
 
 init().catch((err) => {
   const esc = (s) => String(s || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
-  qs('drawer-content').innerHTML = `<div class="warning-banner">Lỗi khởi tạo: ${esc(err.message)}</div>`;
+  const msg = formatErr(err);
+  qs('drawer-content').innerHTML = `<div class="warning-banner">Lỗi khởi tạo: ${esc(msg)}</div>`;
+  invokeCmd('report_ui_boot', { ok: false, detail: msg }).catch(() => {});
 });

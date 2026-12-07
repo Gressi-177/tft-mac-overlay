@@ -65,8 +65,11 @@ if ($BundleInstaller) {
     Write-Host "RELEASE_WIN_SHA256=$Hash"
 } else {
     Write-Host '[4/4] Building Windows release portable folder & archive...'
-    cargo build --release --manifest-path desktop/src-tauri/Cargo.toml
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    Push-Location (Join-Path $RepoRoot 'desktop')
+    try {
+        npx --yes @tauri-apps/cli@2 build --no-bundle
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    } finally { Pop-Location }
     $StageDir = Join-Path $DistDir 'TFTOverlay-Windows-x64'
     Remove-Item $StageDir -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
