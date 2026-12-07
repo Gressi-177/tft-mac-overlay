@@ -1,0 +1,11 @@
+{
+  "name": "tft-overlay-desktop",
+  "version": "3.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Unified cross-platform Tauri v2 desktop companion & overlay for TFT Set 19",
+  "scripts": {
+    "prepare:assets": "node ./scripts/prepare-assets.mjs",
+    "test": "node ./scripts/prepare-assets.mjs"
+  }
+}

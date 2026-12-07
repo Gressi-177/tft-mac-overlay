@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>TFTOverlay</title>
+  <link rel="stylesheet" href="./shared-theme.css" />
+</head>
+<body>
+  <div id="dock-root" class="obsidian-shell">
+    <div id="dock-header" class="dock-header">
+      <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+        <span id="comp-tier" class="badge tier-s">S</span>
+        <strong id="comp-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px;">TFTOverlay</strong>
+        <span id="lcu-badge" class="badge">LCU: Chờ</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:4px;">
+        <button id="btn-copy-code" class="btn" title="Copy Team Code">Copy</button>
+        <button id="btn-palette" class="btn" title="Spotlight Alt+K">Alt+K</button>
+        <button id="btn-hub" class="btn" title="Meta Hub Alt+M">Hub</button>
+        <button id="btn-collapse" class="btn" title="Thu gọn / Mở rộng">▾</button>
+      </div>
+    </div>
+
+    <div id="dock-body">
+      <div id="fullscreen-warn" class="warning-banner" style="display:none;margin:6px 10px 0;">
+        Liên Minh đang ở Fullscreen độc quyền — hãy chuyển sang <b>Không Viền (Borderless)</b> để overlay luôn hiển thị mượt.
+      </div>
+
+      <div id="stage-stepper" class="tabs-row" style="justify-content:space-between;"></div>
+
+      <div class="tabs-row" id="drawer-tabs">
+        <button class="tab-btn active" data-drawer="board">Sơ đồ 4×7</button>
+        <button class="tab-btn" data-drawer="flex">Xoay Pro</button>
+        <button class="tab-btn" data-drawer="pool">Bể tướng</button>
+        <button class="tab-btn" data-drawer="lobby">Lobby</button>
+        <button class="tab-btn" data-drawer="pin">Ghim bài</button>
+      </div>
+
+      <div id="drawer-content" class="scroll-body"></div>
+    </div>
+  </div>
+  <script type="module" src="./top-dock-view.mjs"></script>
+</body>
+</html>
