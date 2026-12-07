@@ -82,6 +82,13 @@ pub fn resolve_models_dir(resource_dir: Option<PathBuf>) -> PathBuf {
             return bundled;
         }
     }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(exe_models) = exe.parent().map(|d| d.join("models")) {
+            if exe_models.exists() {
+                return exe_models;
+            }
+        }
+    }
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("resources")
         .join("models")

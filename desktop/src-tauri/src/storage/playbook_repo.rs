@@ -116,6 +116,11 @@ pub fn resolve_seeds_dir(resource_dir: Option<PathBuf>) -> PathBuf {
         let bundled = dir.join("seeds");
         if bundled.exists() { return bundled; }
     }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(exe_seeds) = exe.parent().map(|d| d.join("seeds")) {
+            if exe_seeds.exists() { return exe_seeds; }
+        }
+    }
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources").join("seeds")
 }
 

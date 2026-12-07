@@ -46,10 +46,10 @@ $DistDir = Join-Path $RepoRoot 'dist'
 New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
 
 if ($BundleInstaller) {
-    Write-Host '[4/4] Building Windows NSIS/MSI installer via Tauri v2 CLI...'
+    Write-Host '[4/4] Building Windows NSIS installer via Tauri v2 CLI...'
     Push-Location (Join-Path $RepoRoot 'desktop')
     try {
-        npx --yes @tauri-apps/cli@2 build
+        npx --yes @tauri-apps/cli@2 build --bundles nsis
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     } finally { Pop-Location }
 
@@ -64,20 +64,20 @@ if ($BundleInstaller) {
     Write-Host "RELEASE_WIN_PATH=$OutFile"
     Write-Host "RELEASE_WIN_SHA256=$Hash"
 } else {
-    Write-Host '[4/4] Building Windows release portable archive...'
+    Write-Host '[4/4] Building Windows release portable folder & archive...'
     cargo build --release --manifest-path desktop/src-tauri/Cargo.toml
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    $StageDir = Join-Path $DistDir 'win-portable-stage'
+    $StageDir = Join-Path $DistDir 'TFTOverlay-Windows-x64'
     Remove-Item $StageDir -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
-    Copy-Item 'desktop\src-tauri\target\release\tft-overlay-desktop.exe' $StageDir -Force
+    Copy-Item 'desktop\src-tauri\target\release\tft-overlay-desktop.exe' (Join-Path $StageDir 'TFTOverlay.exe') -Force
     Get-ChildItem 'desktop\src-tauri\target\release\*.dll' -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item $_.FullName $StageDir -Force }
     Copy-Item 'desktop\src-tauri\resources\models' (Join-Path $StageDir 'models') -Recurse -Force
     Copy-Item 'desktop\src-tauri\resources\seeds' (Join-Path $StageDir 'seeds') -Recurse -Force
     $OutZip = Join-Path $DistDir 'TFTOverlay-Windows-x64-v5.5.0-portable.zip'
     Compress-Archive -Path (Join-Path $StageDir '*') -DestinationPath $OutZip -Force
-    Remove-Item $StageDir -Recurse -Force -ErrorAction SilentlyContinue
     $Hash = (Get-FileHash $OutZip -Algorithm SHA256).Hash.ToLower()
+    Write-Host "PORTABLE_DIR=$StageDir"
     Write-Host "RELEASE_WIN_PATH=$OutZip"
     Write-Host "RELEASE_WIN_SHA256=$Hash"
 }
