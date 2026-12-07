@@ -72,6 +72,16 @@ test('TFTOverlay Web Portal API: auth, VietQR checkout, signed webhook, device l
   assert.equal(linkedCuratedComp?.isCurated, true, 'Linked comp 430001 should include curatedGuide metadata');
   assert.ok((linkedCuratedComp?.curatedGuide?.commitWhen || []).length >= 2, 'Curated comp should include commit triggers');
 
+  // 1b. v5.4 Hybrid TFTAcademy Intelligence checks
+  assert.ok(fullDb.units.filter((u) => u.curatedBIS?.coreCraftables?.length === 3).length >= 80, 'Units should include 3-item Challenger core craftable BIS');
+  assert.ok(fullDb.units.filter((u) => u.curatedBIS?.coreCraftables?.length === 3 && u.curatedBIS?.radiants?.length >= 1).length >= 35, 'Carry/tank units should include 4-layer Challenger BIS with Radiant upgrades');
+  assert.ok(fullDb.items.some((i) => i.category === 'Ánh Sáng' && i.proTier), 'Items should include Radiant items with Pro Tier');
+  assert.ok(fullDb.items.some((i) => i.proTier === 'S'), 'Items should include Challenger S-tier ratings');
+  assert.ok(fullDb.augments.some((a) => a.stageTiers && a.stageTiers['2-1'] && a.stageTiers['4-2']), 'Augments should include stage-split tiers (2-1/3-2/4-2)');
+  assert.ok(fullDb.comps.filter((c) => Array.isArray(c.augmentPriority) && c.augmentPriority.length >= 2 && c.stageNotes?.stage2VI).length >= 40, 'Comps should include TFTAcademy augment priority & Stage 2-4 notes');
+  assert.ok(fullDb.comps.some((c) => c.isSituational === true && c.proTier === 'X'), 'Comps should expose situational X-tier markers');
+  assert.ok(fullDb.comps.some((c) => Array.isArray(c.proCarouselChain) && c.proCarouselChain.length >= 2 && Array.isArray(c.maxCapSwaps) && c.maxCapSwaps.length >= 1), 'Comps should include pro carousel chain & Lv9/10 Max Cap swaps');
+
   const pbRes = await fetch(`${baseUrl}/api/meta/playbooks`);
   assert.equal(pbRes.status, 200);
   const pbData = await pbRes.json();

@@ -48,6 +48,76 @@ function augmentIconUrl(apiName) {
   return `https://cdn.metatft.com/file/metatft/augments/${String(apiName).toLowerCase()}.png`;
 }
 
+const TREND_LABEL_VI = {
+  stable: null,
+  new: 'MỚI',
+  rising: 'TĂNG ↑',
+  falling: 'GIẢM ↓',
+  situational_prismatic: 'ĐK ĐẶC BIỆT',
+  situational_gold: 'LÕI VÀNG',
+  situational_silver: 'LÕI BẠC'
+};
+
+const AUG_PRIORITY_VI = {
+  ECON: 'Kinh tế',
+  ITEMS: 'Trang bị',
+  COMBAT: 'Giao tranh',
+  EMBLEM: 'Ấn Tộc/Hệ',
+  HERO: 'Lõi Anh Hùng'
+};
+
+function loadTFTAcademySeedStr(db = null) {
+  try {
+    if (db?.liveSnapshotPath) {
+      const liveTA = path.join(path.dirname(db.liveSnapshotPath), 'tftacademy_live.json');
+      if (fs.existsSync(liveTA)) {
+        const txt = fs.readFileSync(liveTA, 'utf8');
+        if (txt.length > 500) return txt;
+      }
+    }
+  } catch { /* fallback */ }
+  const seedTA = path.join(REPO_ROOT, 'Sources', 'TFTDomain', 'Resources', 'tftacademy_seed.json');
+  if (fs.existsSync(seedTA)) return fs.readFileSync(seedTA, 'utf8');
+  return '{}';
+}
+
+function matchAcademyGuide(title, unitApis, carryApis, guides) {
+  const cu = new Set(unitApis || []);
+  const cc = new Set(carryApis || []);
+  if (!cu.size || !Array.isArray(guides) || !guides.length) return null;
+  const compIsHero = String(title || '').toLowerCase().includes('lõi anh hùng');
+
+  let bestScore = 0;
+  let bestGuide = null;
+  for (const g of guides) {
+    const gu = new Set(g.finalUnitApis || []);
+    const gc = new Set(g.carryApis || []);
+    if (!gu.size) continue;
+    const guideIsHero = (g.augmentPriority || []).includes('HERO');
+    if (guideIsHero !== compIsHero) continue;
+
+    let inter = 0;
+    for (const a of cu) if (gu.has(a)) inter++;
+    const union = cu.size + gu.size - inter;
+    const jacc = union > 0 ? inter / union : 0;
+    if (jacc < 0.35) continue;
+
+    let carryInter = 0;
+    for (const a of cc) if (gc.has(a)) carryInter++;
+    const sharedCarry = carryInter > 0 || (g.mainChampionApi && cu.has(g.mainChampionApi));
+    if (!sharedCarry) continue;
+
+    const cOv = (cc.size && gc.size) ? carryInter / Math.max(1, Math.min(cc.size, gc.size)) : 0;
+    const mainBonus = (g.mainChampionApi && cc.has(g.mainChampionApi)) ? 0.08 : 0;
+    const score = jacc * 0.52 + cOv * 0.40 + mainBonus;
+    if (score > bestScore) {
+      bestScore = score;
+      bestGuide = g;
+    }
+  }
+  return bestScore >= 0.56 ? bestGuide : null;
+}
+
 function loadRawSnapshot(db = null) {
   const livePath = db?.liveSnapshotPath;
   if (livePath && fs.existsSync(livePath)) {
@@ -123,7 +193,10 @@ function mapCuratedPlaybookRecord(pb, lookups, extras, allAugments, linkedComp, 
     steps: pb.stages || []
   };
 
-  const mapped = mapCompRecord(synthComp, lookups, extras, allAugments, { includeSteps: true });
+  const mapped = mapCompRecord(synthComp, lookups, extras, allAugments, {
+    includeSteps: true,
+    academyGuides: lookups.academyGuides || []
+  });
   return {
     ...mapped,
     id: pb.id,
@@ -145,7 +218,7 @@ function mapCuratedPlaybookRecord(pb, lookups, extras, allAugments, linkedComp, 
   };
 }
 
-function buildLookups(raw) {
+function buildLookups(raw, academy = {}) {
   const unitByApi = new Map();
   const unitByNameVI = new Map();
   for (const u of raw.units || []) {
@@ -155,12 +228,21 @@ function buildLookups(raw) {
     }
   }
 
+  const itemByApi = new Map();
   const itemByNameVI = new Map();
+  const radiantByNameVI = new Map();
   for (const c of COMPONENT_DEFS) {
-    itemByNameVI.set(c.nameVI, { apiName: c.apiName, nameVI: c.nameVI, compositionVI: [] });
+    const cObj = { apiName: c.apiName, nameVI: c.nameVI, shortLabel: c.shortLabel, compositionVI: [], descVI: '' };
+    itemByApi.set(c.apiName, cObj);
+    itemByNameVI.set(c.nameVI, cObj);
   }
   for (const it of raw.items || []) {
-    if (!itemByNameVI.has(it.nameVI) || !String(it.apiName).toLowerCase().includes('radiant')) {
+    itemByApi.set(it.apiName, it);
+    const isRad = String(it.apiName).toLowerCase().includes('radiant');
+    if (isRad) {
+      radiantByNameVI.set(it.nameVI, it);
+    }
+    if (!itemByNameVI.has(it.nameVI) || !isRad) {
       itemByNameVI.set(it.nameVI, it);
     }
   }
@@ -170,7 +252,16 @@ function buildLookups(raw) {
     traitByNameVI.set(t.nameVI, t);
   }
 
-  return { unitByApi, unitByNameVI, itemByNameVI, traitByNameVI, allUnits: raw.units || [] };
+  return {
+    unitByApi,
+    unitByNameVI,
+    itemByApi,
+    itemByNameVI,
+    radiantByNameVI,
+    traitByNameVI,
+    allUnits: raw.units || [],
+    academyGuides: academy?.compGuides || []
+  };
 }
 
 function stripHotkeyClutter(text) {
@@ -348,8 +439,15 @@ function normStr(s) {
     .toLowerCase();
 }
 
-function mapCompRecord(comp, lookups, extras, allAugments = [], { includeSteps = false } = {}) {
-  const { unitByApi, itemByNameVI } = lookups;
+function mapCompRecord(comp, lookups, extras, allAugments = [], { includeSteps = false, academyGuides = null } = {}) {
+  const { unitByApi, itemByApi, itemByNameVI } = lookups;
+  const guidesPool = academyGuides || lookups.academyGuides || [];
+  const guide = matchAcademyGuide(
+    comp.title,
+    comp.unitApis,
+    (comp.carries || []).map((c) => c.unitApi),
+    guidesPool
+  );
   const carriesByApi = new Map();
   for (const c of comp.carries || []) {
     carriesByApi.set(c.unitApi, c);
@@ -432,10 +530,36 @@ function mapCompRecord(comp, lookups, extras, allAugments = [], { includeSteps =
   const primaryCarryApi = comp.carries?.[0]?.unitApi || comp.unitApis?.[comp.unitApis.length - 1] || 'DA_19_Ahri';
   const activeTraits = computeActiveTraits(units, lookups.traitByNameVI).slice(0, 7);
 
+  const proCarouselChain = [];
+  for (const api of guide?.carouselApis || []) {
+    const it = itemByApi?.get(api);
+    if (!it) continue;
+    const def = COMP_DEF_BY_NAME.get(it.nameVI);
+    proCarouselChain.push({
+      apiName: api,
+      nameVI: it.nameVI,
+      shortLabel: def?.shortLabel || it.nameVI,
+      iconUrl: itemIconUrl(api),
+      count: 1
+    });
+  }
+
+  const augmentPriority = (guide?.augmentPriority || []).map((code) => ({
+    code,
+    labelVI: AUG_PRIORITY_VI[code] || code
+  }));
+  const patchTrend = guide?.patchTrend || 'stable';
+  const proTier = guide?.proTier || null;
+
   const base = {
     id: comp.id,
     title: comp.title,
     tier: comp.tier || 'S',
+    proTier,
+    patchTrend,
+    patchTrendLabelVI: TREND_LABEL_VI[patchTrend] || null,
+    isSituational: proTier === 'X',
+    augmentPriority,
     style: comp.style || 'Fast 8',
     damageType,
     difficulty,
@@ -451,6 +575,7 @@ function mapCompRecord(comp, lookups, extras, allAugments = [], { includeSteps =
     topTraits,
     componentCounts,
     carouselPriority: componentCounts.slice(0, 4),
+    proCarouselChain: proCarouselChain.length ? proCarouselChain : componentCounts.slice(0, 4),
     units
   };
 
@@ -499,10 +624,15 @@ function mapCompRecord(comp, lookups, extras, allAugments = [], { includeSteps =
 
   // Match top augments overall + per-rarity (Silver/Gold/Prismatic 3x3 Mobalytics grid)
   const traitKeys = Array.from(traitCounts.keys()).filter((k) => k.length >= 3).map(normStr);
+  const recAugSet = new Set(guide?.recommendedAugmentApis || []);
+  const firstPrioCode = guide?.augmentPriority?.[0] || '';
+  const prioTag = firstPrioCode === 'ECON' ? 'econ' : (firstPrioCode === 'ITEMS' ? 'items' : (firstPrioCode === 'COMBAT' ? 'combat' : (firstPrioCode ? 'trait' : '')));
   const scoredAll = [];
   for (const aug of allAugments) {
     const hay = normStr(`${aug.nameVI} ${aug.descVI}`);
     let score = aug.tier === 'S' ? 6 : (aug.tier === 'A' ? 3 : 0);
+    if (recAugSet.has(aug.apiName)) score += 28;
+    if (prioTag && (aug.tags || []).includes(prioTag)) score += 4;
     if (traitKeys.some((t) => hay.includes(t))) score += 8;
     if (String(comp.style).toLowerCase().includes('fast 9') && (aug.tags || []).includes('econ')) score += 4;
     if (isRerollComp && (hay.includes('doi lai') || hay.includes('cua hang') || hay.includes('3 sao'))) score += 5;
@@ -574,7 +704,7 @@ function mapCompRecord(comp, lookups, extras, allAugments = [], { includeSteps =
     }
   }
 
-  const steps = (comp.steps || []).map((stp) => {
+  const steps = (comp.steps || []).map((stp, stpIdx) => {
     const stepApis = stp.unitApis || [];
     const stepUnitObjs = stepApis.map((a) => unitByApi.get(a)).filter(Boolean);
     const positions = (stp.positions && stp.positions.length)
@@ -584,6 +714,14 @@ function mapCompRecord(comp, lookups, extras, allAugments = [], { includeSteps =
           const front = u && (u.role === 'tank' || u.role === 'fighter' || u.cost <= 2);
           return { unitApi: api, row: front ? 0 : 3, col: idx % 7 };
         });
+
+    let rawHolders = stp.itemHolders || [];
+    if (stpIdx === 0 && !rawHolders.length && guide?.earlyHolders?.length) {
+      const carryName = unitByApi.get(guide.mainChampionApi)?.nameVI || null;
+      rawHolders = guide.earlyHolders
+        .filter((eh) => (eh.itemsVI || []).length > 0)
+        .map((eh) => ({ holderApi: eh.holderApi, forCarryNameVI: carryName, itemsVI: eh.itemsVI }));
+    }
 
     return {
       targetLevel: stp.targetLevel || 8,
@@ -598,7 +736,7 @@ function mapCompRecord(comp, lookups, extras, allAugments = [], { includeSteps =
       activeTraits: computeActiveTraits(stepUnitObjs, lookups.traitByNameVI).slice(0, 6),
       unitApis: stepApis,
       positions,
-      itemHolders: (stp.itemHolders || []).map((h) => {
+      itemHolders: rawHolders.map((h) => {
         const hu = unitByApi.get(h.holderApi);
         return {
           holderApi: h.holderApi,
@@ -620,6 +758,35 @@ function mapCompRecord(comp, lookups, extras, allAugments = [], { includeSteps =
     };
   });
 
+  const maxCapSwaps = (guide?.maxCapSwaps || []).map((sw) => {
+    const toU = unitByApi.get(sw.toUnitApi);
+    return {
+      fromUnits: (sw.fromUnitApis || []).map((a) => {
+        const fu = unitByApi.get(a);
+        return { apiName: a, nameVI: fu?.nameVI || a, cost: fu?.cost || 1, iconUrl: unitIconUrl(a) };
+      }),
+      toUnit: { apiName: sw.toUnitApi, nameVI: toU?.nameVI || sw.toUnitApi, cost: toU?.cost || 5, iconUrl: unitIconUrl(sw.toUnitApi) },
+      items: (sw.itemsVI || []).map((itemName) => {
+        const it = itemByNameVI.get(itemName);
+        return { nameVI: itemName, descVI: it?.descVI || '', iconUrl: it ? itemIconUrl(it.apiName) : null };
+      })
+    };
+  });
+
+  const altBuilds = (guide?.altBuilds || []).map((ab) => {
+    const au = unitByApi.get(ab.unitApi);
+    return {
+      unitApi: ab.unitApi,
+      unitNameVI: ab.unitNameVI || au?.nameVI || ab.unitApi,
+      cost: au?.cost || 4,
+      iconUrl: unitIconUrl(ab.unitApi),
+      items: (ab.itemsVI || []).map((itemName) => {
+        const it = itemByNameVI.get(itemName);
+        return { nameVI: itemName, descVI: it?.descVI || '', iconUrl: it ? itemIconUrl(it.apiName) : null };
+      })
+    };
+  });
+
   return {
     ...base,
     levelingSteps: buildLevelingSteps(comp.style),
@@ -627,6 +794,9 @@ function mapCompRecord(comp, lookups, extras, allAugments = [], { includeSteps =
     augmentsByRarity,
     alternativeUnits,
     carries,
+    maxCapSwaps,
+    altBuilds,
+    stageNotes: guide?.stageNotes || null,
     steps
   };
 }
@@ -688,21 +858,24 @@ function buildOrLoadBundle(db = null) {
   const curatedStr = loadCuratedPlaybooksFile() || '[]';
   const extrasPath = path.join(REPO_ROOT, 'Sources', 'TFTDomain', 'Resources', 'set19_extras.json');
   const extrasStr = fs.existsSync(extrasPath) ? fs.readFileSync(extrasPath, 'utf8') : '{}';
+  const academyStr = loadTFTAcademySeedStr(db);
 
   const bundleHash = crypto
     .createHash('sha256')
-    .update('moba-ui-v3.4')
+    .update('moba-ui-v5.4')
     .update(rawStr)
     .update(extrasStr)
     .update(curatedStr)
+    .update(academyStr)
     .digest('hex')
     .slice(0, 24);
 
   if (!cachedBundlePayload || cachedBundleHash !== bundleHash) {
     const raw = JSON.parse(rawStr);
     const extras = loadSet19ExtrasFile();
+    const academy = JSON.parse(academyStr || '{}');
     const rawCurated = JSON.parse(curatedStr);
-    const lookups = buildLookups(raw);
+    const lookups = buildLookups(raw, academy);
     const tierRank = { S: 0, A: 1, B: 2, C: 3, D: 4 };
 
     const rawCompById = new Map((raw.comps || []).map((c) => [c.id, c]));
@@ -715,7 +888,10 @@ function buildOrLoadBundle(db = null) {
     }
 
     const comps = (raw.comps || []).map((comp) => {
-      const mapped = mapCompRecord(comp, lookups, extras, raw.augments || [], { includeSteps: true });
+      const mapped = mapCompRecord(comp, lookups, extras, raw.augments || [], {
+        includeSteps: true,
+        academyGuides: academy.compGuides || []
+      });
       const curated = curatedByCompId.get(comp.id);
       if (!curated) return mapped;
       return {
@@ -726,6 +902,7 @@ function buildOrLoadBundle(db = null) {
         carries: curated.carries,
         componentCounts: curated.componentCounts,
         carouselPriority: curated.carouselPriority,
+        proCarouselChain: curated.proCarouselChain?.length ? curated.proCarouselChain : mapped.proCarouselChain,
         augmentsByRarity: curated.augmentsByRarity || mapped.augmentsByRarity,
         steps: curated.steps,
         units: sortCompUnitsCarriesFirst(mapped.units.map((u) => {
@@ -810,6 +987,27 @@ function buildOrLoadBundle(db = null) {
             })
           : aggregatedDeltas;
 
+        const rawBIS = academy?.unitCuratedBIS?.[u.apiName] || null;
+        const mapBISItems = (names, preferRadiant = false) => (names || []).map((nm) => {
+          const it = preferRadiant
+            ? (lookups.radiantByNameVI.get(nm) || lookups.itemByNameVI.get(nm))
+            : lookups.itemByNameVI.get(nm);
+          return {
+            apiName: it?.apiName || '',
+            nameVI: nm,
+            descVI: it?.descVI || '',
+            iconUrl: it ? itemIconUrl(it.apiName) : null
+          };
+        });
+        const curatedBIS = rawBIS ? {
+          roleVI: rawBIS.roleVI || '',
+          coreCraftables: mapBISItems(rawBIS.coreCraftablesVI),
+          flexCraftables: mapBISItems(rawBIS.flexCraftablesVI),
+          radiants: mapBISItems(rawBIS.radiantsVI, true),
+          artifacts: mapBISItems(rawBIS.artifactsVI),
+          emblems: mapBISItems(rawBIS.emblemsVI)
+        } : null;
+
         return {
           apiName: u.apiName,
           nameVI: u.nameVI,
@@ -842,25 +1040,29 @@ function buildOrLoadBundle(db = null) {
               iconUrl: it ? itemIconUrl(it.apiName) : null
             };
           }),
+          curatedBIS,
           itemDeltas: rawUnitDeltas,
           itemTrios: (unitTriosMap.get(u.apiName) || []).slice(0, 3)
         };
       });
 
     const items = (raw.items || [])
-      .filter((it) => !String(it.apiName || '').toLowerCase().includes('radiant'))
       .slice()
       .sort((a, b) => (a.avgPlacement || 9) - (b.avgPlacement || 9))
       .map((it) => {
         const lowApi = String(it.apiName || '').toLowerCase();
         const cat = lowApi.includes('artifact')
           ? 'Tạo Tác Ornn'
-          : (lowApi.includes('emblem') ? 'Ấn Tộc Hệ' : (it.category || 'Đồ Hoàn Chỉnh'));
+          : (lowApi.includes('emblem')
+              ? 'Ấn Tộc Hệ'
+              : (lowApi.includes('radiant') ? 'Ánh Sáng' : (it.category || 'Đồ Hoàn Chỉnh')));
+        const proEntry = academy?.itemProTiers?.[it.apiName] || null;
         return {
           apiName: it.apiName,
           nameVI: it.nameVI,
           category: cat,
           tier: it.tier || 'B',
+          proTier: proEntry?.tier || null,
           avgPlacement: it.avgPlacement || 4.3,
           winRate: it.winRate || 12.5,
           top4Rate: it.top4Rate || 52.0,
@@ -905,6 +1107,7 @@ function buildOrLoadBundle(db = null) {
         nameEN: a.nameEN || a.nameVI,
         rarity: a.rarity || 'Gold',
         tier: a.tier || 'B',
+        stageTiers: academy?.augmentStageTiers?.[a.apiName] || {},
         rounds: a.rounds || ['2-1', '3-2', '4-2'],
         descVI: a.descVI || '',
         tags: a.tags || [],

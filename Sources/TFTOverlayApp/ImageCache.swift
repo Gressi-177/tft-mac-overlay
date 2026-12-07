@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import SwiftUI
 import TFTDomain
 
@@ -8,7 +9,7 @@ public actor DiskImageCache {
     // NSCache is documented thread-safe for concurrent reads/writes across actors and MainActor UI init.
     private nonisolated(unsafe) static let syncMemCache: NSCache<NSString, NSImage> = {
         let c = NSCache<NSString, NSImage>()
-        c.countLimit = 600
+        c.countLimit = 900
         return c
     }()
 
@@ -41,12 +42,40 @@ public actor DiskImageCache {
         })
     }
 
-    public static func cachedImageSync(for url: URL) -> NSImage? {
-        syncMemCache.object(forKey: url.absoluteString as NSString)
+    static func pixelBucket(for pointSize: CGFloat) -> Int {
+        if pointSize <= 32 { return 64 }
+        if pointSize <= 64 { return 128 }
+        return 640
     }
 
-    public func image(for url: URL) async -> NSImage? {
-        let key = url.absoluteString
+    private static func cacheKey(for url: URL, maxPixelSize: Int) -> String {
+        "\(url.absoluteString)#\(maxPixelSize)"
+    }
+
+    private static func decodeDownsampledImage(from data: Data, maxPixelSize: Int) -> NSImage? {
+        let srcOpts: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let src = CGImageSourceCreateWithData(data as CFData, srcOpts as CFDictionary) else {
+            return NSImage(data: data)
+        }
+        let thumbOpts: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(32, maxPixelSize)
+        ]
+        guard let cgImg = CGImageSourceCreateThumbnailAtIndex(src, 0, thumbOpts as CFDictionary) else {
+            return NSImage(data: data)
+        }
+        return NSImage(cgImage: cgImg, size: NSSize(width: cgImg.width, height: cgImg.height))
+    }
+
+    public static func cachedImageSync(for url: URL, maxPixelSize: Int = 128) -> NSImage? {
+        syncMemCache.object(forKey: cacheKey(for: url, maxPixelSize: maxPixelSize) as NSString)
+    }
+
+    public func image(for url: URL, maxPixelSize: Int = 128) async -> NSImage? {
+        let bucket = maxPixelSize
+        let key = Self.cacheKey(for: url, maxPixelSize: bucket)
         if let hit = Self.syncMemCache.object(forKey: key as NSString) {
             return hit
         }
@@ -54,7 +83,7 @@ public actor DiskImageCache {
         let diskURL = Self.cacheDirectory.appendingPathComponent(Self.safeCacheFileName(for: url))
         if FileManager.default.fileExists(atPath: diskURL.path),
            let data = try? Data(contentsOf: diskURL),
-           let img = NSImage(data: data) {
+           let img = Self.decodeDownsampledImage(from: data, maxPixelSize: bucket) {
             Self.syncMemCache.setObject(img, forKey: key as NSString)
             return img
         }
@@ -67,7 +96,7 @@ public actor DiskImageCache {
             guard let (data, resp) = try? await session.data(from: url),
                   let http = resp as? HTTPURLResponse,
                   (200...299).contains(http.statusCode),
-                  let img = NSImage(data: data) else {
+                  let img = Self.decodeDownsampledImage(from: data, maxPixelSize: bucket) else {
                 return nil
             }
             try? data.write(to: diskURL, options: .atomic)
@@ -105,7 +134,8 @@ public struct CachedRemoteImage: View {
         self.size = size
         self.cornerRadius = cornerRadius
         if let url {
-            _loadedImage = State(initialValue: DiskImageCache.cachedImageSync(for: url))
+            let bucket = DiskImageCache.pixelBucket(for: size)
+            _loadedImage = State(initialValue: DiskImageCache.cachedImageSync(for: url, maxPixelSize: bucket))
         } else {
             _loadedImage = State(initialValue: nil)
         }
@@ -116,7 +146,7 @@ public struct CachedRemoteImage: View {
             if let img = loadedImage {
                 Image(nsImage: img)
                     .resizable()
-                    .interpolation(.high)
+                    .interpolation(.medium)
                     .scaledToFill()
             } else {
                 fallbackColor.opacity(0.25)
@@ -129,7 +159,8 @@ public struct CachedRemoteImage: View {
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
         .task(id: url) {
             guard let url else { return }
-            loadedImage = await DiskImageCache.shared.image(for: url)
+            let bucket = DiskImageCache.pixelBucket(for: size)
+            loadedImage = await DiskImageCache.shared.image(for: url, maxPixelSize: bucket)
         }
     }
 }
@@ -144,6 +175,7 @@ public struct VisualUnitTile: View {
     public var avatarSize: CGFloat = 46
     public var showName: Bool = true
     public var isThreeStar: Bool = false
+    public var roleSubLabel: String? = nil
 
     public init(
         unit: UnitRecord,
@@ -153,7 +185,8 @@ public struct VisualUnitTile: View {
         highlightLabel: String = "MUA",
         avatarSize: CGFloat = 46,
         showName: Bool = true,
-        isThreeStar: Bool = false
+        isThreeStar: Bool = false,
+        roleSubLabel: String? = nil
     ) {
         self.unit = unit
         self.itemNamesVI = itemNamesVI
@@ -163,10 +196,18 @@ public struct VisualUnitTile: View {
         self.avatarSize = avatarSize
         self.showName = showName
         self.isThreeStar = isThreeStar
+        self.roleSubLabel = roleSubLabel
     }
 
     private var tooltipText: String {
         var lines = ["\(unit.nameVI) (\(unit.cost) vàng) • \(unit.traitsVI.joined(separator: ", "))"]
+        if let roleSubLabel, !roleSubLabel.isEmpty {
+            if roleSubLabel.hasPrefix("→") {
+                lines.append("Cầm hộ đồ \(roleSubLabel) (chuyển đồ ở cấp sau)")
+            } else {
+                lines.append("Tướng giữ nhịp tạm thời (thay ra ở cấp sau)")
+            }
+        }
         if isThreeStar {
             lines.append("Ưu tiên roll nâng 3★")
         }
@@ -206,7 +247,6 @@ public struct VisualUnitTile: View {
                         lineWidth: isInShop ? 2.4 : (isThreeStar ? 2.0 : 1.7)
                     )
                 )
-                .shadow(color: isInShop ? UITheme.emerald.opacity(0.45) : (isThreeStar ? UITheme.champagne.opacity(0.32) : .clear), radius: 4)
 
                 if isThreeStar {
                     Text("★★★")
@@ -267,11 +307,20 @@ public struct VisualUnitTile: View {
             .padding(.bottom, itemNamesVI.isEmpty ? 0 : 4)
 
             if showName {
-                Text(unit.nameVI)
-                    .font(.system(size: 9.5, weight: isInShop ? .heavy : .semibold))
-                    .foregroundColor(isInShop ? UITheme.emerald : UITheme.platinum.opacity(0.92))
-                    .lineLimit(1)
-                    .frame(width: avatarSize + 8)
+                VStack(spacing: 0.5) {
+                    Text(unit.nameVI)
+                        .font(.system(size: 9.5, weight: isInShop ? .heavy : .semibold))
+                        .foregroundColor(isInShop ? UITheme.emerald : UITheme.platinum.opacity(0.92))
+                        .lineLimit(1)
+                        .frame(width: avatarSize + 8)
+                    if let sub = roleSubLabel, !sub.isEmpty {
+                        Text(sub)
+                            .font(.system(size: 7.5, weight: .semibold))
+                            .foregroundColor(sub.hasPrefix("→") ? UITheme.amber : .white.opacity(0.46))
+                            .lineLimit(1)
+                            .frame(width: avatarSize + 10)
+                    }
+                }
             }
         }
         .help(tooltipText)
@@ -304,7 +353,7 @@ public struct CachedSplashBannerView: View {
         self.cornerRadius = cornerRadius
         self.fadeFromRight = fadeFromRight
         if let url = MetaDatabase.cdnUnitSplashURL(apiName: apiName, width: max(320, Int(bannerWidth))) {
-            _loadedImage = State(initialValue: DiskImageCache.cachedImageSync(for: url))
+            _loadedImage = State(initialValue: DiskImageCache.cachedImageSync(for: url, maxPixelSize: 640))
         } else {
             _loadedImage = State(initialValue: nil)
         }
@@ -316,7 +365,7 @@ public struct CachedSplashBannerView: View {
             if let img = loadedImage {
                 Image(nsImage: img)
                     .resizable()
-                    .interpolation(.high)
+                    .interpolation(.medium)
                     .scaledToFill()
                     .frame(width: bannerWidth, height: bannerHeight, alignment: .top)
                     .clipped()
@@ -343,7 +392,7 @@ public struct CachedSplashBannerView: View {
         .allowsHitTesting(false)
         .task(id: url) {
             guard let url else { return }
-            loadedImage = await DiskImageCache.shared.image(for: url)
+            loadedImage = await DiskImageCache.shared.image(for: url, maxPixelSize: 640)
         }
     }
 }
@@ -373,7 +422,6 @@ public struct TraitHexBadgeView: View {
                     size: 11,
                     cornerRadius: 0
                 )
-                .shadow(color: .black.opacity(0.75), radius: 0.8)
             }
             .frame(width: 17, height: 19)
 

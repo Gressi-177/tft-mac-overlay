@@ -133,11 +133,13 @@ struct TFTDomainTests {
             stages: [CompStepPlan(targetLevel: 6, title: "Cấp 6", stageHint: "3-2", levelAction: "Giữ Cấp 6", rollAction: "Slow-roll", unitApis: ["DA_Zac19"])]
         )
         let rec = engine.evaluate(telemetry: tel, playbook: rerollPB)
+        // Shop highlight still feeds HUD MUA badges, while spatialMarkers are strictly Augment-only
+        #expect(rec.highlightedShopUnits.contains(where: { $0.nameVI == "Zac" }))
         let shopMarkers = rec.spatialMarkers.filter {
             if case .shopCard = $0.payload { return true }
             return false
         }
-        #expect(shopMarkers.count == 2)
+        #expect(shopMarkers.count == 0)
 
         let bestAugMarker = rec.spatialMarkers.first {
             if case let .augmentCard(_, rank, _, _, _, _) = $0.payload { return rank == 1 }
@@ -146,12 +148,14 @@ struct TFTDomainTests {
         #expect(bestAugMarker != nil)
         #expect(abs((bestAugMarker?.normX ?? 0) - 0.70) < 0.01)
 
-        // [F] and [D] button overlays are completely removed: only shop & augment markers exist
-        #expect(rec.spatialMarkers.count == 4)
+        // Only 2 Augment spatial markers exist (no shop boxes and no [F]/[D] overlays)
+        #expect(rec.spatialMarkers.count == 2)
         for marker in rec.spatialMarkers {
             switch marker.payload {
-            case .shopCard, .augmentCard:
+            case .augmentCard:
                 break
+            case .shopCard:
+                Issue.record("Unexpected shopCard spatial marker in Augment-only AR mode")
             }
         }
     }
@@ -873,5 +877,171 @@ struct TFTDomainTests {
         let hits = QuickSearchEngine.search(query: "SSC MeoM3o#3636", category: .all, db: db, playbooks: [])
         #expect(hits.first?.playerLookupQuery == "SSC MeoM3o#3636")
         #expect(hits.first?.badge == "HỒ SƠ")
+    }
+
+    @Test("v5.2 Vision ignores 3D arena motion on non-augment stages & precomputed QuickSearch runs sub-millisecond")
+    func testArenaMotionSkipAndPrecomputedQuickSearchPerformance() throws {
+        let db = try MetaDatabase.loadBestAvailable()
+        let service = ScreenVisionService(engine: CoachEngine(db: db))
+
+        func renderFrame(shopBrightness: CGFloat, centerBrightness: CGFloat) -> CGImage {
+            let w = 640
+            let h = 360
+            let cs = CGColorSpaceCreateDeviceRGB()
+            let ctx = CGContext(
+                data: nil,
+                width: w,
+                height: h,
+                bitsPerComponent: 8,
+                bytesPerRow: w * 4,
+                space: cs,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )!
+            // Static top stage bar background
+            ctx.setFillColor(CGColor(red: 0.08, green: 0.10, blue: 0.16, alpha: 1.0))
+            ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            // Center 3D arena zone (CoreGraphics y = 120..240 covers yTop ~ 0.33..0.67)
+            ctx.setFillColor(CGColor(red: centerBrightness, green: centerBrightness, blue: centerBrightness, alpha: 1.0))
+            ctx.fill(CGRect(x: 110, y: 120, width: 420, height: 120))
+            // Bottom Shop strip (CoreGraphics y = 6..58)
+            ctx.setFillColor(CGColor(red: shopBrightness, green: shopBrightness, blue: shopBrightness, alpha: 1.0))
+            ctx.fill(CGRect(x: 150, y: 6, width: 340, height: 52))
+            return ctx.makeImage()!
+        }
+
+        let imgBase = renderFrame(shopBrightness: 0.22, centerBrightness: 0.15)
+        let imgArenaMoved = renderFrame(shopBrightness: 0.22, centerBrightness: 0.85)
+        let imgShopMoved = renderFrame(shopBrightness: 0.82, centerBrightness: 0.92)
+
+        let r1 = try service.recognizeHUDAdaptive(from: imgBase, sourceName: "Base3-5", state: VisionScanState())
+        var nonAugState = r1.updatedState
+        var tel = nonAugState.lastTelemetry ?? GameTelemetry(sourceName: "Base3-5")
+        tel.stage = StageCode(major: 3, minor: 5)
+        nonAugState.lastTelemetry = tel
+
+        // Stage 3-5 (non-augment): heavy center arena motion with identical shop & top must skip OCR (Path A)
+        let r2 = try service.recognizeHUDAdaptive(from: imgArenaMoved, sourceName: "ArenaMove3-5", state: nonAugState)
+        #expect(r2.skippedOCR == true)
+        #expect(r2.didShopChange == false)
+
+        // Stage 3-5: bottom shop changes simultaneously with arena motion -> fast Shop-only ROI (Path B)
+        let r3 = try service.recognizeHUDAdaptive(from: imgShopMoved, sourceName: "ShopChange3-5", state: r2.updatedState)
+        #expect(r3.skippedOCR == false)
+        #expect(r3.didShopChange == true)
+
+        // Precomputed QuickSearch runs 25 queries rapidly without per-row String.folding allocations
+        let queries = ["jhin", "tim", "ornn", "baron", "cay toc he"]
+        let playbooks = PlaybookStore.defaultSeedPlaybooks(snapshot: db.snapshot)
+        _ = QuickSearchEngine.search(query: "jhin", category: .all, db: db, playbooks: playbooks)
+        let clock = ContinuousClock()
+        var lastCount = 0
+        let elapsed = clock.measure {
+            for _ in 0..<5 {
+                for q in queries {
+                    lastCount = QuickSearchEngine.search(query: q, category: .all, db: db, playbooks: playbooks).count
+                }
+            }
+        }
+        #expect(lastCount > 0)
+        #if DEBUG
+        let budget: Duration = .milliseconds(200)
+        #else
+        let budget: Duration = .milliseconds(40)
+        #endif
+        #expect(elapsed < budget)
+        #expect(!QuickSearchEngine.search(query: "jhin", category: .all, db: db, playbooks: playbooks).isEmpty)
+        #expect(QuickSearchEngine.search(query: "tim", category: .all, db: db, playbooks: playbooks).contains(where: { $0.category == .cashout }))
+        #expect(QuickSearchEngine.search(query: "cay toc he", category: .augment, db: db, playbooks: playbooks).contains(where: { $0.id == "aug_DA_TheTraitTree" }))
+    }
+
+    @Test("v5.3 StageBuyPlan computes Kẹp splash, Để dành bench holds, temporary holders & 10-slot Smart Team Planner")
+    func testStageBuyPlanKeepsSplashHoldsAndSmartPlanner() throws {
+        let db = try MetaDatabase.loadBestAvailable()
+        let engine = CoachEngine(db: db)
+
+        // 1. Curated Playbook (lilbear-jazz-set19 at Lv 4 / stageIndex 0)
+        let curatedPB = db.curatedPlaybooks.first(where: { $0.id == "lilbear-jazz-set19" }) ?? PlaybookStore.defaultSeedPlaybooks(snapshot: db.snapshot)[0]
+        let planCurated = engine.buildStageBuyPlan(playbook: curatedPB, stageIndex: 0, shopUnits: [])
+
+        #expect(planCurated.temporaryBoardHolders["DA_Evelynn19"] == "→Smeech")
+        #expect(planCurated.temporaryBoardHolders["DA_Gragas19"] == "Tạm")
+        let kennenSplash = planCurated.splashUnits.first(where: { $0.unit.apiName == "DA_Kennen19" })
+        #expect(kennenSplash?.badgeText == "+Lv5")
+        let hasAltOpener = planCurated.splashUnits.contains(where: { $0.badgeText == "Khung phụ" })
+        #expect(hasAltOpener)
+
+        let hasZiggsHold = planCurated.holdUnits.contains(where: { $0.unit.apiName == "DA_Ziggs19" })
+        #expect(hasZiggsHold)
+        let smeechHold = planCurated.holdUnits.first(where: { $0.unit.apiName == "DA_Smeech19" })
+        #expect(smeechHold != nil)
+        #expect(smeechHold?.badgeText == "★Lv9" || smeechHold?.badgeText == "★Lv10")
+        let hasKennenHold = planCurated.holdUnits.contains(where: { $0.unit.apiName == "DA_Kennen19" })
+        #expect(!hasKennenHold)
+
+        #expect(planCurated.smartPlannerUnitApis.count == 10)
+        let smartCode = TeamCodeCodec.encode(unitApis: planCurated.smartPlannerUnitApis, snapshot: db.snapshot)
+        let decodedSmart = TeamCodeCodec.decode(smartCode, snapshot: db.snapshot)
+        #expect(decodedSmart?.units.count == 10)
+
+        // 2. Standard MetaComp converted to UserPlaybook
+        let metaComp = db.snapshot.comps[2]
+        let metaPB = PlaybookStore.makePlaybook(from: metaComp)
+        let planMetaBase = engine.buildStageBuyPlan(playbook: metaPB, stageIndex: 0, shopUnits: [])
+        #expect(!planMetaBase.splashUnits.isEmpty)
+        #expect(!planMetaBase.holdUnits.isEmpty)
+
+        // Live shop priority sorts matched hold unit to the front
+        let lastHoldUnit = planMetaBase.holdUnits.last!.unit
+        let planMetaShop = engine.buildStageBuyPlan(playbook: metaPB, stageIndex: 0, shopUnits: [lastHoldUnit])
+        #expect(planMetaShop.holdUnits.first?.unit.apiName == lastHoldUnit.apiName)
+        #expect(planMetaShop.holdUnits.first?.isInLiveShop == true)
+    }
+
+    @Test("v5.4 TFTAcademy Hybrid Intelligence enriches 4-layer BIS, Stage-Split Augments, Max Cap & Spatial AR")
+    func testTFTAcademyHybridEnrichmentAndSpatialAR() throws {
+        let db = try MetaDatabase.loadBestAvailable()
+
+        let unitsWithBIS = db.snapshot.units.filter { $0.curatedBIS != nil && !($0.curatedBIS?.isEmpty ?? true) }
+        #expect(unitsWithBIS.count >= 80)
+
+        let ahri = try #require(db.unitsByApi["DA_19_Ahri"])
+        let ahriBIS = try #require(ahri.curatedBIS)
+        #expect(ahriBIS.coreCraftablesVI.count == 3)
+        #expect(ahriBIS.coreCraftablesVI.allSatisfy { !$0.contains("Ấn ") && !$0.contains("Ánh Sáng") })
+        #expect(!ahriBIS.radiantsVI.isEmpty)
+        #expect(!ahriBIS.artifactsVI.isEmpty)
+
+        let augsWithStages = db.snapshot.augments.filter { !$0.stageTiers.isEmpty }
+        #expect(augsWithStages.count >= 200)
+        #expect(augsWithStages.contains(where: { $0.stageTiers["2-1"] != nil && $0.stageTiers["4-2"] != nil }))
+
+        let enrichedComps = db.snapshot.comps.filter { $0.stageNotes != nil && !$0.augmentPriority.isEmpty && !$0.carouselPriorityApis.isEmpty }
+        #expect(enrichedComps.count >= 45)
+        #expect(db.snapshot.comps.contains(where: { $0.proTier == "X" && $0.patchTrend.isSituational }))
+        #expect(db.snapshot.comps.contains(where: { !$0.maxCapSwaps.isEmpty }))
+
+        let ahriComp = try #require(db.snapshot.comps.first(where: { $0.id == "430001" }))
+        let ahriPB = PlaybookStore.makePlaybook(from: ahriComp)
+        #expect(!ahriPB.recommendedAugmentApis.isEmpty)
+
+        let recAugApi = try #require(ahriPB.recommendedAugmentApis.first)
+        let recAug = try #require(db.snapshot.augments.first(where: { $0.apiName == recAugApi }))
+        let engine = CoachEngine(db: db)
+        let tel = GameTelemetry(
+            sourceName: "AugTest",
+            stage: StageCode(major: 2, minor: 1),
+            playerHP: 96,
+            level: 4,
+            gold: 12,
+            matchedAugments: [recAug],
+            locatedAugments: [LocatedAugmentCard(augment: recAug, normX: 0.50, normYTop: 0.45)]
+        )
+        let advice = engine.evaluate(telemetry: tel, playbook: ahriPB)
+        #expect(advice.augmentAdvices.first?.synergyNote == "★ Lõi chuẩn Thách Đấu cho bài này!")
+
+        let quickAhri = QuickSearchEngine.search(query: "ahri", category: .unit, db: db, playbooks: [])
+        let firstAhri = try #require(quickAhri.first(where: { $0.unitApi == "DA_19_Ahri" }))
+        #expect(firstAhri.detailLines.contains(where: { $0.contains("Đồ đúc chuẩn") }))
+        #expect(firstAhri.detailLines.contains(where: { $0.contains("Đập Ánh Sáng") }))
     }
 }

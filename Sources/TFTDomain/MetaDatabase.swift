@@ -16,6 +16,20 @@ public final class MetaDatabase: Sendable {
     public let curatedPlaybooks: [UserPlaybook]
     public let curatedPlaybooksByCompId: [String: UserPlaybook]
 
+    // Precomputed normalized search indexes & comp metadata to eliminate SwiftUI per-frame allocations
+    public let compSearchHaystackById: [String: String]
+    public let compTitleNormById: [String: String]
+    public let compActiveTraitsById: [String: [ActiveTraitBadge]]
+    public let compDifficultyById: [String: CompDifficulty]
+    public let curatedSearchHaystackById: [String: String]
+    public let curatedTitleNormById: [String: String]
+    public let unitSearchHaystackByApi: [String: String]
+    public let unitNameNormByApi: [String: String]
+    public let itemSearchHaystackByApi: [String: String]
+    public let itemNameNormByApi: [String: String]
+    public let augmentSearchHaystackByApi: [String: String]
+    public let augmentNameNormByApi: [String: String]
+
     public struct ActiveTraitBadge: Identifiable, Equatable, Sendable {
         public var id: String { trait.apiName }
         public let trait: TraitRecord
@@ -38,9 +52,10 @@ public final class MetaDatabase: Sendable {
     ]
 
     public init(snapshot: MetaSnapshot, curatedPlaybooks: [UserPlaybook]? = nil) {
+        let academyEnriched = TFTAcademyKnowledgeService.shared.enrichSnapshot(snapshot)
         let kb = Set19KnowledgeBase.shared
         var triosByUnit: [String: [[String]]] = [:]
-        for comp in snapshot.comps {
+        for comp in academyEnriched.comps {
             for cr in comp.carries where !cr.itemsVI.isEmpty {
                 let trio = Array(cr.itemsVI.prefix(3))
                 if !(triosByUnit[cr.unitApi] ?? []).contains(trio) {
@@ -48,27 +63,32 @@ public final class MetaDatabase: Sendable {
                 }
             }
         }
-        let hydratedUnits = snapshot.units.map { u in
+        let hydratedUnits = academyEnriched.units.map { u in
             let kbDeltas = u.itemDeltas.isEmpty ? (kb.deltasByUnitApi[u.apiName] ?? []) : u.itemDeltas
             let trios = u.itemTrios.isEmpty ? Array((triosByUnit[u.apiName] ?? []).prefix(3)) : u.itemTrios
             if kbDeltas.isEmpty && trios.isEmpty { return u }
             return u.withEnrichedItemData(deltas: kbDeltas, trios: trios)
         }
         let hydratedSnapshot = MetaSnapshot(
-            tftSet: snapshot.tftSet,
-            syncedAtISO: snapshot.syncedAtISO,
-            totalMatchesAnalyzed: snapshot.totalMatchesAnalyzed,
+            tftSet: academyEnriched.tftSet,
+            syncedAtISO: academyEnriched.syncedAtISO,
+            totalMatchesAnalyzed: academyEnriched.totalMatchesAnalyzed,
             units: hydratedUnits,
-            items: snapshot.items,
-            augments: snapshot.augments,
-            traits: snapshot.traits,
-            comps: snapshot.comps
+            items: academyEnriched.items,
+            augments: academyEnriched.augments,
+            traits: academyEnriched.traits,
+            comps: academyEnriched.comps
         )
         self.snapshot = hydratedSnapshot
-        let loadedCurated = curatedPlaybooks ?? {
+        let compsById = Dictionary(uniqueKeysWithValues: hydratedSnapshot.comps.map { ($0.id, $0) })
+        let compsByTitle = Dictionary(hydratedSnapshot.comps.map { ($0.title, $0) }, uniquingKeysWith: { a, _ in a })
+        let rawCurated = curatedPlaybooks ?? {
             let dbList = TFTLocalDatabase.shared.loadCuratedPlaybooks()
             return dbList.isEmpty ? TFTLocalDatabase.loadBundledCuratedPlaybooks() : dbList
         }()
+        let loadedCurated = rawCurated.map {
+            TFTAcademyKnowledgeService.shared.enrichPlaybook($0, compsById: compsById, compsByTitle: compsByTitle)
+        }
         self.curatedPlaybooks = loadedCurated
         var curatedMap: [String: UserPlaybook] = [:]
         for pb in loadedCurated {
@@ -92,25 +112,37 @@ public final class MetaDatabase: Sendable {
                 itRecMap[it.nameVI] = it
             }
         }
+        let traitsMap = Dictionary(hydratedSnapshot.traits.map { ($0.nameVI, $0) }, uniquingKeysWith: { a, _ in a })
+        let unitsMap = Dictionary(uniqueKeysWithValues: hydratedUnits.map { ($0.apiName, $0) })
         self.itemApiByNameVI = itMap
         self.itemByNameVI = itRecMap
-        self.traitsByNameVI = Dictionary(hydratedSnapshot.traits.map { ($0.nameVI, $0) }, uniquingKeysWith: { a, _ in a })
+        self.traitsByNameVI = traitsMap
 
         var exactUnitMap: [String: UnitRecord] = [:]
         var uIdx: [(normVI: String, normEN: String, utf8VI: [UInt8], utf8EN: [UInt8], record: UnitRecord)] = []
+        var unitHayMap: [String: String] = [:]
+        var unitNameNormMap: [String: String] = [:]
         uIdx.reserveCapacity(hydratedUnits.count)
+        unitHayMap.reserveCapacity(hydratedUnits.count)
+        unitNameNormMap.reserveCapacity(hydratedUnits.count)
         for u in hydratedUnits {
             let nVI = Self.normalize(u.nameVI)
             let nEN = Self.normalize(u.nameEN)
             if !nVI.isEmpty, exactUnitMap[nVI] == nil { exactUnitMap[nVI] = u }
             if !nEN.isEmpty, exactUnitMap[nEN] == nil { exactUnitMap[nEN] = u }
             uIdx.append((nVI, nEN, Array(nVI.utf8), Array(nEN.utf8), u))
+            unitNameNormMap[u.apiName] = nVI
+            unitHayMap[u.apiName] = Self.normalize("\(u.nameVI) \(u.nameEN) \(u.traitsVI.joined(separator: " ")) \(u.unlockVI ?? "")")
         }
 
         var exactAugMap: [String: AugmentRecord] = [:]
         var augIdx: [(normVI: String, normEN: String, utf8VI: [UInt8], utf8EN: [UInt8], record: AugmentRecord)] = []
         var triMap: [UInt32: [Int]] = [:]
+        var augHayMap: [String: String] = [:]
+        var augNameNormMap: [String: String] = [:]
         augIdx.reserveCapacity(hydratedSnapshot.augments.count)
+        augHayMap.reserveCapacity(hydratedSnapshot.augments.count)
+        augNameNormMap.reserveCapacity(hydratedSnapshot.augments.count)
         for (idx, a) in hydratedSnapshot.augments.enumerated() {
             let nVI = Self.normalize(a.nameVI)
             let nEN = Self.normalize(a.nameEN)
@@ -121,6 +153,69 @@ public final class MetaDatabase: Sendable {
             augIdx.append((nVI, nEN, u8VI, u8EN, a))
             for tri in Self.trigrams(u8VI) { triMap[tri, default: []].append(idx) }
             for tri in Self.trigrams(u8EN) { triMap[tri, default: []].append(idx) }
+            augNameNormMap[a.apiName] = nVI
+            augHayMap[a.apiName] = Self.normalize("\(a.nameVI) \(a.nameEN) \(a.descVI)")
+        }
+
+        var normItemIdx: [(normVI: String, normEN: String, record: ItemRecord)] = []
+        var itHayMap: [String: String] = [:]
+        var itNameNormMap: [String: String] = [:]
+        normItemIdx.reserveCapacity(hydratedSnapshot.items.count)
+        itHayMap.reserveCapacity(hydratedSnapshot.items.count)
+        itNameNormMap.reserveCapacity(hydratedSnapshot.items.count)
+        for it in hydratedSnapshot.items {
+            let nVI = Self.normalize(it.nameVI)
+            let nEN = Self.normalize(it.nameEN)
+            normItemIdx.append((nVI, nEN, it))
+            itNameNormMap[it.apiName] = nVI
+            let isArtifact = it.apiName.lowercased().contains("artifact") || it.category.lowercased().contains("tạo tác")
+            itHayMap[it.apiName] = Self.normalize("\(it.nameVI) \(it.nameEN) \(it.category) \(it.descVI) \(it.topHoldersVI.joined(separator: " ")) \(isArtifact ? "ornn tao tac" : "")")
+        }
+
+        var cHayMap: [String: String] = [:]
+        var cTitleNormMap: [String: String] = [:]
+        var cTraitsMap: [String: [ActiveTraitBadge]] = [:]
+        var cDiffMap: [String: CompDifficulty] = [:]
+        cHayMap.reserveCapacity(hydratedSnapshot.comps.count)
+        cTitleNormMap.reserveCapacity(hydratedSnapshot.comps.count)
+        cTraitsMap.reserveCapacity(hydratedSnapshot.comps.count)
+        cDiffMap.reserveCapacity(hydratedSnapshot.comps.count)
+        for c in hydratedSnapshot.comps {
+            cTitleNormMap[c.id] = Self.normalize(c.title)
+            var hayParts = [c.title, c.style, c.unitsVI.joined(separator: " ")]
+            for api in c.unitApis {
+                if let u = unitsMap[api] {
+                    hayParts.append(u.nameVI)
+                    hayParts.append(u.nameEN)
+                    hayParts.append(u.traitsVI.joined(separator: " "))
+                }
+            }
+            cHayMap[c.id] = Self.normalize(hayParts.joined(separator: " "))
+            cTraitsMap[c.id] = Self.computeActiveTraits(for: c.unitApis, unitsByApi: unitsMap, traitsByNameVI: traitsMap)
+            cDiffMap[c.id] = Self.computeCompDifficulty(c, unitsByApi: unitsMap)
+        }
+
+        var pbHayMap: [String: String] = [:]
+        var pbTitleNormMap: [String: String] = [:]
+        pbHayMap.reserveCapacity(loadedCurated.count)
+        pbTitleNormMap.reserveCapacity(loadedCurated.count)
+        for pb in loadedCurated {
+            pbTitleNormMap[pb.id] = Self.normalize(pb.title)
+            var parts = [
+                pb.title,
+                pb.authorTag,
+                pb.playstyle.rawValue,
+                pb.carries.map(\.unitNameVI).joined(separator: " "),
+                pb.unlockSecrets.joined(separator: " ")
+            ]
+            for api in pb.stages.last?.unitApis ?? [] {
+                if let u = unitsMap[api] {
+                    parts.append(u.nameVI)
+                    parts.append(u.nameEN)
+                    parts.append(u.traitsVI.joined(separator: " "))
+                }
+            }
+            pbHayMap[pb.id] = Self.normalize(parts.joined(separator: " "))
         }
 
         self.exactUnitByNorm = exactUnitMap
@@ -128,7 +223,19 @@ public final class MetaDatabase: Sendable {
         self.augmentTrigramIndex = triMap
         self.normalizedAugmentIndex = augIdx
         self.normalizedUnitIndex = uIdx
-        self.normalizedItemIndex = hydratedSnapshot.items.map { (Self.normalize($0.nameVI), Self.normalize($0.nameEN), $0) }
+        self.normalizedItemIndex = normItemIdx
+        self.compSearchHaystackById = cHayMap
+        self.compTitleNormById = cTitleNormMap
+        self.compActiveTraitsById = cTraitsMap
+        self.compDifficultyById = cDiffMap
+        self.curatedSearchHaystackById = pbHayMap
+        self.curatedTitleNormById = pbTitleNormMap
+        self.unitSearchHaystackByApi = unitHayMap
+        self.unitNameNormByApi = unitNameNormMap
+        self.itemSearchHaystackByApi = itHayMap
+        self.itemNameNormByApi = itNameNormMap
+        self.augmentSearchHaystackByApi = augHayMap
+        self.augmentNameNormByApi = augNameNormMap
     }
 
     public func itemIconURL(forNameVI name: String) -> URL? {
@@ -156,6 +263,29 @@ public final class MetaDatabase: Sendable {
     }
 
     public func activeTraits(for unitApis: [String]) -> [ActiveTraitBadge] {
+        Self.computeActiveTraits(for: unitApis, unitsByApi: unitsByApi, traitsByNameVI: traitsByNameVI)
+    }
+
+    private static func computeCompDifficulty(_ comp: MetaCompRecord, unitsByApi: [String: UnitRecord]) -> CompDifficulty {
+        let sevenCostUnlocks = comp.unitApis.filter {
+            guard let u = unitsByApi[$0] else { return false }
+            return u.isUnlockable && u.cost >= 5
+        }.count
+        if comp.style.contains("Fast 9") || sevenCostUnlocks >= 2 {
+            return .hard
+        }
+        let unlockCount = comp.unitApis.filter { unitsByApi[$0]?.isUnlockable == true }.count
+        if comp.title.contains("Lõi Anh Hùng") || unlockCount >= 3 {
+            return .medium
+        }
+        return .easy
+    }
+
+    private static func computeActiveTraits(
+        for unitApis: [String],
+        unitsByApi: [String: UnitRecord],
+        traitsByNameVI: [String: TraitRecord]
+    ) -> [ActiveTraitBadge] {
         var seenApis = Set<String>()
         var counts: [String: Int] = [:]
         for api in unitApis {

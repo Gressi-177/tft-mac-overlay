@@ -175,6 +175,115 @@ public struct UnitItemDelta: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+public struct UnitCuratedBIS: Codable, Equatable, Hashable, Sendable {
+    public let roleVI: String
+    public let coreCraftablesVI: [String]
+    public let flexCraftablesVI: [String]
+    public let radiantsVI: [String]
+    public let artifactsVI: [String]
+    public let emblemsVI: [String]
+
+    public init(
+        roleVI: String = "",
+        coreCraftablesVI: [String] = [],
+        flexCraftablesVI: [String] = [],
+        radiantsVI: [String] = [],
+        artifactsVI: [String] = [],
+        emblemsVI: [String] = []
+    ) {
+        self.roleVI = roleVI
+        self.coreCraftablesVI = coreCraftablesVI
+        self.flexCraftablesVI = flexCraftablesVI
+        self.radiantsVI = radiantsVI
+        self.artifactsVI = artifactsVI
+        self.emblemsVI = emblemsVI
+    }
+
+    public var isEmpty: Bool {
+        coreCraftablesVI.isEmpty && flexCraftablesVI.isEmpty && radiantsVI.isEmpty && artifactsVI.isEmpty && emblemsVI.isEmpty
+    }
+}
+
+public struct CompCapSwap: Codable, Equatable, Hashable, Sendable {
+    public let fromUnitApis: [String]
+    public let toUnitApi: String
+    public let itemsVI: [String]
+
+    public init(fromUnitApis: [String] = [], toUnitApi: String, itemsVI: [String] = []) {
+        self.fromUnitApis = fromUnitApis
+        self.toUnitApi = toUnitApi
+        self.itemsVI = itemsVI
+    }
+}
+
+public struct CompStageNotes: Codable, Equatable, Hashable, Sendable {
+    public let generalVI: String
+    public let stage2VI: String
+    public let stage3VI: String
+    public let stage4VI: String
+
+    public init(generalVI: String = "", stage2VI: String = "", stage3VI: String = "", stage4VI: String = "") {
+        self.generalVI = generalVI
+        self.stage2VI = stage2VI
+        self.stage3VI = stage3VI
+        self.stage4VI = stage4VI
+    }
+}
+
+public enum CompPatchTrend: String, Codable, Equatable, Hashable, Sendable {
+    case stable
+    case new
+    case rising
+    case falling
+    case situationalPrismatic = "situational_prismatic"
+    case situationalGold = "situational_gold"
+    case situationalSilver = "situational_silver"
+
+    public var badgeLabelVI: String? {
+        switch self {
+        case .stable: return nil
+        case .new: return "MỚI"
+        case .rising: return "TĂNG ↑"
+        case .falling: return "GIẢM ↓"
+        case .situationalPrismatic: return "ĐK ĐẶC BIỆT"
+        case .situationalGold: return "LÕI VÀNG"
+        case .situationalSilver: return "LÕI BẠC"
+        }
+    }
+
+    public var isSituational: Bool {
+        switch self {
+        case .situationalPrismatic, .situationalGold, .situationalSilver:
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+public enum AugmentCategoryPriority: Sendable {
+    public static func labelVI(for code: String) -> String {
+        switch code.uppercased() {
+        case "ECON": return "Kinh tế"
+        case "ITEMS": return "Trang bị"
+        case "COMBAT": return "Giao tranh"
+        case "EMBLEM": return "Ấn Tộc/Hệ"
+        case "HERO": return "Lõi Anh Hùng"
+        default: return code
+        }
+    }
+
+    public static func matchingTagKey(for code: String) -> String {
+        switch code.uppercased() {
+        case "ECON": return "econ"
+        case "ITEMS": return "items"
+        case "COMBAT": return "combat"
+        case "EMBLEM", "HERO": return "trait"
+        default: return code.lowercased()
+        }
+    }
+}
+
 public struct UnitRecord: Codable, Identifiable, Equatable, Hashable, Sendable {
     public let apiName: String
     public let nameVI: String
@@ -194,6 +303,7 @@ public struct UnitRecord: Codable, Identifiable, Equatable, Hashable, Sendable {
     public let bestItemsVI: [String]
     public let itemDeltas: [UnitItemDelta]
     public let itemTrios: [[String]]
+    public let curatedBIS: UnitCuratedBIS?
 
     public var id: String { apiName }
     public var isUnlockable: Bool { unlockVI != nil && !(unlockVI?.isEmpty ?? true) }
@@ -203,7 +313,8 @@ public struct UnitRecord: Codable, Identifiable, Equatable, Hashable, Sendable {
         role: String = "caster", traitsVI: [String], unlockVI: String?, unlockLevel: Int?,
         tier: String, avgPlacement: Double, winRate: Double, top4Rate: Double,
         pickRate: Double, gamesCount: Int, bestItemsVI: [String],
-        itemDeltas: [UnitItemDelta] = [], itemTrios: [[String]] = []
+        itemDeltas: [UnitItemDelta] = [], itemTrios: [[String]] = [],
+        curatedBIS: UnitCuratedBIS? = nil
     ) {
         self.apiName = apiName; self.nameVI = nameVI; self.nameEN = nameEN
         self.cost = cost; self.code = code; self.role = role; self.traitsVI = traitsVI
@@ -211,16 +322,22 @@ public struct UnitRecord: Codable, Identifiable, Equatable, Hashable, Sendable {
         self.avgPlacement = avgPlacement; self.winRate = winRate; self.top4Rate = top4Rate
         self.pickRate = pickRate; self.gamesCount = gamesCount; self.bestItemsVI = bestItemsVI
         self.itemDeltas = itemDeltas; self.itemTrios = itemTrios
+        self.curatedBIS = curatedBIS
     }
 
-    public func withEnrichedItemData(deltas: [UnitItemDelta], trios: [[String]]) -> UnitRecord {
+    public func withEnrichedItemData(
+        deltas: [UnitItemDelta],
+        trios: [[String]],
+        curatedBIS: UnitCuratedBIS? = nil
+    ) -> UnitRecord {
         UnitRecord(
             apiName: apiName, nameVI: nameVI, nameEN: nameEN, cost: cost, code: code,
             role: role, traitsVI: traitsVI, unlockVI: unlockVI, unlockLevel: unlockLevel,
             tier: tier, avgPlacement: avgPlacement, winRate: winRate, top4Rate: top4Rate,
             pickRate: pickRate, gamesCount: gamesCount, bestItemsVI: bestItemsVI,
             itemDeltas: deltas.isEmpty ? itemDeltas : deltas,
-            itemTrios: trios.isEmpty ? itemTrios : trios
+            itemTrios: trios.isEmpty ? itemTrios : trios,
+            curatedBIS: curatedBIS ?? self.curatedBIS
         )
     }
 
@@ -244,6 +361,7 @@ public struct UnitRecord: Codable, Identifiable, Equatable, Hashable, Sendable {
         bestItemsVI = (try? c.decode([String].self, forKey: .bestItemsVI)) ?? []
         itemDeltas = (try? c.decodeIfPresent([UnitItemDelta].self, forKey: .itemDeltas)) ?? []
         itemTrios = (try? c.decodeIfPresent([[String]].self, forKey: .itemTrios)) ?? []
+        curatedBIS = try? c.decodeIfPresent(UnitCuratedBIS.self, forKey: .curatedBIS)
     }
 }
 
@@ -260,8 +378,48 @@ public struct ItemRecord: Codable, Identifiable, Equatable, Hashable, Sendable {
     public let top4Rate: Double
     public let gamesCount: Int
     public let topHoldersVI: [String]
+    public let proTier: String?
 
     public var id: String { apiName }
+
+    public init(
+        apiName: String, nameVI: String, nameEN: String, category: String,
+        compositionVI: [String], descVI: String, tier: String,
+        avgPlacement: Double, winRate: Double, top4Rate: Double,
+        gamesCount: Int, topHoldersVI: [String], proTier: String? = nil
+    ) {
+        self.apiName = apiName; self.nameVI = nameVI; self.nameEN = nameEN
+        self.category = category; self.compositionVI = compositionVI; self.descVI = descVI
+        self.tier = tier; self.avgPlacement = avgPlacement; self.winRate = winRate
+        self.top4Rate = top4Rate; self.gamesCount = gamesCount; self.topHoldersVI = topHoldersVI
+        self.proTier = proTier
+    }
+
+    public func withProTier(_ proTier: String?) -> ItemRecord {
+        ItemRecord(
+            apiName: apiName, nameVI: nameVI, nameEN: nameEN, category: category,
+            compositionVI: compositionVI, descVI: descVI, tier: tier,
+            avgPlacement: avgPlacement, winRate: winRate, top4Rate: top4Rate,
+            gamesCount: gamesCount, topHoldersVI: topHoldersVI, proTier: proTier ?? self.proTier
+        )
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        apiName = try c.decode(String.self, forKey: .apiName)
+        nameVI = try c.decode(String.self, forKey: .nameVI)
+        nameEN = (try? c.decode(String.self, forKey: .nameEN)) ?? ""
+        category = (try? c.decode(String.self, forKey: .category)) ?? "Trang Bị Ghép"
+        compositionVI = (try? c.decode([String].self, forKey: .compositionVI)) ?? []
+        descVI = (try? c.decode(String.self, forKey: .descVI)) ?? ""
+        tier = (try? c.decode(String.self, forKey: .tier)) ?? "B"
+        avgPlacement = (try? c.decode(Double.self, forKey: .avgPlacement)) ?? 4.5
+        winRate = (try? c.decode(Double.self, forKey: .winRate)) ?? 12.5
+        top4Rate = (try? c.decode(Double.self, forKey: .top4Rate)) ?? 50.0
+        gamesCount = (try? c.decode(Int.self, forKey: .gamesCount)) ?? 0
+        topHoldersVI = (try? c.decode([String].self, forKey: .topHoldersVI)) ?? []
+        proTier = try? c.decodeIfPresent(String.self, forKey: .proTier)
+    }
 }
 
 public struct AugmentRecord: Codable, Identifiable, Equatable, Hashable, Sendable {
@@ -273,8 +431,50 @@ public struct AugmentRecord: Codable, Identifiable, Equatable, Hashable, Sendabl
     public let rounds: [String]
     public let descVI: String
     public let tags: [String]
+    public let stageTiers: [String: String]
 
     public var id: String { apiName }
+
+    public init(
+        apiName: String, nameVI: String, nameEN: String, rarity: String,
+        tier: String, rounds: [String], descVI: String, tags: [String],
+        stageTiers: [String: String] = [:]
+    ) {
+        self.apiName = apiName; self.nameVI = nameVI; self.nameEN = nameEN
+        self.rarity = rarity; self.tier = tier; self.rounds = rounds
+        self.descVI = descVI; self.tags = tags; self.stageTiers = stageTiers
+    }
+
+    public func effectiveTier(forStage stageLabel: String?) -> String {
+        if let s = stageLabel, let t = stageTiers[s], !t.isEmpty {
+            return t
+        }
+        if let all = stageTiers["All"], !all.isEmpty {
+            return all
+        }
+        return tier
+    }
+
+    public func withStageTiers(_ stageTiers: [String: String]) -> AugmentRecord {
+        AugmentRecord(
+            apiName: apiName, nameVI: nameVI, nameEN: nameEN, rarity: rarity,
+            tier: tier, rounds: rounds, descVI: descVI, tags: tags,
+            stageTiers: stageTiers.isEmpty ? self.stageTiers : stageTiers
+        )
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        apiName = try c.decode(String.self, forKey: .apiName)
+        nameVI = try c.decode(String.self, forKey: .nameVI)
+        nameEN = (try? c.decode(String.self, forKey: .nameEN)) ?? ""
+        rarity = (try? c.decode(String.self, forKey: .rarity)) ?? "Gold"
+        tier = (try? c.decode(String.self, forKey: .tier)) ?? "B"
+        rounds = (try? c.decode([String].self, forKey: .rounds)) ?? []
+        descVI = (try? c.decode(String.self, forKey: .descVI)) ?? ""
+        tags = (try? c.decode([String].self, forKey: .tags)) ?? []
+        stageTiers = (try? c.decodeIfPresent([String: String].self, forKey: .stageTiers)) ?? [:]
+    }
 }
 
 public struct TraitRecord: Codable, Identifiable, Equatable, Hashable, Sendable {
@@ -302,18 +502,42 @@ public struct MetaCompRecord: Codable, Identifiable, Equatable, Hashable, Sendab
     public let carries: [CarryBuild]
     public let teamCode: String
     public let steps: [CompStepPlan]
+    public let proTier: String?
+    public let patchTrend: CompPatchTrend
+    public let augmentPriority: [String]
+    public let recommendedAugmentApis: [String]
+    public let carouselPriorityApis: [String]
+    public let maxCapSwaps: [CompCapSwap]
+    public let altBuilds: [CarryBuild]
+    public let stageNotes: CompStageNotes?
 
     public init(
         id: String, title: String, tier: String, avgPlacement: Double, winRate: Double,
         top4Rate: Double, pickRate: Double, gamesCount: Int, style: String,
         unitsVI: [String], unitApis: [String], carries: [CarryBuild], teamCode: String,
-        steps: [CompStepPlan] = []
+        steps: [CompStepPlan] = [],
+        proTier: String? = nil,
+        patchTrend: CompPatchTrend = .stable,
+        augmentPriority: [String] = [],
+        recommendedAugmentApis: [String] = [],
+        carouselPriorityApis: [String] = [],
+        maxCapSwaps: [CompCapSwap] = [],
+        altBuilds: [CarryBuild] = [],
+        stageNotes: CompStageNotes? = nil
     ) {
         self.id = id; self.title = title; self.tier = tier; self.avgPlacement = avgPlacement
         self.winRate = winRate; self.top4Rate = top4Rate; self.pickRate = pickRate
         self.gamesCount = gamesCount; self.style = style; self.unitsVI = unitsVI
         self.unitApis = unitApis; self.carries = carries; self.teamCode = teamCode
         self.steps = steps
+        self.proTier = proTier
+        self.patchTrend = patchTrend
+        self.augmentPriority = augmentPriority
+        self.recommendedAugmentApis = recommendedAugmentApis
+        self.carouselPriorityApis = carouselPriorityApis
+        self.maxCapSwaps = maxCapSwaps
+        self.altBuilds = altBuilds
+        self.stageNotes = stageNotes
     }
 
     public init(from decoder: Decoder) throws {
@@ -332,6 +556,14 @@ public struct MetaCompRecord: Codable, Identifiable, Equatable, Hashable, Sendab
         carries = (try? c.decode([CarryBuild].self, forKey: .carries)) ?? []
         teamCode = (try? c.decode(String.self, forKey: .teamCode)) ?? ""
         steps = (try? c.decode([CompStepPlan].self, forKey: .steps)) ?? []
+        proTier = try? c.decodeIfPresent(String.self, forKey: .proTier)
+        patchTrend = (try? c.decodeIfPresent(CompPatchTrend.self, forKey: .patchTrend)) ?? .stable
+        augmentPriority = (try? c.decodeIfPresent([String].self, forKey: .augmentPriority)) ?? []
+        recommendedAugmentApis = (try? c.decodeIfPresent([String].self, forKey: .recommendedAugmentApis)) ?? []
+        carouselPriorityApis = (try? c.decodeIfPresent([String].self, forKey: .carouselPriorityApis)) ?? []
+        maxCapSwaps = (try? c.decodeIfPresent([CompCapSwap].self, forKey: .maxCapSwaps)) ?? []
+        altBuilds = (try? c.decodeIfPresent([CarryBuild].self, forKey: .altBuilds)) ?? []
+        stageNotes = try? c.decodeIfPresent(CompStageNotes.self, forKey: .stageNotes)
     }
 }
 
@@ -401,6 +633,14 @@ public struct UserPlaybook: Codable, Identifiable, Equatable, Hashable, Sendable
     public var generalNote: String
     public var stages: [CompStepPlan]
     public var updatedAt: Date
+    public var proTier: String?
+    public var patchTrend: CompPatchTrend
+    public var augmentPriority: [String]
+    public var recommendedAugmentApis: [String]
+    public var carouselPriorityApis: [String]
+    public var maxCapSwaps: [CompCapSwap]
+    public var altBuilds: [CarryBuild]
+    public var stageNotes: CompStageNotes?
 
     public init(
         id: String = UUID().uuidString,
@@ -420,7 +660,15 @@ public struct UserPlaybook: Codable, Identifiable, Equatable, Hashable, Sendable
         carryItemsSummary: String = "",
         generalNote: String = "",
         stages: [CompStepPlan],
-        updatedAt: Date = Date()
+        updatedAt: Date = Date(),
+        proTier: String? = nil,
+        patchTrend: CompPatchTrend = .stable,
+        augmentPriority: [String] = [],
+        recommendedAugmentApis: [String] = [],
+        carouselPriorityApis: [String] = [],
+        maxCapSwaps: [CompCapSwap] = [],
+        altBuilds: [CarryBuild] = [],
+        stageNotes: CompStageNotes? = nil
     ) {
         self.id = id; self.linkedCompId = linkedCompId; self.title = title; self.authorTag = authorTag
         self.tier = tier; self.playstyle = playstyle; self.patch = patch
@@ -428,6 +676,10 @@ public struct UserPlaybook: Codable, Identifiable, Equatable, Hashable, Sendable
         self.unlockSecrets = unlockSecrets; self.positioningTips = positioningTips; self.pivotRoutes = pivotRoutes
         self.carries = carries; self.carryItemsSummary = carryItemsSummary; self.generalNote = generalNote
         self.stages = stages; self.updatedAt = updatedAt
+        self.proTier = proTier; self.patchTrend = patchTrend
+        self.augmentPriority = augmentPriority; self.recommendedAugmentApis = recommendedAugmentApis
+        self.carouselPriorityApis = carouselPriorityApis; self.maxCapSwaps = maxCapSwaps
+        self.altBuilds = altBuilds; self.stageNotes = stageNotes
     }
 
     public init(from decoder: Decoder) throws {
@@ -450,6 +702,14 @@ public struct UserPlaybook: Codable, Identifiable, Equatable, Hashable, Sendable
         generalNote = (try? c.decode(String.self, forKey: .generalNote)) ?? ""
         stages = (try? c.decode([CompStepPlan].self, forKey: .stages)) ?? []
         updatedAt = (try? c.decode(Date.self, forKey: .updatedAt)) ?? Date()
+        proTier = try? c.decodeIfPresent(String.self, forKey: .proTier)
+        patchTrend = (try? c.decodeIfPresent(CompPatchTrend.self, forKey: .patchTrend)) ?? .stable
+        augmentPriority = (try? c.decodeIfPresent([String].self, forKey: .augmentPriority)) ?? []
+        recommendedAugmentApis = (try? c.decodeIfPresent([String].self, forKey: .recommendedAugmentApis)) ?? []
+        carouselPriorityApis = (try? c.decodeIfPresent([String].self, forKey: .carouselPriorityApis)) ?? []
+        maxCapSwaps = (try? c.decodeIfPresent([CompCapSwap].self, forKey: .maxCapSwaps)) ?? []
+        altBuilds = (try? c.decodeIfPresent([CarryBuild].self, forKey: .altBuilds)) ?? []
+        stageNotes = try? c.decodeIfPresent(CompStageNotes.self, forKey: .stageNotes)
     }
 
     public var allTargetUnitApis: Set<String> {
@@ -816,6 +1076,64 @@ public struct CoachRecommendation: Equatable, Sendable {
         self.rolldownMathSummary = rolldownMathSummary
         self.rolldownEstimate = rolldownEstimate
         self.economyProjection = economyProjection
+    }
+}
+
+public enum UnitTrackRole: Equatable, Sendable {
+    case nextLevelAdd(level: Int, traitHint: String?)
+    case flexSplash(reason: String)
+    case benchHold(targetLevel: Int, isCarry: Bool, isUnlockable: Bool)
+}
+
+public struct TrackedBuyUnit: Identifiable, Equatable, Sendable {
+    public var id: String { unit.apiName }
+    public let unit: UnitRecord
+    public let role: UnitTrackRole
+    public let badgeText: String
+    public let tooltipVI: String
+    public let isInLiveShop: Bool
+    public let holdOnlyAbove50Gold: Bool
+
+    public init(
+        unit: UnitRecord,
+        role: UnitTrackRole,
+        badgeText: String,
+        tooltipVI: String,
+        isInLiveShop: Bool,
+        holdOnlyAbove50Gold: Bool = false
+    ) {
+        self.unit = unit
+        self.role = role
+        self.badgeText = badgeText
+        self.tooltipVI = tooltipVI
+        self.isInLiveShop = isInLiveShop
+        self.holdOnlyAbove50Gold = holdOnlyAbove50Gold
+    }
+}
+
+public struct StageBuyPlan: Equatable, Sendable {
+    public let temporaryBoardHolders: [String: String]
+    public let splashUnits: [TrackedBuyUnit]
+    public let holdUnits: [TrackedBuyUnit]
+    public let smartPlannerUnitApis: [String]
+
+    public static let empty = StageBuyPlan(
+        temporaryBoardHolders: [:],
+        splashUnits: [],
+        holdUnits: [],
+        smartPlannerUnitApis: []
+    )
+
+    public init(
+        temporaryBoardHolders: [String: String],
+        splashUnits: [TrackedBuyUnit],
+        holdUnits: [TrackedBuyUnit],
+        smartPlannerUnitApis: [String]
+    ) {
+        self.temporaryBoardHolders = temporaryBoardHolders
+        self.splashUnits = splashUnits
+        self.holdUnits = holdUnits
+        self.smartPlannerUnitApis = smartPlannerUnitApis
     }
 }
 

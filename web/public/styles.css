@@ -1631,3 +1631,79 @@ th { font-size: 11px; text-transform: uppercase; color: var(--subtle); letter-sp
   .pl-capsule-divider { display: none; }
   .pl-capsule-submit { width: 100%; }
 }
+
+/* v5.4 TFTAcademy Hybrid Pro+Stat Badges, Stage Notes, Max Cap & 4-Layer BIS */
+.moba-tier.X { background: linear-gradient(135deg, #7c3aed, #a855f7); color: #fff; border-color: rgba(192, 132, 252, 0.55); }
+.comp-tier-strip.X { background: linear-gradient(180deg, rgba(168, 85, 247, 0.18), rgba(168, 85, 247, 0.03)); }
+.trend-pill {
+  display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 4px;
+  font-size: 10px; font-weight: 800; letter-spacing: 0.03em; border: 1px solid transparent;
+}
+.trend-pill.new { background: rgba(58, 199, 255, 0.16); color: var(--cyan); border-color: rgba(58, 199, 255, 0.42); }
+.trend-pill.rising { background: rgba(63, 216, 134, 0.16); color: var(--emerald); border-color: rgba(63, 216, 134, 0.42); }
+.trend-pill.falling { background: rgba(242, 168, 59, 0.16); color: #f2a83b; border-color: rgba(242, 168, 59, 0.42); }
+.trend-pill.situational { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; border-color: rgba(192, 132, 252, 0.45); }
+
+.aug-prio-strip {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin-bottom: 10px; padding: 7px 10px; border-radius: 7px;
+  background: var(--well); border: 1px solid var(--border);
+  font-size: 11.5px; font-weight: 600;
+}
+.aug-prio-tag {
+  padding: 2px 7px; border-radius: 4px; background: rgba(242, 191, 67, 0.14);
+  color: var(--gold); border: 1px solid rgba(242, 191, 67, 0.35); font-size: 11px; font-weight: 700;
+}
+.stage-notes-3col {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px;
+}
+.stage-note-box {
+  background: var(--well); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+}
+.stage-note-box strong { display: block; font-size: 11px; color: var(--cyan); margin-bottom: 4px; letter-spacing: 0.04em; }
+.stage-note-box p { margin: 0; font-size: 12px; color: rgba(255, 255, 255, 0.84); line-height: 1.45; }
+
+.cap-swaps-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.cap-swap-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 7px;
+  background: var(--well); border: 1px solid var(--border-mid); font-size: 11.5px;
+}
+.cap-swap-chip img { width: 22px; height: 22px; border-radius: 999px; border: 1px solid var(--border-mid); }
+
+.bis-cards-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 12px;
+}
+.bis-unit-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 13px 15px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.bis-4layer-grid {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+}
+.bis-layer-box {
+  background: var(--well); border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px;
+}
+.bis-layer-box .micro-label { margin-bottom: 6px; font-size: 10px; }
+.bis-layer-items { display: flex; flex-wrap: wrap; gap: 6px; }
+.bis-item-chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 5px;
+  background: var(--card); border: 1px solid var(--border); font-size: 11px;
+}
+.bis-item-chip img { width: 18px; height: 18px; border-radius: 3px; }
+.stage-tier-mini {
+  display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 4px;
+  font-size: 10px; font-weight: 700; font-family: 'JetBrains Mono', monospace;
+  background: var(--well); border: 1px solid var(--border);
+}
+.stage-tier-mini.S { color: #ff5e7e; border-color: rgba(255, 94, 126, 0.45); }
+.stage-tier-mini.A { color: #a864ff; border-color: rgba(168, 100, 255, 0.45); }
+.stage-tier-mini.B { color: var(--cyan); border-color: rgba(58, 199, 255, 0.45); }
+.stage-tier-mini.C { color: var(--emerald); border-color: rgba(63, 216, 134, 0.45); }
+.pro-tier-pill {
+  display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 4px;
+  font-size: 10px; font-weight: 800; font-family: 'JetBrains Mono', monospace;
+  background: rgba(242, 191, 67, 0.14); color: var(--gold); border: 1px solid rgba(242, 191, 67, 0.4);
+}
+@media (max-width: 900px) {
+  .stage-notes-3col, .bis-4layer-grid, .bis-cards-grid { grid-template-columns: 1fr; }
+}

@@ -434,7 +434,7 @@ public actor LiveMetaSyncService {
         compsOut.sort { $0.avgPlacement < $1.avgPlacement }
 
         let iso = ISO8601DateFormatter().string(from: Date())
-        let snapshot = MetaSnapshot(
+        let baseSnapshot = MetaSnapshot(
             tftSet: detectedSet,
             syncedAtISO: iso,
             totalMatchesAnalyzed: totalLobbyEntries / 8,
@@ -445,6 +445,34 @@ public actor LiveMetaSyncService {
             comps: compsOut
         )
 
+        // Optional concurrent refresh of TFTAcademy Set intelligence (12s timeout, non-fatal fallback)
+        let setDigits = detectedSet.filter(\.isNumber)
+        let taSetNum = setDigits.isEmpty ? "19" : setDigits
+        async let taCompsTask = fetchDataOptional("https://tftacademy.com/api/tierlist/comps?set=\(taSetNum)")
+        async let taAugsTask = fetchDataOptional("https://tftacademy.com/api/tierlist/augments?set=\(taSetNum)")
+        async let taItemsTask = fetchDataOptional("https://tftacademy.com/api/tierlist/items?set=\(taSetNum)")
+        async let taChampsTask = fetchDataOptional("https://tftacademy.com/api/assets/champions?set=\(taSetNum)")
+        let (taComps, taAugs, taItems, taChamps) = await (taCompsTask, taAugsTask, taItemsTask, taChampsTask)
+
+        if taComps != nil || taAugs != nil || taItems != nil || taChamps != nil {
+            let unitsMap = Dictionary(uniqueKeysWithValues: unitsOut.map { ($0.apiName, $0) })
+            let itemsMap = Dictionary(uniqueKeysWithValues: itemsOut.map { ($0.apiName, $0) })
+            let augsMap = Dictionary(uniqueKeysWithValues: augmentsOut.map { ($0.apiName, $0) })
+            if let liveAcademy = TFTAcademyKnowledgeService.buildPayloadFromLiveFeeds(
+                tftSet: detectedSet,
+                unitsByApi: unitsMap,
+                itemsByApi: itemsMap,
+                augmentsByApi: augsMap,
+                compsData: taComps,
+                augmentsData: taAugs,
+                itemsData: taItems,
+                championsData: taChamps
+            ) {
+                TFTAcademyKnowledgeService.shared.updateLivePayload(liveAcademy)
+            }
+        }
+
+        let snapshot = TFTAcademyKnowledgeService.shared.enrichSnapshot(baseSnapshot)
         try MetaDatabase.saveCache(snapshot)
         return snapshot
     }
@@ -456,6 +484,18 @@ public actor LiveMetaSyncService {
         let (data, response) = try await session.data(from: url)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
+        }
+        return data
+    }
+
+    private func fetchDataOptional(_ urlString: String, timeoutSeconds: TimeInterval = 12) async -> Data? {
+        guard let url = URL(string: urlString) else { return nil }
+        var req = URLRequest(url: url, timeoutInterval: timeoutSeconds)
+        req.setValue("TFTOverlay/5.1", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await session.data(for: req),
+              let http = response as? HTTPURLResponse,
+              (200...299).contains(http.statusCode) else {
+            return nil
         }
         return data
     }

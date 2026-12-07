@@ -129,7 +129,11 @@ private actor LiveTFTCaptureCoordinator {
         receiver.reset()
     }
 
-    func grabForAdaptiveScan(allowFullDisplayFallback: Bool, prevState: VisionScanState) async throws -> LiveGrabResult? {
+    func grabForAdaptiveScan(
+        allowFullDisplayFallback: Bool,
+        prevState: VisionScanState,
+        skipAugmentCenterScan: Bool = false
+    ) async throws -> LiveGrabResult? {
         if receiver.hasStreamError() {
             await stop()
             lastDiscoveryTime = .distantPast
@@ -162,10 +166,13 @@ private actor LiveTFTCaptureCoordinator {
                let prevFP = prevState.lastFingerprint,
                let prevTel = prevState.lastTelemetry,
                prevState.keyframesUntilFullScan > 0 {
+                let shouldWatchCenter = !skipAugmentCenterScan
+                    && (ScreenVisionService.isAugmentCandidateStage(prevTel.stage) || !prevTel.matchedAugments.isEmpty)
                 let shopDiff = HUDFrameFingerprint.meanAbsDiff(fp.shopBuckets, prevFP.shopBuckets)
-                let centerDiff = HUDFrameFingerprint.meanAbsDiff(fp.centerBuckets, prevFP.centerBuckets)
                 let topDiff = prevFP.topBuckets.isEmpty ? 0.0 : HUDFrameFingerprint.meanAbsDiff(fp.topBuckets, prevFP.topBuckets)
-                if shopDiff < 1.8 && centerDiff < 2.2 && topDiff < 2.5 {
+                let centerStable = !shouldWatchCenter
+                    || HUDFrameFingerprint.meanAbsDiff(fp.centerBuckets, prevFP.centerBuckets) < 2.2
+                if shopDiff < 1.8 && topDiff < 2.5 && centerStable {
                     var nextState = prevState
                     nextState.keyframesUntilFullScan -= 1
                     return .skipped(telemetry: prevTel, cocoaFrame: cocoaFrame, updatedState: nextState)
@@ -229,7 +236,7 @@ private actor LiveTFTCaptureCoordinator {
 
             let rawW = max(1280.0, Double(targetWin.frame.width))
             let rawH = max(720.0, Double(targetWin.frame.height))
-            let capW = max(1280, min(1600, Int(rawW.rounded())) & ~1)
+            let capW = max(1280, min(1440, Int(rawW.rounded())) & ~1)
             let capH = max(720, Int((Double(capW) * rawH / max(1.0, rawW)).rounded()) & ~1)
 
             cachedWindowFrame = targetWin.frame
@@ -285,7 +292,7 @@ private actor LiveTFTCaptureCoordinator {
                 }
                 let filter = SCContentFilter(display: display, excludingWindows: excluded)
                 let config = SCStreamConfiguration()
-                let capW = max(1280, min(1600, display.width) & ~1)
+                let capW = max(1280, min(1440, display.width) & ~1)
                 let capH = max(720, Int((Double(capW) * Double(display.height) / max(1.0, Double(display.width))).rounded()) & ~1)
                 config.width = capW
                 config.height = capH
@@ -374,21 +381,33 @@ public final class ScreenVisionService: Sendable {
         return telemetry
     }
 
+    public static func isAugmentCandidateStage(_ stage: StageCode?) -> Bool {
+        guard let stage else { return true }
+        switch stage.label {
+        case "1-1", "1-2", "2-1", "2-2", "3-2", "3-3", "4-2", "4-3":
+            return true
+        default:
+            return false
+        }
+    }
+
     /// Adaptive 3-tier HUD vision pipeline:
-    /// - Path A (< 0.05ms): Skip Vision OCR when shop, center & top frame fingerprints did not change.
+    /// - Path A (< 0.05ms): Skip Vision OCR when shop & top HUD fingerprints did not change (ignoring 3D arena motion on non-augment rounds).
     /// - Path B (~70ms): Shop-Only ROI Vision OCR (`regionOfInterest`) when shop changed without Augment popup.
-    /// - Path C: Targeted multi-strip HUD ROIs every keyframe (skipping Center Augment ROI unless changed or augment round).
+    /// - Path C: Targeted multi-strip HUD ROIs every keyframe (skipping Center Augment ROI unless an Augment-candidate stage changed center pixels).
     public func recognizeHUDAdaptive(
         from cgImage: CGImage,
         sourceName: String,
         state prevState: VisionScanState,
-        forceFull: Bool = false
+        forceFull: Bool = false,
+        skipAugmentCenterScan: Bool = false
     ) throws -> AdaptiveHUDScanResult {
         try recognizeHUDAdaptiveInternal(
             from: cgImage,
             sourceName: sourceName,
             state: prevState,
             forceFull: forceFull,
+            skipAugmentCenterScan: skipAugmentCenterScan,
             precomputedFingerprint: nil
         )
     }
@@ -398,12 +417,16 @@ public final class ScreenVisionService: Sendable {
         sourceName: String,
         state prevState: VisionScanState,
         forceFull: Bool,
+        skipAugmentCenterScan: Bool,
         precomputedFingerprint: HUDFrameFingerprint?
     ) throws -> AdaptiveHUDScanResult {
         var state = prevState
         let imgSize = CGSize(width: cgImage.width, height: cgImage.height)
         let sizeMatch = (state.lastImageSize == imgSize)
         let fp = precomputedFingerprint ?? ShopGridPixelDetector.computeFingerprint(in: cgImage)
+        let prevTel = state.lastTelemetry
+        let shouldWatchCenterAugments = !skipAugmentCenterScan
+            && (Self.isAugmentCandidateStage(prevTel?.stage) || !(prevTel?.matchedAugments.isEmpty ?? true))
 
         let centerDiff: Double = {
             guard let fp, let prevFP = state.lastFingerprint else { return 255.0 }
@@ -422,16 +445,18 @@ public final class ScreenVisionService: Sendable {
            sizeMatch,
            let fp,
            state.lastFingerprint != nil,
-           let prevTel = state.lastTelemetry,
+           let prevTel,
            state.keyframesUntilFullScan > 0 {
             // Path A: Unchanged HUD -> zero ANE/Vision OCR cost
-            if shopDiff < 1.8 && centerDiff < 2.2 && topDiff < 2.5 {
+            let centerStable = !shouldWatchCenterAugments || centerDiff < 2.2
+            if shopDiff < 1.8 && topDiff < 2.5 && centerStable {
                 state.keyframesUntilFullScan -= 1
                 return AdaptiveHUDScanResult(telemetry: prevTel, targetCocoaFrame: nil, didShopChange: false, skippedOCR: true, updatedState: state)
             }
 
-            // Path B: Shop Strip changed while Center Augment modal & Top Stage did not change -> Shop ROI only!
-            if shopDiff >= 1.8 && centerDiff < 2.6 && topDiff < 2.5 {
+            // Path B: Shop Strip changed while Top Stage is stable (and Center Augment modal quiet when watched) -> Shop ROI only!
+            let centerQuietForShopPath = !shouldWatchCenterAugments || centerDiff < 2.6
+            if shopDiff >= 1.8 && topDiff < 2.5 && centerQuietForShopPath {
                 let shopROI = CGRect(x: 0.06, y: 0.0, width: 0.88, height: 0.29)
                 let roiObs = try performTextOCR(in: cgImage, regionsOfInterest: [shopROI])
                 let shopTel = engine.parseObservations(roiObs, sourceName: sourceName)
@@ -455,10 +480,10 @@ public final class ScreenVisionService: Sendable {
         // Path C: Targeted Multi-ROI HUD scan (skips ~60% of arena pixel clutter vs full-screen nil ROI)
         let rois: [CGRect]?
         if cgImage.width >= 800 && cgImage.height >= 450 {
-            let prevStage = state.lastTelemetry?.stage?.label ?? ""
-            let isAugStage = prevStage == "2-1" || prevStage == "2-2" || prevStage == "3-2" || prevStage == "3-3" || prevStage == "4-2" || prevStage == "4-3"
-            let hadAugments = !(state.lastTelemetry?.matchedAugments.isEmpty ?? true)
-            let scanCenter = forceFull || !sizeMatch || state.lastFingerprint == nil || centerDiff >= 2.2 || isAugStage || hadAugments
+            let scanCenter = forceFull
+                || !sizeMatch
+                || state.lastFingerprint == nil
+                || (shouldWatchCenterAugments && centerDiff >= 2.2)
 
             var list: [CGRect] = [
                 CGRect(x: 0.06, y: 0.0, width: 0.88, height: 0.29), // Shop + Level + Gold
@@ -475,13 +500,7 @@ public final class ScreenVisionService: Sendable {
 
         let observations = try performTextOCR(in: cgImage, regionsOfInterest: rois)
         var telemetry = engine.parseObservations(observations, sourceName: sourceName)
-        if !telemetry.shopUnits.isEmpty {
-            let detected = ShopGridPixelDetector.detectShopGrid(in: cgImage)
-            telemetry.detectedShopBounds = detected
-            state.calibrationConfidence = max(state.calibrationConfidence, detected?.confidence ?? 0)
-        } else {
-            telemetry.detectedShopBounds = nil
-        }
+        telemetry.detectedShopBounds = nil
 
         let shopChanged: Bool = {
             guard sizeMatch, let fp, let prevFP = state.lastFingerprint else { return false }
@@ -491,7 +510,7 @@ public final class ScreenVisionService: Sendable {
         state.lastFingerprint = fp
         state.lastTelemetry = telemetry
         state.lastImageSize = imgSize
-        state.keyframesUntilFullScan = 4
+        state.keyframesUntilFullScan = 8
 
         return AdaptiveHUDScanResult(telemetry: telemetry, targetCocoaFrame: nil, didShopChange: shopChanged, skippedOCR: false, updatedState: state)
     }
@@ -543,7 +562,8 @@ public final class ScreenVisionService: Sendable {
     /// Captures live TFT (`TFTClient-Mac-Shipping`) via persistent 1 FPS ScreenCaptureKit stream and processes Vision OCR off `@MainActor`.
     public func captureAndRecognizeLiveTFTAdaptive(
         allowFullDisplayFallback: Bool = false,
-        state: VisionScanState
+        state: VisionScanState,
+        skipAugmentCenterScan: Bool = false
     ) async throws -> AdaptiveHUDScanResult? {
         guard Self.hasScreenCapturePermission() else {
             return nil
@@ -551,7 +571,8 @@ public final class ScreenVisionService: Sendable {
 
         guard let decision = try await captureCoordinator.grabForAdaptiveScan(
             allowFullDisplayFallback: allowFullDisplayFallback,
-            prevState: state
+            prevState: state,
+            skipAugmentCenterScan: skipAugmentCenterScan
         ) else {
             return nil
         }
@@ -573,6 +594,7 @@ public final class ScreenVisionService: Sendable {
                     sourceName: sourceName,
                     state: state,
                     forceFull: false,
+                    skipAugmentCenterScan: skipAugmentCenterScan,
                     precomputedFingerprint: precomputedFP
                 )
             }.value

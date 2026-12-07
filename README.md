@@ -1,4 +1,4 @@
-# TFTOverlay & Meta Portal v5.0 cho macOS (Spatial AR + Tra Cứu Người Chơi + Soi Lobby Tự Động)
+# TFTOverlay & Meta Portal v5.4 cho macOS (Spatial AR + Hybrid TFTAcademy & MetaTFT + Soi Lobby Tự Động)
 
 Ứng dụng Overlay gốc cho macOS (**Apple Silicon / Swift 6 + AppKit `NSPanel` + `ScreenCaptureKit` + Apple `Vision` OCR**) kết hợp **Cổng Web Tra Cứu Người Chơi & Đồng Bộ SQLite** hỗ trợ Đấu Trường Chân Lý (Teamfight Tactics · Mùa 19) theo thời gian thực — không can thiệp bộ nhớ game, xuyên chuột 100%, tự bắt khung HUD trên client Unreal Engine (`TFTClient-Mac-Shipping`), tự nhận diện 7 đối thủ đầu trận từ `TFT.log` và cập nhật dữ liệu Meta.
 

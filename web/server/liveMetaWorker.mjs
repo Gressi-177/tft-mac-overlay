@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { REPO_ROOT } from './db.mjs';
 import { getFullMetaDatabase, invalidateMetaBundleCache } from './metaService.mjs';
+import { buildTFTAcademySeedPayload } from './tftAcademyNormalizer.mjs';
 
 function cleanHTML(raw) {
   return String(raw || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
@@ -338,6 +339,38 @@ export async function syncLiveMetaToDisk(db, { fetchImpl = globalThis.fetch, tar
   const tmpPath = `${destPath}.tmp`;
   fs.writeFileSync(tmpPath, JSON.stringify(snapshot));
   fs.renameSync(tmpPath, destPath);
+
+  // Non-fatal concurrent refresh of TFTAcademy Set intelligence (12s timeout)
+  try {
+    const setDigits = String(detectedSet || '19').replace(/\D/g, '') || '19';
+    const fetchTA = async (url) => {
+      const r = await fetchImpl(url, {
+        headers: { 'User-Agent': 'TFTOverlay/5.4', Accept: 'application/json' },
+        signal: AbortSignal.timeout(12_000)
+      });
+      return r.ok ? r.json() : null;
+    };
+    const [compsData, augmentsData, itemsData, championsData] = await Promise.all([
+      fetchTA(`https://tftacademy.com/api/tierlist/comps?set=${setDigits}`).catch(() => null),
+      fetchTA(`https://tftacademy.com/api/tierlist/augments?set=${setDigits}`).catch(() => null),
+      fetchTA(`https://tftacademy.com/api/tierlist/items?set=${setDigits}`).catch(() => null),
+      fetchTA(`https://tftacademy.com/api/assets/champions?set=${setDigits}`).catch(() => null)
+    ]);
+    if (compsData || augmentsData || itemsData || championsData) {
+      const taPayload = buildTFTAcademySeedPayload({
+        seedSnapshot: snapshot,
+        compsData,
+        augmentsData,
+        itemsData,
+        championsData
+      });
+      const taDest = path.join(path.dirname(destPath), 'tftacademy_live.json');
+      const taTmp = `${taDest}.tmp`;
+      fs.writeFileSync(taTmp, JSON.stringify(taPayload));
+      fs.renameSync(taTmp, taDest);
+    }
+  } catch { /* fallback seamlessly to bundled tftacademy_seed.json */ }
+
   invalidateMetaBundleCache();
   getFullMetaDatabase(db);
 

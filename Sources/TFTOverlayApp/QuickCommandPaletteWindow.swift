@@ -73,6 +73,7 @@ public final class QuickCommandPaletteController {
         }
 
         paletteModel.resetSelection()
+        paletteModel.refreshHits(db: store.db, playbooks: store.playbooks)
         panel?.setFrame(rect, display: true)
         panel?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: false)
@@ -124,10 +125,26 @@ final class QuickPaletteModel: ObservableObject {
     @Published var query: String = ""
     @Published var category: QuickSearchCategory = .all
     @Published var selectedIndex: Int = 0
-    var currentHits: [QuickSearchHit] = []
+    @Published private(set) var currentHits: [QuickSearchHit] = []
 
     func resetSelection() {
         selectedIndex = 0
+    }
+
+    func refreshHits(db: MetaDatabase, playbooks: [UserPlaybook]) {
+        let hits = QuickSearchEngine.search(
+            query: query,
+            category: category,
+            db: db,
+            playbooks: playbooks,
+            limit: 16
+        )
+        if currentHits != hits {
+            currentHits = hits
+        }
+        if selectedIndex >= hits.count {
+            selectedIndex = 0
+        }
     }
 
     func moveSelection(_ delta: Int) {
@@ -161,24 +178,9 @@ private struct QuickCommandPaletteView: View {
     private let quickCats: [QuickSearchCategory] = [.all, .comp, .cashout, .unit, .artifact, .item, .augment]
 
     var body: some View {
-        let hits = QuickSearchEngine.search(
-            query: model.query,
-            category: model.category,
-            db: store.db,
-            playbooks: store.playbooks,
-            limit: 16
-        )
+        let hits = model.currentHits
         let safeIdx = hits.indices.contains(model.selectedIndex) ? model.selectedIndex : 0
         let activeHit = hits.indices.contains(safeIdx) ? hits[safeIdx] : nil
-
-        DispatchQueue.main.async {
-            if model.currentHits != hits {
-                model.currentHits = hits
-                if model.selectedIndex >= hits.count {
-                    model.selectedIndex = 0
-                }
-            }
-        }
 
         return VStack(spacing: 0) {
             // Search header
@@ -359,6 +361,13 @@ private struct QuickCommandPaletteView: View {
         .macGlassSurface(material: .hudWindow, cornerRadius: 12, borderColor: UITheme.champagne.opacity(0.45))
         .onAppear {
             isSearchFocused = true
+            model.refreshHits(db: store.db, playbooks: store.playbooks)
+        }
+        .onChange(of: model.query) { _, _ in
+            model.refreshHits(db: store.db, playbooks: store.playbooks)
+        }
+        .onChange(of: model.category) { _, _ in
+            model.refreshHits(db: store.db, playbooks: store.playbooks)
         }
     }
 

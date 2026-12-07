@@ -122,6 +122,16 @@ private struct RawUnitAltDelta: Decodable {
     let delta: Double?
 }
 
+public struct PrecomputedTextSearch: Sendable {
+    public let titleNorm: String
+    public let hayNorm: String
+
+    public init(titleNorm: String, hayNorm: String) {
+        self.titleNorm = titleNorm
+        self.hayNorm = hayNorm
+    }
+}
+
 /// Offline knowledge base bundling Set 19 cashout tables (Heartsteel, True Damage, 8-Bit, Hyperpop, TF, Crab Rave),
 /// 25 Set 19 Encounters, and per-unit conditional item deltas extracted from `set19_extras.json`.
 public final class Set19KnowledgeBase: Sendable {
@@ -130,6 +140,8 @@ public final class Set19KnowledgeBase: Sendable {
     public let cashoutTables: [CashoutTableRecord]
     public let encounters: [EncounterRecord]
     public let deltasByUnitApi: [String: [UnitItemDelta]]
+    public let cashoutSearchById: [String: PrecomputedTextSearch]
+    public let encounterSearchByApi: [String: PrecomputedTextSearch]
 
     public static let earlySlamItemNamesNorm: Set<String> = [
         "giap mau warmog",
@@ -153,7 +165,17 @@ public final class Set19KnowledgeBase: Sendable {
     ]
 
     public init(extrasData: Data? = nil) {
-        self.cashoutTables = Self.defaultCashoutTables
+        let cashouts = Self.defaultCashoutTables
+        self.cashoutTables = cashouts
+
+        var cashSearch: [String: PrecomputedTextSearch] = [:]
+        cashSearch.reserveCapacity(cashouts.count)
+        for t in cashouts {
+            let titleNorm = MetaDatabase.normalize(t.title)
+            let hayNorm = MetaDatabase.normalize("\(t.title) \(t.subtitle) \(t.tiers.map(\.label).joined(separator: " ")) \(t.tiers.flatMap(\.rewards).joined(separator: " ")) no hu cashout")
+            cashSearch[t.id] = PrecomputedTextSearch(titleNorm: titleNorm, hayNorm: hayNorm)
+        }
+        self.cashoutSearchById = cashSearch
 
         let resolvedData: Data? = extrasData ?? {
             let candidates: [URL?] = [
@@ -171,11 +193,22 @@ public final class Set19KnowledgeBase: Sendable {
         guard let data = resolvedData,
               let parsed = try? JSONDecoder().decode(RawSet19ExtrasFile.self, from: data) else {
             self.encounters = []
+            self.encounterSearchByApi = [:]
             self.deltasByUnitApi = [:]
             return
         }
 
-        self.encounters = parsed.encounters ?? []
+        let loadedEncounters = parsed.encounters ?? []
+        self.encounters = loadedEncounters
+        var encSearch: [String: PrecomputedTextSearch] = [:]
+        encSearch.reserveCapacity(loadedEncounters.count)
+        for enc in loadedEncounters {
+            encSearch[enc.apiName] = PrecomputedTextSearch(
+                titleNorm: MetaDatabase.normalize(enc.nameVI),
+                hayNorm: MetaDatabase.normalize("\(enc.nameVI) \(enc.nameEN) \(enc.descVI) ky ngo")
+            )
+        }
+        self.encounterSearchByApi = encSearch
 
         // Aggregate per-(unitApi, itemNameVI) deltas across comps
         var accum: [String: [String: (sumAvg: Double, sumDelta: Double, count: Int)]] = [:]
@@ -368,12 +401,17 @@ public enum QuickSearchEngine {
             return Array(hits.prefix(limit))
         }
 
+        let qU8 = Array(q.utf8)
+        let qTokensU8: [[UInt8]] = q.split(separator: " ").filter { !$0.isEmpty }.map { Array($0.utf8) }
+
         // 1. Playbooks & Meta Comps
         if category == .all || category == .comp {
             var seenTitles = Set<String>()
             for pb in playbooks {
-                let hay = MetaDatabase.normalize("\(pb.title) \(pb.playstyle.rawValue) \(pb.carries.map(\.unitNameVI).joined(separator: " ")) \(pb.unlockSecrets.joined(separator: " "))")
-                if let sc = scoreMatch(query: q, titleNorm: MetaDatabase.normalize(pb.title), hayNorm: hay, baseBoost: 45) {
+                let hay = db.curatedSearchHaystackById[pb.id]
+                    ?? MetaDatabase.normalize("\(pb.title) \(pb.playstyle.rawValue) \(pb.carries.map(\.unitNameVI).joined(separator: " ")) \(pb.unlockSecrets.joined(separator: " "))")
+                let titleNorm = db.curatedTitleNormById[pb.id] ?? MetaDatabase.normalize(pb.title)
+                if let sc = scoreMatch(qU8: qU8, qTokensU8: qTokensU8, titleNorm: titleNorm, hayNorm: hay, baseBoost: 45) {
                     seenTitles.insert(pb.title)
                     let finalStep = pb.stages.last
                     let code = finalStep.map { TeamCodeCodec.encode(unitApis: $0.unitApis, snapshot: db.snapshot) }
@@ -396,16 +434,24 @@ public enum QuickSearchEngine {
                 }
             }
             for c in db.snapshot.comps where !seenTitles.contains(c.title) {
-                let hay = MetaDatabase.normalize("\(c.title) \(c.style) \(c.unitsVI.joined(separator: " "))")
-                if let sc = scoreMatch(query: q, titleNorm: MetaDatabase.normalize(c.title), hayNorm: hay, baseBoost: 30) {
+                let hay = db.compSearchHaystackById[c.id] ?? ""
+                let titleNorm = db.compTitleNormById[c.id] ?? ""
+                if let sc = scoreMatch(qU8: qU8, qTokensU8: qTokensU8, titleNorm: titleNorm, hayNorm: hay, baseBoost: 30) {
                     var details = c.carries.prefix(3).map { "⚔️ \($0.unitNameVI): \($0.itemsVI.joined(separator: " + "))" }
                     details.append("TB #\(String(format: "%.2f", c.avgPlacement)) • Top4 \(Int(c.top4Rate.rounded()))% • Thắng \(String(format: "%.1f", c.winRate))%")
+                    if !c.augmentPriority.isEmpty {
+                        let prioText = c.augmentPriority.map { AugmentCategoryPriority.labelVI(for: $0) }.joined(separator: " › ")
+                        details.append("✨ Ưu tiên Lõi: \(prioText)")
+                    }
+                    if let trend = c.patchTrend.badgeLabelVI {
+                        details.append("📈 Xu hướng Patch: \(trend)\(c.proTier.map { " (Hạng Pro \($0))" } ?? "")")
+                    }
                     hits.append(QuickSearchHit(
                         id: "comp_\(c.id)",
                         category: .comp,
                         title: c.title,
-                        subtitle: "Hạng \(c.tier) • \(c.style) • TB #\(String(format: "%.2f", c.avgPlacement))",
-                        badge: c.tier,
+                        subtitle: "Hạng \(c.proTier ?? c.tier) • \(c.style) • TB #\(String(format: "%.2f", c.avgPlacement))",
+                        badge: c.proTier ?? c.tier,
                         detailLines: details,
                         compIdToPin: c.id,
                         teamCode: c.teamCode,
@@ -417,12 +463,12 @@ public enum QuickSearchEngine {
             }
         }
 
-        // 2. Cashout Tables
+        // 2. Cashout Tables (precomputed norm strings)
         if category == .all || category == .cashout {
             for table in knowledge.cashoutTables {
-                let hay = MetaDatabase.normalize("\(table.title) \(table.subtitle) \(table.tiers.map(\.label).joined(separator: " ")) \(table.tiers.flatMap(\.rewards).joined(separator: " ")) no hu cashout")
+                guard let pre = knowledge.cashoutSearchById[table.id] else { continue }
                 let bonus = isCashoutIntent ? 45 : 22
-                if let sc = scoreMatch(query: q, titleNorm: MetaDatabase.normalize(table.title), hayNorm: hay, baseBoost: bonus) {
+                if let sc = scoreMatch(qU8: qU8, qTokensU8: qTokensU8, titleNorm: pre.titleNorm, hayNorm: pre.hayNorm, baseBoost: bonus) {
                     hits.append(QuickSearchHit(
                         id: "cash_\(table.id)",
                         category: .cashout,
@@ -440,18 +486,33 @@ public enum QuickSearchEngine {
             }
         }
 
-        // 3. Units + Unlock + Conditional Item Deltas
+        // 3. Units + Unlock + Conditional Item Deltas (precomputed norm strings)
         if category == .all || category == .unit {
             for u in db.snapshot.units {
-                let hay = MetaDatabase.normalize("\(u.nameVI) \(u.nameEN) \(u.traitsVI.joined(separator: " ")) \(u.unlockVI ?? "") \(isUnlockIntent && u.isUnlockable ? "mo khoa unlock" : "")")
+                let baseHay = db.unitSearchHaystackByApi[u.apiName] ?? ""
+                let hay = (isUnlockIntent && u.isUnlockable) ? "\(baseHay) mo khoa unlock" : baseHay
+                let titleNorm = db.unitNameNormByApi[u.apiName] ?? ""
                 let bonus = (isUnlockIntent && u.isUnlockable) ? 35 : 20
-                if let sc = scoreMatch(query: q, titleNorm: MetaDatabase.normalize(u.nameVI), hayNorm: hay, baseBoost: bonus) {
+                if let sc = scoreMatch(qU8: qU8, qTokensU8: qTokensU8, titleNorm: titleNorm, hayNorm: hay, baseBoost: bonus) {
                     var details: [String] = []
                     if let unlock = u.unlockVI, !unlock.isEmpty {
                         details.append("🔓 Mở khóa: \(unlock)")
                     }
                     details.append("📊 Hạng TB #\(String(format: "%.2f", u.avgPlacement)) • Top4 \(Int(u.top4Rate.rounded()))% • \(u.traitsVI.joined(separator: " · "))")
-                    if !u.itemDeltas.isEmpty {
+                    if let bis = u.curatedBIS, !bis.isEmpty {
+                        if !bis.coreCraftablesVI.isEmpty {
+                            details.append("⚔️ Đồ đúc chuẩn: \(bis.coreCraftablesVI.joined(separator: " + "))")
+                        }
+                        if !bis.flexCraftablesVI.isEmpty {
+                            details.append("🔄 Linh hoạt: \(bis.flexCraftablesVI.joined(separator: " / "))")
+                        }
+                        if !bis.radiantsVI.isEmpty {
+                            details.append("✨ Đập Ánh Sáng: \(bis.radiantsVI.prefix(3).joined(separator: " / "))")
+                        }
+                        if !bis.artifactsVI.isEmpty {
+                            details.append("🔨 Đồ Ornn hợp nhất: \(bis.artifactsVI.prefix(3).joined(separator: " / "))")
+                        }
+                    } else if !u.itemDeltas.isEmpty {
                         let dText = u.itemDeltas.prefix(4).map { d in
                             let sign = d.delta <= 0 ? "" : "+"
                             return "\(d.nameVI) (\(sign)\(String(format: "%.2f", d.delta)))"
@@ -480,14 +541,16 @@ public enum QuickSearchEngine {
             }
         }
 
-        // 4. Items & Ornn Artifacts
+        // 4. Items & Ornn Artifacts & Radiants (precomputed norm strings)
         if category == .all || category == .item || category == .artifact {
-            for it in db.snapshot.items where !it.apiName.lowercased().contains("radiant") {
+            for it in db.snapshot.items {
                 let isArtifact = it.apiName.lowercased().contains("artifact") || it.category.lowercased().contains("tạo tác")
+                let isRadiant = it.apiName.lowercased().contains("radiant") || it.category == "Ánh Sáng"
                 if category == .artifact && !isArtifact { continue }
                 if category == .item && isArtifact { continue }
-                let hay = MetaDatabase.normalize("\(it.nameVI) \(it.nameEN) \(it.category) \(it.descVI) \(it.topHoldersVI.joined(separator: " ")) \(isArtifact ? "ornn tao tac" : "")")
-                if let sc = scoreMatch(query: q, titleNorm: MetaDatabase.normalize(it.nameVI), hayNorm: hay, baseBoost: isArtifact ? 18 : 14) {
+                let hay = db.itemSearchHaystackByApi[it.apiName] ?? ""
+                let titleNorm = db.itemNameNormByApi[it.apiName] ?? ""
+                if let sc = scoreMatch(qU8: qU8, qTokensU8: qTokensU8, titleNorm: titleNorm, hayNorm: hay, baseBoost: isArtifact ? 18 : (isRadiant ? 12 : 14)) {
                     var details: [String] = []
                     if it.compositionVI.count == 2 {
                         details.append("🛠 Ghép từ: \(it.compositionVI[0]) + \(it.compositionVI[1])")
@@ -498,12 +561,13 @@ public enum QuickSearchEngine {
                     if !it.topHoldersVI.isEmpty {
                         details.append("👤 Hợp nhất: \(it.topHoldersVI.joined(separator: ", "))")
                     }
+                    let proText = it.proTier.map { " • Pro Hạng \($0)" } ?? ""
                     hits.append(QuickSearchHit(
                         id: "it_\(it.apiName)",
                         category: isArtifact ? .artifact : .item,
                         title: it.nameVI,
-                        subtitle: "Hạng \(it.tier) • TB #\(String(format: "%.2f", it.avgPlacement)) • \(it.category)",
-                        badge: isArtifact ? "ORNN" : it.tier,
+                        subtitle: "Hạng \(it.tier)\(proText) • TB #\(String(format: "%.2f", it.avgPlacement)) • \(it.category)",
+                        badge: isArtifact ? "ORNN" : (isRadiant ? "ÁNH SÁNG" : (it.proTier ?? it.tier)),
                         detailLines: details,
                         compIdToPin: nil,
                         teamCode: nil,
@@ -515,18 +579,26 @@ public enum QuickSearchEngine {
             }
         }
 
-        // 5. Augments
+        // 5. Augments (precomputed norm strings)
         if category == .all || category == .augment {
             for aug in db.snapshot.augments {
-                let hay = MetaDatabase.normalize("\(aug.nameVI) \(aug.nameEN) \(aug.descVI)")
-                if let sc = scoreMatch(query: q, titleNorm: MetaDatabase.normalize(aug.nameVI), hayNorm: hay, baseBoost: 10) {
+                let hay = db.augmentSearchHaystackByApi[aug.apiName] ?? ""
+                let titleNorm = db.augmentNameNormByApi[aug.apiName] ?? ""
+                if let sc = scoreMatch(qU8: qU8, qTokensU8: qTokensU8, titleNorm: titleNorm, hayNorm: hay, baseBoost: 10) {
+                    var detailLines = [aug.descVI]
+                    let stageParts = ["2-1", "3-2", "4-2"].compactMap { r in
+                        aug.stageTiers[r].map { "\(r): \($0)" }
+                    }
+                    if !stageParts.isEmpty {
+                        detailLines.append("📊 Xếp hạng theo vòng: \(stageParts.joined(separator: " · "))")
+                    }
                     hits.append(QuickSearchHit(
                         id: "aug_\(aug.apiName)",
                         category: .augment,
                         title: aug.nameVI,
-                        subtitle: "Lõi \(aug.rarity) • Hạng \(aug.tier) • Vòng \(aug.rounds.joined(separator: "/"))",
-                        badge: aug.tier,
-                        detailLines: [aug.descVI],
+                        subtitle: "Lõi \(aug.rarity) • Hạng \(aug.effectiveTier(forStage: nil)) • Vòng \(aug.rounds.joined(separator: "/"))",
+                        badge: aug.effectiveTier(forStage: nil),
+                        detailLines: detailLines,
                         compIdToPin: nil,
                         teamCode: nil,
                         unitApi: nil,
@@ -537,11 +609,11 @@ public enum QuickSearchEngine {
             }
         }
 
-        // 6. Encounters
+        // 6. Encounters (precomputed norm strings)
         if category == .all || category == .encounter {
             for enc in knowledge.encounters {
-                let hay = MetaDatabase.normalize("\(enc.nameVI) \(enc.nameEN) \(enc.descVI) ky ngo")
-                if let sc = scoreMatch(query: q, titleNorm: MetaDatabase.normalize(enc.nameVI), hayNorm: hay, baseBoost: 12) {
+                guard let pre = knowledge.encounterSearchByApi[enc.apiName] else { continue }
+                if let sc = scoreMatch(qU8: qU8, qTokensU8: qTokensU8, titleNorm: pre.titleNorm, hayNorm: pre.hayNorm, baseBoost: 12) {
                     hits.append(QuickSearchHit(
                         id: "enc_\(enc.apiName)",
                         category: .encounter,
@@ -566,15 +638,74 @@ public enum QuickSearchEngine {
         return Array(hits.prefix(limit))
     }
 
-    private static func scoreMatch(query q: String, titleNorm: String, hayNorm: String, baseBoost: Int) -> Int? {
-        if titleNorm == q { return 300 + baseBoost }
-        if titleNorm.hasPrefix(q) { return 230 + baseBoost }
-        if titleNorm.contains(q) { return 180 + baseBoost }
-        if hayNorm.contains(q) { return 110 + baseBoost }
-        let tokens = q.split(separator: " ").map(String.init).filter { !$0.isEmpty }
-        if tokens.count >= 2 && tokens.allSatisfy({ hayNorm.contains($0) }) {
-            return 90 + baseBoost
+    private static func scoreMatch(qU8: [UInt8], qTokensU8: [[UInt8]], titleNorm: String, hayNorm: String, baseBoost: Int) -> Int? {
+        guard !qU8.isEmpty else { return nil }
+        let hitTitle: Int? = titleNorm.utf8.withContiguousStorageIfAvailable { tBuf in
+            if tBuf.count == qU8.count && memcmp(tBuf.baseAddress!, qU8, qU8.count) == 0 {
+                return 300 + baseBoost
+            }
+            if tBuf.count >= qU8.count && memcmp(tBuf.baseAddress!, qU8, qU8.count) == 0 {
+                return 230 + baseBoost
+            }
+            if utf8BufferContains(tBuf, qU8) {
+                return 180 + baseBoost
+            }
+            return nil
+        } ?? {
+            let tArr = Array(titleNorm.utf8)
+            if tArr == qU8 { return 300 + baseBoost }
+            if tArr.starts(with: qU8) { return 230 + baseBoost }
+            if tArr.withUnsafeBufferPointer({ utf8BufferContains($0, qU8) }) { return 180 + baseBoost }
+            return nil
+        }()
+        if let hitTitle { return hitTitle }
+
+        let hitHay: Int? = hayNorm.utf8.withContiguousStorageIfAvailable { hBuf in
+            if utf8BufferContains(hBuf, qU8) {
+                return 110 + baseBoost
+            }
+            if qTokensU8.count >= 2 && qTokensU8.allSatisfy({ utf8BufferContains(hBuf, $0) }) {
+                return 90 + baseBoost
+            }
+            return nil
+        } ?? {
+            let hArr = Array(hayNorm.utf8)
+            return hArr.withUnsafeBufferPointer { hBuf in
+                if utf8BufferContains(hBuf, qU8) { return 110 + baseBoost }
+                if qTokensU8.count >= 2 && qTokensU8.allSatisfy({ utf8BufferContains(hBuf, $0) }) { return 90 + baseBoost }
+                return nil
+            }
+        }()
+        return hitHay
+    }
+
+    @inline(__always)
+    private static func utf8BufferContains(_ hay: UnsafeBufferPointer<UInt8>, _ needle: [UInt8]) -> Bool {
+        let nLen = needle.count
+        let hLen = hay.count
+        guard nLen > 0, hLen >= nLen, let base = hay.baseAddress else { return false }
+        let first = Int32(needle[0])
+        if nLen == 1 {
+            return memchr(base, first, hLen) != nil
         }
-        return nil
+        return needle.withUnsafeBufferPointer { nBuf in
+            guard let nBase = nBuf.baseAddress else { return false }
+            let rem = nLen - 1
+            let nTail = nBase + 1
+            var searchPtr = base
+            let endPtr = base + (hLen - nLen + 1)
+            while searchPtr < endPtr {
+                let remainingSearch = endPtr - searchPtr
+                guard let hitRaw = memchr(searchPtr, first, remainingSearch) else {
+                    return false
+                }
+                let hitPtr = UnsafePointer(hitRaw.assumingMemoryBound(to: UInt8.self))
+                if memcmp(hitPtr + 1, nTail, rem) == 0 {
+                    return true
+                }
+                searchPtr = hitPtr + 1
+            }
+            return false
+        }
     }
 }

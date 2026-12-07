@@ -163,11 +163,11 @@
             <div class="intro-copy">
               <div class="intro-title-row">
                 <h1>Đội Hình Meta ĐTCL Mùa 19</h1>
-                <span class="patch-pill">Patch 19.1</span>
+                <span class="patch-pill">Patch 19.1b</span>
               </div>
               <p>
-                Bảng xếp hạng đội hình leo rank mạnh nhất Set 19 (Prismatic Tour), tổng hợp từ
-                <b id="hero-kpi-matches">1.56M+</b> trận Rank Cao Thủ–Thách Đấu và kiểm chứng giáo án từ Lilbear, Dishsoap &amp; MetaTFT.
+                Bảng xếp hạng đội hình leo rank mạnh nhất Set 19 (Prismatic Tour), kết hợp thống kê
+                <b id="hero-kpi-matches">1.56M+</b> trận Rank Cao Thủ–Thách Đấu với trí tuệ phân tích từ <b>TFTAcademy (Dishsoap &amp; Frodan)</b> &amp; <b>Lilbear</b>.
               </p>
               <div class="intro-meta-row">
                 <span class="intro-meta-item">Cập nhật: <b>Vừa xong · SQLite</b></span>
@@ -217,6 +217,7 @@
               <button class="seg-btn" data-tier="A">A</button>
               <button class="seg-btn" data-tier="B">B</button>
               <button class="seg-btn" data-tier="C">C</button>
+              <button class="seg-btn" data-tier="X" title="Bài Tình Huống / Lõi Anh Hùng">X</button>
             </div>
 
             <div class="items-filter-anchor">
@@ -230,6 +231,7 @@
 
             <select id="comps-style-select" class="moba-select" aria-label="Lối chơi">
               <option value="all">Mọi lối chơi</option>
+              <option value="trend:up">🔥 Đang Tăng ↑ / Mới</option>
               <option value="Fast 8">Fast 8</option>
               <option value="Fast 9">Fast 9</option>
               <option value="Reroll">Reroll</option>
@@ -434,6 +436,7 @@
               <div class="filter-pills hidden" id="builder-item-cat-pills">
                 <button class="pill active" data-bitemcat="all">Tất cả đồ</button>
                 <button class="pill" data-bitemcat="Đồ Ghép">Đồ Ghép</button>
+                <button class="pill" data-bitemcat="Ánh Sáng">Ánh Sáng</button>
                 <button class="pill" data-bitemcat="Tạo Tác Ornn">Ornn</button>
                 <button class="pill" data-bitemcat="Ấn Tộc Hệ">Ấn</button>
               </div>
@@ -760,10 +763,29 @@
 
         <div class="moba-underline-tabs" id="db-subtabs" style="margin-bottom:16px;">
           <button class="u-tab active" data-dbtab="units">Tướng (94)</button>
+          <button class="u-tab" data-dbtab="bis">BIS Tướng 4 Lớp <span class="tab-badge gold">NEW</span></button>
           <button class="u-tab" data-dbtab="items">Ghép Đồ &amp; Ma Trận 10×10</button>
           <button class="u-tab" data-dbtab="augments">Lõi Nâng Cấp (367)</button>
           <button class="u-tab" data-dbtab="artifacts">Đồ Ornn (32)</button>
           <button class="u-tab" data-dbtab="cashout">Bảng Nổ Hũ &amp; 25 Kỳ Ngộ</button>
+        </div>
+
+        <div id="db-pane-bis" class="db-pane hidden">
+          <div class="moba-filter-bar" style="margin-bottom:12px;">
+            <div class="filter-bar-left">
+              <input type="search" id="bis-search" class="moba-input" placeholder="Tìm tên tướng hoặc trang bị BIS..." />
+              <div class="tier-seg-group" id="bis-cost-filters">
+                <button class="seg-btn active" data-biscost="all">Tất cả</button>
+                <button class="seg-btn" data-biscost="1">1v</button>
+                <button class="seg-btn" data-biscost="2">2v</button>
+                <button class="seg-btn" data-biscost="3">3v</button>
+                <button class="seg-btn" data-biscost="4">4v</button>
+                <button class="seg-btn" data-biscost="5">5v+</button>
+              </div>
+            </div>
+            <span class="muted" style="font-size:12px;">4 lớp chuẩn Thách Đấu: Đúc Chuẩn · Linh Hoạt · Đập Ánh Sáng · Ornn</span>
+          </div>
+          <div id="bis-grid" class="bis-cards-grid"></div>
         </div>
 
         <div id="db-pane-units" class="db-pane">
@@ -808,12 +830,13 @@
                 <button class="pill" data-itemmode="matrix">Ma Trận Ghép Đồ 10×10</button>
               </div>
               <input type="search" id="items-search" class="moba-input" placeholder="Tìm tên trang bị..." />
-              <div class="filter-pills" id="items-cat-filters">
-                <button class="pill active" data-cat="all">Tất cả</button>
-                <button class="pill" data-cat="Trang Bị Ghép">Đồ Ghép</button>
-                <button class="pill" data-cat="Ấn Tộc Hệ">Ấn Tộc Hệ</button>
-                <button class="pill" data-cat="Tạo Tác Ornn">Tạo Tác Ornn</button>
-              </div>
+                <div class="filter-pills" id="items-cat-filters">
+                  <button class="pill active" data-cat="all">Tất cả</button>
+                  <button class="pill" data-cat="Trang Bị Ghép">Đồ Ghép</button>
+                  <button class="pill" data-cat="Ánh Sáng">Ánh Sáng</button>
+                  <button class="pill" data-cat="Ấn Tộc Hệ">Ấn Tộc Hệ</button>
+                  <button class="pill" data-cat="Tạo Tác Ornn">Tạo Tác Ornn</button>
+                </div>
             </div>
           </div>
           <div id="items-list-wrap">
@@ -878,12 +901,12 @@
               Overlay ĐTCL đầu tiên viết riêng cho <span class="gold-text">macOS Apple Silicon</span>.
             </h1>
             <p class="hero-sub">
-              Đối thủ lớn chỉ chạy trên Windows Overwolf. TFTOverlay v4.0 đem trọn thanh ghim ngang 2 dòng với huy hiệu Tộc/Hệ, bàn cờ Lục giác 4×7 Lật Gương, Thanh Tra Nhanh <code>⌥K</code> (kèm Bảng Nổ Hũ &amp; Tạo Tác Ornn), Deep Link 1-chạm Web ↔ App &amp; Phân Tích 8 Nhà <code>TFTEoGStats</code> lên Mac M1–M4 mà không gây sụt FPS game.
+              Đối thủ lớn chỉ chạy trên Windows Overwolf. TFTOverlay v5.4 hợp nhất thống kê MetaTFT với trí tuệ Thách Đấu TFTAcademy (4 tầng BIS, Lõi tách vòng 2-1/3-2/4-2, Max Cap Lv9–10, Thanh Tra Nhanh <code>⌥K</code> &amp; Soi 7 Đối Thủ từ <code>TFT.log</code>) lên Mac M1–M4 mà không gây sụt FPS game.
             </p>
 
             <div class="hero-cta-row">
               <a href="/api/releases/download" class="btn btn-gold btn-lg btn-lg-col" id="btn-hero-download">
-                <span>Tải TFTOverlay v5.0 cho macOS</span>
+                <span>Tải TFTOverlay v5.4 cho macOS</span>
                 <small id="release-size-label">Apple Silicon • Universal .zip</small>
               </a>
               <button class="btn btn-dark btn-lg" id="btn-goto-pricing">Nâng cấp Plus</button>

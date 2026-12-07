@@ -138,6 +138,7 @@ public enum UITheme {
         case "A": return Color(red: 0.659, green: 0.392, blue: 1.0)               // #A864FF
         case "B": return accentCyan                                               // #3EC5FF
         case "C": return emerald                                                  // #56D364
+        case "X": return Color(red: 0.78, green: 0.52, blue: 0.96)                // Situational Violet
         default: return Color(white: 0.55)
         }
     }
@@ -276,10 +277,8 @@ public struct TierBadgeView: View {
                 LinearGradient(colors: [c.opacity(0.95), c.opacity(0.60)], startPoint: .top, endPoint: .bottom)
             )
             .foregroundColor(tier == "B" || tier == "C" ? UITheme.bgDark : .white)
-            .shadow(color: .black.opacity(0.45), radius: 1, y: 1)
             .overlay(shape.strokeBorder(Color.white.opacity(0.45), lineWidth: 0.9))
             .clipShape(shape)
-            .shadow(color: c.opacity(0.42), radius: 4, y: 1.5)
     }
 }
 
@@ -440,5 +439,40 @@ public struct UnitChipView: View {
         .background(UITheme.surfaceSubtle)
         .overlay(shape.strokeBorder(UITheme.costColor(unit.cost).opacity(0.45), lineWidth: 0.75))
         .clipShape(shape)
+    }
+}
+
+public struct PatchTrendPill: View {
+    public let trend: CompPatchTrend
+    public var compact: Bool = false
+
+    public init(trend: CompPatchTrend, compact: Bool = false) {
+        self.trend = trend
+        self.compact = compact
+    }
+
+    public var body: some View {
+        if let label = trend.badgeLabelVI {
+            let tint: Color = {
+                switch trend {
+                case .new: return UITheme.accentCyan
+                case .rising: return UITheme.emerald
+                case .falling: return UITheme.amber
+                case .situationalPrismatic, .situationalGold, .situationalSilver:
+                    return Color(red: 0.78, green: 0.52, blue: 0.96)
+                case .stable:
+                    return .white
+                }
+            }()
+            Text(label)
+                .font(.system(size: compact ? 7.5 : 8.5, weight: .black))
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, compact ? 4.5 : 5.5)
+                .padding(.vertical, compact ? 1.5 : 2)
+                .background(tint.opacity(0.18))
+                .foregroundColor(tint)
+                .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(tint.opacity(0.5), lineWidth: 0.6))
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        }
     }
 }

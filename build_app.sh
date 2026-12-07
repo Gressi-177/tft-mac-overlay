@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-echo "==> Compiling TFTOverlay v5.0 (Release ARM64)..."
+echo "==> Compiling TFTOverlay v5.4.0 (Release ARM64)..."
 swift build -c release
 
 APP_DIR="dist/TFTOverlay.app"
@@ -15,6 +15,7 @@ cp ".build/release/TFTOverlayApp" "$APP_DIR/Contents/MacOS/TFTOverlayApp"
 cp "Sources/TFTDomain/Resources/seed_snapshot.json" "$APP_DIR/Contents/Resources/seed_snapshot.json"
 cp "Sources/TFTDomain/Resources/set19_extras.json" "$APP_DIR/Contents/Resources/set19_extras.json"
 cp "Sources/TFTDomain/Resources/curated_playbooks.json" "$APP_DIR/Contents/Resources/curated_playbooks.json"
+cp "Sources/TFTDomain/Resources/tftacademy_seed.json" "$APP_DIR/Contents/Resources/tftacademy_seed.json"
 
 cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -36,9 +37,9 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>5.0.0</string>
+  <string>5.4.0</string>
   <key>CFBundleVersion</key>
-  <string>9</string>
+  <string>13</string>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>
@@ -63,4 +64,4 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 PLIST
 
 codesign --force --deep --sign - "$APP_DIR"
-echo "==> Packaged v5.0.0 successfully at: $(pwd)/$APP_DIR"
+echo "==> Packaged v5.4.0 successfully at: $(pwd)/$APP_DIR"

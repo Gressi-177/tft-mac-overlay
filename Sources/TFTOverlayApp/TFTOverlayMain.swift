@@ -3,9 +3,44 @@ import SwiftUI
 import TFTDomain
 
 @MainActor
+private final class AutoSizingOverlayHostingView<Content: View>: NSHostingView<Content> {
+    var onIntrinsicSizeChanged: ((NSSize) -> Void)?
+    private var notifyScheduled: Bool = false
+
+    required init(rootView: Content) {
+        super.init(rootView: rootView)
+        self.sizingOptions = [.intrinsicContentSize]
+    }
+
+    @available(*, unavailable)
+    required init?(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func invalidateIntrinsicContentSize() {
+        super.invalidateIntrinsicContentSize()
+        scheduleNotify()
+    }
+
+    func scheduleNotify() {
+        guard !notifyScheduled else { return }
+        notifyScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.notifyScheduled = false
+            self.layoutSubtreeIfNeeded()
+            let sz = self.fittingSize
+            if sz.width > 50 && sz.height > 30 {
+                self.onIntrinsicSizeChanged?(sz)
+            }
+        }
+    }
+}
+
+@MainActor
 final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
     private var panel: FloatingOverlayPanel?
-    private var hostingView: NSHostingView<OverlayRootView>?
+    private var hostingView: AutoSizingOverlayHostingView<OverlayRootView>?
     private var spatialPanel: SpatialOverlayPanel?
     private var spatialHostingView: NSHostingView<SpatialOverlayRootView>?
     private var quickPaletteController: QuickCommandPaletteController?
@@ -37,6 +72,11 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
             runHeadless2KVerification(augOutPath: args[hIdx + 1], shopOutPath: args[hIdx + 2])
             return
         }
+        if let oIdx = args.firstIndex(of: "--headless-verify-overlay"), oIdx + 2 < args.count {
+            NSApp.setActivationPolicy(.prohibited)
+            runHeadlessOverlayVerification(tab0OutPath: args[oIdx + 1], tab1OutPath: args[oIdx + 2])
+            return
+        }
 
         NSApp.setActivationPolicy(.accessory)
         var logPath: String? = nil
@@ -58,10 +98,10 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
                 quickPalette?.setVisible(visible)
             }
 
-            let host = NSHostingView(rootView: OverlayRootView(store: stateStore))
-            host.sizingOptions = [.intrinsicContentSize]
+            let host = AutoSizingOverlayHostingView(rootView: OverlayRootView(store: stateStore))
             self.hostingView = host
 
+            host.layoutSubtreeIfNeeded()
             let fitted = host.fittingSize
             let screenRect = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
             let w = max(428, fitted.width)
@@ -88,8 +128,16 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
 
             let overlayPanel = FloatingOverlayPanel(contentRect: initialRect)
             overlayPanel.contentView = host
+            host.onIntrinsicSizeChanged = { [weak overlayPanel] sz in
+                overlayPanel?.updateSizePreservingTopRight(
+                    width: sz.width,
+                    height: sz.height,
+                    animated: false
+                )
+            }
             overlayPanel.orderFrontRegardless()
             self.panel = overlayPanel
+            host.scheduleNotify()
 
             self.panelMoveObserver = NotificationCenter.default.addObserver(
                 forName: NSWindow.didMoveNotification,
@@ -162,18 +210,12 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
 
-            stateStore.onCollapseChanged = { _ in
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 30_000_000)
-                    resizeToFit()
-                }
+            stateStore.onCollapseChanged = { [weak host] _ in
+                host?.scheduleNotify()
             }
 
-            stateStore.onLayoutHeightChanged = {
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 30_000_000)
-                    resizeToFit()
-                }
+            stateStore.onLayoutHeightChanged = { [weak host] in
+                host?.scheduleNotify()
             }
 
             stateStore.onRequestOpenHub = { [weak hub] _ in
@@ -238,8 +280,8 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Tra Nhanh Tướng / Đồ / Nổ Hũ (⌥K)", action: #selector(menuToggleQuickSearch), keyEquivalent: "")
         menu.addItem(withTitle: "Ẩn / Thu gọn Overlay (⌥T)", action: #selector(menuToggleOverlay), keyEquivalent: "")
         menu.addItem(withTitle: "Bật / Tắt Xuyên chuột Panel (⌥G)", action: #selector(menuToggleGhost), keyEquivalent: "")
-        menu.addItem(withTitle: "Căn Khung Shop & Lõi (⌥C)", action: #selector(menuToggleCalib), keyEquivalent: "")
-        menu.addItem(withTitle: "Bật / Tắt Đè Khung Lên Game", action: #selector(menuToggleSpatial), keyEquivalent: "")
+        menu.addItem(withTitle: "Căn Khung 3 Lõi Nâng Cấp (⌥C)", action: #selector(menuToggleCalib), keyEquivalent: "")
+        menu.addItem(withTitle: "Bật / Tắt Đè Badge Lên 3 Lõi", action: #selector(menuToggleSpatial), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Kho Đội Hình Meta & Bài Tủ (⌥M)", action: #selector(menuOpenHub), keyEquivalent: "")
         menu.addItem(withTitle: "AI Gợi Bài Theo Đồ 2-1 (Flex)", action: #selector(menuOpenFlex), keyEquivalent: "")
@@ -461,6 +503,65 @@ final class OverlayAppDelegate: NSObject, NSApplicationDelegate {
                 }
             } catch {
                 fputs("Headless 2K verify error: \(error)\n", stderr)
+            }
+            NSApp.terminate(nil)
+        }
+    }
+
+    @MainActor
+    private func runHeadlessOverlayVerification(tab0OutPath: String, tab1OutPath: String) {
+        Task { @MainActor in
+            do {
+                let db = try MetaDatabase.loadBestAvailable()
+                let store = OverlayStateStore(db: db)
+                store.activatePlaybook(id: store.playbooks[0].id)
+                let host = AutoSizingOverlayHostingView(rootView: OverlayRootView(store: store))
+                host.layoutSubtreeIfNeeded()
+                let offWin = FloatingOverlayPanel(contentRect: NSRect(origin: .zero, size: host.fittingSize))
+                offWin.contentView = host
+                store.toastMessage = nil
+
+                @MainActor
+                func measureAndRender(to outPath: String?) async -> NSSize {
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                    store.toastMessage = nil
+                    host.layoutSubtreeIfNeeded()
+                    let sz = host.fittingSize
+                    if sz.width > 50 && sz.height > 30 {
+                        offWin.setContentSize(sz)
+                        host.frame = NSRect(origin: .zero, size: sz)
+                        host.layoutSubtreeIfNeeded()
+                        if let outPath {
+                            Self.saveViewPNG(view: host, to: outPath)
+                        }
+                    }
+                    return sz
+                }
+
+                // 1) Expanded default Tab 0
+                store.isCollapsed = false
+                store.selectOverlayTab(0)
+                let tab0Sz = await measureAndRender(to: tab0OutPath)
+                print("TAB0_SIZE=\(Int(tab0Sz.width))x\(Int(tab0Sz.height))")
+
+                // 2) Collapsed Pill
+                store.isCollapsed = true
+                let colSz = await measureAndRender(to: nil)
+                print("COLLAPSED_SIZE=\(Int(colSz.width))x\(Int(colSz.height))")
+
+                // 3) Tab 1: Bàn 4x7
+                store.isCollapsed = false
+                store.selectOverlayTab(1)
+                let tab1Sz = await measureAndRender(to: tab1OutPath)
+                print("TAB1_SIZE=\(Int(tab1Sz.width))x\(Int(tab1Sz.height))")
+
+                // 4) Tab 4: Đổi Bài
+                store.selectOverlayTab(4)
+                let tab4Sz = await measureAndRender(to: nil)
+                print("TAB4_SIZE=\(Int(tab4Sz.width))x\(Int(tab4Sz.height))")
+                fflush(stdout)
+            } catch {
+                fputs("Headless overlay verify error: \(error)\n", stderr)
             }
             NSApp.terminate(nil)
         }

@@ -17,7 +17,8 @@ let package = Package(
             resources: [
                 .copy("Resources/seed_snapshot.json"),
                 .copy("Resources/set19_extras.json"),
-                .copy("Resources/curated_playbooks.json")
+                .copy("Resources/curated_playbooks.json"),
+                .copy("Resources/tftacademy_seed.json")
             ]
         ),
         .target(

@@ -194,12 +194,14 @@ public struct CoachEngine: Sendable {
             }
         }
 
+        let stageLabel = telemetry.stage?.label
         let evalAugment: (AugmentRecord) -> (expectedDelta: Double, note: String?, statLine: String, isTrap: Bool) = { aug in
             Self.scoreAugmentContextual(
                 aug: aug,
                 playbook: playbook,
                 playbookTraits: playbookTraits,
                 stageMajor: stageMajor,
+                stageLabel: stageLabel,
                 hp: hp
             )
         }
@@ -238,55 +240,11 @@ public struct CoachEngine: Sendable {
             bullets.append(econ.detailVI)
         }
 
-        // Build exact normalized Spatial HUD Markers for In-Place Click-Through Overlay!
+        // Build exact normalized Spatial HUD Markers strictly for 3 Augment Cards (2-1 / 3-2 / 4-2).
+        // Champion shop buying uses Riot's 0ms Team Planner ("Chép mã") + HUD MUA badges for zero lag/drift.
         var markers: [SpatialHUDMarker] = []
 
-        // 1) In-Place Shop Slot Markers
-        let carryItemsByApi = Dictionary(playbook.carries.map { ($0.unitApi, $0.itemsVI) }, uniquingKeysWith: { a, _ in a })
-        let stepHolderByApi = Dictionary((currentStep?.itemHolders ?? []).map { ($0.holderApi, $0) }, uniquingKeysWith: { a, _ in a })
-        var stepBoardSet = Set(currentStep?.unitApis ?? [])
-        for alt in currentStep?.altOpeners ?? [] {
-            alt.unitApis.forEach { stepBoardSet.insert($0) }
-        }
-        let stepBenchSet = Set(currentStep?.benchHoldApis ?? [])
-
-        for slot in telemetry.locatedShopSlots where targetApis.contains(slot.unit.apiName) {
-            let api = slot.unit.apiName
-            let role: SpatialShopBuyRole
-            let items: [String]
-            let copiesHint: String?
-            if let holder = stepHolderByApi[api], holder.forCarryNameVI != nil {
-                role = .itemHolder
-                items = holder.itemsVI
-                copiesHint = "Cầm cho \(holder.forCarryNameVI ?? "")"
-            } else if let cItems = carryItemsByApi[api] {
-                role = .coreCarry
-                items = cItems
-                copiesHint = playbook.playstyle == .reroll6 || playbook.playstyle == .reroll7 ? "Cần 3★ (9 con)" : "Cần 2★ (3 con)"
-            } else if stepBoardSet.contains(api) {
-                role = .boardNow
-                items = stepHolderByApi[api]?.itemsVI ?? []
-                copiesHint = nil
-            } else if stepBenchSet.contains(api) {
-                role = .benchHold
-                items = []
-                copiesHint = "Giữ trên hàng chờ"
-            } else {
-                role = .benchHold
-                items = []
-                copiesHint = nil
-            }
-            markers.append(
-                SpatialHUDMarker(
-                    id: "shop_\(slot.id)",
-                    normX: slot.normX,
-                    normYTop: slot.normYTop,
-                    payload: .shopCard(unit: slot.unit, role: role, itemsVI: Array(items.prefix(3)), copiesHint: copiesHint)
-                )
-            )
-        }
-
-        // 2) Contextual In-Place Augment EV Rank & Trap Alert Markers
+        // Contextual In-Place Augment EV Rank & Trap Alert Markers
         let isAugmentStage = ["2-1", "3-2", "4-2"].contains(telemetry.stage?.label ?? "")
         let hasAugmentHeader = telemetry.rawLines.contains { line in
             let n = MetaDatabase.normalize(line)
@@ -370,6 +328,322 @@ public struct CoachEngine: Sendable {
             rolldownMathSummary: rolldownEstimate?.summaryVI,
             rolldownEstimate: rolldownEstimate,
             economyProjection: economyProjection
+        )
+    }
+
+    /// Builds a cached stage-aware radar for immediate splash ("Kẹp"), future-level bench holds ("Để dành"),
+    /// temporary board item holders ("→Carry" / "Tạm"), and a 10-slot Riot Team Planner roster.
+    public func buildStageBuyPlan(
+        playbook: UserPlaybook,
+        stageIndex: Int,
+        shopUnits: [UnitRecord]
+    ) -> StageBuyPlan {
+        guard !playbook.stages.isEmpty, let finalStep = playbook.stages.last else {
+            return .empty
+        }
+        let idx = min(max(0, stageIndex), playbook.stages.count - 1)
+        let currentStep = playbook.stages[idx]
+        let currentBoardSet = Set(currentStep.unitApis)
+        let finalBoardSet = Set(finalStep.unitApis)
+        let shopSet = Set(shopUnits.map(\.apiName))
+        let carrySet = Set(playbook.carries.map(\.unitApi))
+
+        // 1. Temporary board holders & pivot-out units
+        var tempHolders: [String: String] = [:]
+        for assign in currentStep.itemHolders {
+            if let target = assign.forCarryNameVI, !target.isEmpty {
+                tempHolders[assign.holderApi] = "→\(target)"
+            }
+        }
+        if idx < playbook.stages.count - 1 {
+            let futureOutSet = Set(playbook.stages[(idx + 1)...].flatMap(\.transitionOutApis))
+            for api in currentStep.unitApis where tempHolders[api] == nil && !carrySet.contains(api) {
+                if !finalBoardSet.contains(api) || futureOutSet.contains(api) {
+                    tempHolders[api] = "Tạm"
+                }
+            }
+        }
+
+        // 2. Splash / Next-Level Slot-Ins ("Kẹp thêm / Lên cấp", max 5)
+        var splashUnits: [TrackedBuyUnit] = []
+        var seenSplash = Set<String>()
+
+        @inline(__always)
+        func appendSplash(_ unit: UnitRecord, role: UnitTrackRole, badgeText: String, tooltipVI: String) {
+            guard splashUnits.count < 5,
+                  !currentBoardSet.contains(unit.apiName),
+                  seenSplash.insert(unit.apiName).inserted else { return }
+            splashUnits.append(
+                TrackedBuyUnit(
+                    unit: unit,
+                    role: role,
+                    badgeText: badgeText,
+                    tooltipVI: tooltipVI,
+                    isInLiveShop: shopSet.contains(unit.apiName),
+                    holdOnlyAbove50Gold: false
+                )
+            )
+        }
+
+        // 2a. Next-level slot-ins from playbook progression
+        if idx + 1 < playbook.stages.count {
+            let nextStep = playbook.stages[idx + 1]
+            let addedNext = nextStep.unitApis
+                .filter { !currentBoardSet.contains($0) }
+                .sorted { (db.unitsByApi[$0]?.cost ?? 9, $0) < (db.unitsByApi[$1]?.cost ?? 9, $1) }
+
+            if nextStep.targetLevel <= currentStep.targetLevel + 1 {
+                let pickedApis: [String]
+                if nextStep.targetLevel >= 8 && addedNext.count >= 3 {
+                    pickedApis = Array(
+                        addedNext.filter { api in
+                            guard let u = db.unitsByApi[api] else { return false }
+                            return !carrySet.contains(api) && u.cost <= 3
+                        }.prefix(2)
+                    )
+                } else {
+                    pickedApis = Array(addedNext.prefix(2))
+                }
+                for api in pickedApis {
+                    guard let u = db.unitsByApi[api] else { continue }
+                    let hint = u.traitsVI.first
+                    let tip = "\(u.nameVI) (\(u.cost)v) • Kẹp ngay khi lên Cấp \(nextStep.targetLevel)"
+                        + (hint.map { " (kích \($0))" } ?? "")
+                    appendSplash(
+                        u,
+                        role: .nextLevelAdd(level: nextStep.targetLevel, traitHint: hint),
+                        badgeText: "+Lv\(nextStep.targetLevel)",
+                        tooltipVI: tip
+                    )
+                }
+            } else if nextStep.targetLevel == currentStep.targetLevel + 2 {
+                let midLv = currentStep.targetLevel + 1
+                let bridge = addedNext.compactMap { db.unitsByApi[$0] }
+                    .filter { !$0.isUnlockable && !carrySet.contains($0.apiName) && $0.cost <= min(4, midLv - 1) }
+                if let firstBridge = bridge.first {
+                    let hint = firstBridge.traitsVI.first
+                    appendSplash(
+                        firstBridge,
+                        role: .nextLevelAdd(level: midLv, traitHint: hint),
+                        badgeText: "+Lv\(midLv)",
+                        tooltipVI: "\(firstBridge.nameVI) (\(firstBridge.cost)v) • Kẹp cầu nối khi lên Cấp \(midLv)"
+                            + (hint.map { " (kích \($0))" } ?? "")
+                    )
+                }
+                if currentStep.targetLevel == 4 && bridge.count >= 2 {
+                    let secondBridge = bridge[1]
+                    let hint = secondBridge.traitsVI.first
+                    appendSplash(
+                        secondBridge,
+                        role: .nextLevelAdd(level: nextStep.targetLevel, traitHint: hint),
+                        badgeText: "+Lv\(nextStep.targetLevel)",
+                        tooltipVI: "\(secondBridge.nameVI) (\(secondBridge.cost)v) • Bổ sung ở Cấp \(nextStep.targetLevel)"
+                            + (hint.map { " (kích \($0))" } ?? "")
+                    )
+                }
+            }
+        }
+
+        // 2b. Curated altOpeners (Lv <= 6)
+        if currentStep.targetLevel <= 6 {
+            for alt in currentStep.altOpeners where splashUnits.count < 5 {
+                for api in alt.unitApis where splashUnits.count < 5 {
+                    guard !currentBoardSet.contains(api), let u = db.unitsByApi[api] else { continue }
+                    appendSplash(
+                        u,
+                        role: .flexSplash(reason: alt.label),
+                        badgeText: "Khung phụ",
+                        tooltipVI: "\(u.nameVI) (\(u.cost)v) • Khung mở bài thay thế: \(alt.label)"
+                    )
+                }
+            }
+        }
+
+        // 2c. Smart 1-off trait-breakpoint flex units (when splashUnits.count < 3 & Lv <= 8)
+        if splashUnits.count < 3 && currentStep.targetLevel <= 8 {
+            var traitCounts: [String: Int] = [:]
+            for api in currentBoardSet {
+                guard let u = db.unitsByApi[api] else { continue }
+                for tr in u.traitsVI {
+                    traitCounts[tr, default: 0] += 1
+                }
+            }
+            let oneOffTraits = Set(
+                traitCounts.compactMap { name, count -> String? in
+                    guard count >= 1,
+                          let tr = db.traitsByNameVI[name],
+                          !tr.isUnique,
+                          tr.breakpoints.contains(count + 1) else { return nil }
+                    return name
+                }
+            )
+            if !oneOffTraits.isEmpty {
+                let maxCost = currentStep.targetLevel <= 5 ? 3 : (currentStep.targetLevel <= 7 ? 4 : 5)
+                let futureHoldCandidates = Set(currentStep.benchHoldApis).union(carrySet)
+                let allTargetApis = playbook.allTargetUnitApis
+                let candidates: [(unit: UnitRecord, traitName: String)] = db.snapshot.units.compactMap { u in
+                    guard !currentBoardSet.contains(u.apiName),
+                          !seenSplash.contains(u.apiName),
+                          !futureHoldCandidates.contains(u.apiName),
+                          !u.isUnlockable,
+                          u.cost <= maxCost,
+                          let matched = u.traitsVI.first(where: { oneOffTraits.contains($0) }) else {
+                        return nil
+                    }
+                    return (u, matched)
+                }.sorted { a, b in
+                    let sa = shopSet.contains(a.unit.apiName) ? 0 : 1
+                    let sb = shopSet.contains(b.unit.apiName) ? 0 : 1
+                    if sa != sb { return sa < sb }
+                    let ta = allTargetApis.contains(a.unit.apiName) ? 0 : 1
+                    let tb = allTargetApis.contains(b.unit.apiName) ? 0 : 1
+                    if ta != tb { return ta < tb }
+                    return a.unit.avgPlacement < b.unit.avgPlacement
+                }
+
+                var usedTraits = Set<String>()
+                for cand in candidates where splashUnits.count < 3 {
+                    if usedTraits.insert(cand.traitName).inserted {
+                        appendSplash(
+                            cand.unit,
+                            role: .flexSplash(reason: "Kích \(cand.traitName)"),
+                            badgeText: "Kẹp \(cand.traitName)",
+                            tooltipVI: "\(cand.unit.nameVI) (\(cand.unit.cost)v) • Kẹp lẻ kích ngay mốc \(cand.traitName)"
+                        )
+                    }
+                }
+                for cand in candidates where splashUnits.count < 3 {
+                    appendSplash(
+                        cand.unit,
+                        role: .flexSplash(reason: "Kích \(cand.traitName)"),
+                        badgeText: "Kẹp \(cand.traitName)",
+                        tooltipVI: "\(cand.unit.nameVI) (\(cand.unit.cost)v) • Kẹp lẻ kích ngay mốc \(cand.traitName)"
+                    )
+                }
+            }
+        }
+
+        let sortedSplash = splashUnits.filter(\.isInLiveShop) + splashUnits.filter { !$0.isInLiveShop }
+
+        // 3. Future-level bench holds ("Để dành Lv sau", max 6)
+        var earliestBoardLevel: [String: Int] = [:]
+        var earliestFutureBenchLevel: [String: Int] = [:]
+        if idx + 1 < playbook.stages.count {
+            for stp in playbook.stages[(idx + 1)...] {
+                for api in stp.unitApis where earliestBoardLevel[api] == nil {
+                    earliestBoardLevel[api] = stp.targetLevel
+                }
+                for api in stp.benchHoldApis where earliestFutureBenchLevel[api] == nil {
+                    earliestFutureBenchLevel[api] = stp.targetLevel
+                }
+            }
+        }
+        var earliestFutureLevel = earliestBoardLevel
+        for (api, lv) in earliestFutureBenchLevel where earliestFutureLevel[api] == nil {
+            earliestFutureLevel[api] = lv
+        }
+
+        let splashApiSet = Set(sortedSplash.map { $0.unit.apiName })
+        let explicitHoldSet = Set(currentStep.benchHoldApis)
+
+        var holdCandidateApis: [String] = []
+        var seenHold = Set<String>()
+        func addHoldCandidate(_ api: String) {
+            guard !currentBoardSet.contains(api),
+                  !splashApiSet.contains(api),
+                  seenHold.insert(api).inserted else { return }
+            holdCandidateApis.append(api)
+        }
+
+        for api in currentStep.benchHoldApis {
+            addHoldCandidate(api)
+        }
+        for carry in playbook.carries where earliestFutureLevel[carry.unitApi] != nil {
+            addHoldCandidate(carry.unitApi)
+        }
+        if idx + 1 < playbook.stages.count {
+            for stp in playbook.stages[(idx + 1)...] {
+                for api in stp.unitApis {
+                    addHoldCandidate(api)
+                }
+            }
+        }
+
+        var holdUnits: [TrackedBuyUnit] = []
+        for api in holdCandidateApis.prefix(6) {
+            guard let u = db.unitsByApi[api] else { continue }
+            let targetLv = earliestFutureLevel[api] ?? finalStep.targetLevel
+            let isCarry = carrySet.contains(api)
+            let prefix = isCarry ? "★" : (u.isUnlockable ? "🔒" : "")
+            let badge = "\(prefix)Lv\(targetLv)"
+            let holdAbove50 = (currentStep.rollTone == "hold" && u.cost >= 2)
+            var tipParts = ["\(u.nameVI) (\(u.cost)v) • Dùng từ Cấp \(targetLv)"]
+            if isCarry { tipParts.append("Chủ lực chính") }
+            if let un = u.unlockVI, !un.isEmpty { tipParts.append("Mở khóa: \(un)") }
+            if holdAbove50 { tipParts.append("Chỉ mua gom khi tiền vẫn giữ ≥50 vàng") }
+
+            holdUnits.append(
+                TrackedBuyUnit(
+                    unit: u,
+                    role: .benchHold(targetLevel: targetLv, isCarry: isCarry, isUnlockable: u.isUnlockable),
+                    badgeText: badge,
+                    tooltipVI: tipParts.joined(separator: " • "),
+                    isInLiveShop: shopSet.contains(api),
+                    holdOnlyAbove50Gold: holdAbove50
+                )
+            )
+        }
+
+        let indexedHold = holdUnits.enumerated().sorted { a, b in
+            let ia = a.element.isInLiveShop ? 0 : 1
+            let ib = b.element.isInLiveShop ? 0 : 1
+            if ia != ib { return ia < ib }
+            let ea = explicitHoldSet.contains(a.element.unit.apiName) ? 0 : 1
+            let eb = explicitHoldSet.contains(b.element.unit.apiName) ? 0 : 1
+            if ea != eb { return ea < eb }
+            if case let .benchHold(lvA, carryA, _) = a.element.role,
+               case let .benchHold(lvB, carryB, _) = b.element.role {
+                if lvA != lvB { return lvA < lvB }
+                let ca = carryA ? 0 : 1
+                let cb = carryB ? 0 : 1
+                if ca != cb { return ca < cb }
+            }
+            if a.element.unit.cost != b.element.unit.cost {
+                return a.element.unit.cost < b.element.unit.cost
+            }
+            return a.offset < b.offset
+        }.map(\.element)
+
+        // 4. Smart 10-slot Riot Team Planner roster
+        var plannerApis: [String] = []
+        var seenPlanner = Set<String>()
+        func addPlanner(_ api: String) {
+            guard plannerApis.count < 10,
+                  let u = db.unitsByApi[api],
+                  !u.code.isEmpty,
+                  seenPlanner.insert(api).inserted else { return }
+            plannerApis.append(api)
+        }
+
+        currentStep.unitApis.forEach(addPlanner)
+        currentStep.benchHoldApis.forEach(addPlanner)
+        if idx + 1 < playbook.stages.count {
+            playbook.stages[idx + 1].unitApis.forEach(addPlanner)
+        }
+        for carry in playbook.carries where currentBoardSet.contains(carry.unitApi) || earliestFutureLevel[carry.unitApi] != nil {
+            addPlanner(carry.unitApi)
+        }
+        if idx + 1 < playbook.stages.count {
+            for stp in playbook.stages[(idx + 1)...] {
+                stp.unitApis.forEach(addPlanner)
+            }
+        }
+
+        return StageBuyPlan(
+            temporaryBoardHolders: tempHolders,
+            splashUnits: sortedSplash,
+            holdUnits: indexedHold,
+            smartPlannerUnitApis: plannerApis
         )
     }
 
@@ -565,27 +839,41 @@ public struct CoachEngine: Sendable {
     private static let explicitHPRegex = try! NSRegularExpression(pattern: #"(?i)(?:hp|máu|mau)\s*[:\-]?\s*(\d{1,3})\b|^(\d{1,3})\s*(?:hp|máu|mau)$"#)
     private static let trailingSidebarHPRegex = try! NSRegularExpression(pattern: #"(?:^|\s)(\d{1,3})$"#)
 
+    private static func tierBaseDelta(_ tier: String) -> Double {
+        switch tier {
+        case "S": return -0.36
+        case "A": return -0.18
+        case "B": return 0.02
+        case "C": return 0.26
+        default: return 0.46
+        }
+    }
+
     private static func scoreAugmentContextual(
         aug: AugmentRecord,
         playbook: UserPlaybook,
         playbookTraits: Set<String>,
         stageMajor: Int,
+        stageLabel: String?,
         hp: Int?
     ) -> (expectedDelta: Double, note: String?, statLine: String, isTrap: Bool) {
-        var delta: Double
-        switch aug.tier {
-        case "S": delta = -0.36
-        case "A": delta = -0.18
-        case "B": delta = 0.02
-        case "C": delta = 0.26
-        default: delta = 0.46
+        let baseDelta = tierBaseDelta(aug.tier)
+        var delta: Double = baseDelta
+        if let stageLabel,
+           ["2-1", "3-2", "4-2"].contains(stageLabel),
+           let stTier = aug.stageTiers[stageLabel],
+           !stTier.isEmpty {
+            let stageDelta = tierBaseDelta(stTier)
+            delta = stageDelta * 0.55 + baseDelta * 0.45
         }
-        if aug.rarity.lowercased() == "prismatic" && (aug.tier == "S" || aug.tier == "A") {
+        let effTier = aug.effectiveTier(forStage: stageLabel)
+        if aug.rarity.lowercased() == "prismatic" && (effTier == "S" || effTier == "A") {
             delta -= 0.04
         }
 
         let normDesc = MetaDatabase.normalize(aug.nameVI + " " + aug.descVI)
         let isTraitMatch = playbookTraits.contains(where: { $0.count >= 3 && normDesc.contains($0) })
+        let isRecommendedForPlaybook = playbook.recommendedAugmentApis.contains(aug.apiName)
         let isEcon = aug.tags.contains("econ")
         let isCombatOrItem = aug.tags.contains("combat") || aug.tags.contains("items") || aug.tags.contains("trait")
         let isPureEcon = isEcon && !aug.tags.contains("combat") && !aug.tags.contains("items")
@@ -604,7 +892,10 @@ public struct CoachEngine: Sendable {
             delta += 0.72
             note = "🪤 BẪY MÁU THẤP (\(hp ?? 38) HP) — Cần Lõi Giao Tranh cứu mạng!"
         } else {
-            if isTraitMatch {
+            if isRecommendedForPlaybook {
+                delta -= 0.28
+                note = "★ Lõi chuẩn Thách Đấu cho bài này!"
+            } else if isTraitMatch {
                 delta -= 0.24
                 note = "Khớp trực tiếp Tộc/Hệ của bài!"
             } else if playbook.playstyle == .fast9 && isEcon && stageMajor <= 2 {
@@ -613,6 +904,16 @@ public struct CoachEngine: Sendable {
             } else if isRerollMatch {
                 delta -= 0.22
                 note = "Lõi hỗ trợ Reroll 3★!"
+            }
+
+            if let firstPrio = playbook.augmentPriority.first {
+                let tagKey = AugmentCategoryPriority.matchingTagKey(for: firstPrio)
+                if aug.tags.contains(tagKey) {
+                    delta -= 0.10
+                    if note == nil {
+                        note = "Ưu tiên #1 nhóm \(AugmentCategoryPriority.labelVI(for: firstPrio))"
+                    }
+                }
             }
 
             if (hp ?? 80) <= 48 && stageMajor >= 3 && isCombatOrItem && !isPureEcon {

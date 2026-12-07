@@ -13,13 +13,20 @@ public final class OverlayStateStore: ObservableObject {
     // User Playbooks (Custom + Imported Strategies)
     @Published public var playbooks: [UserPlaybook]
     @Published public var activePlaybookId: String
-    @Published public var selectedStageBoardIndex: Int = 0
+    @Published public var selectedStageBoardIndex: Int = 0 {
+        didSet {
+            if selectedStageBoardIndex != oldValue {
+                refreshCurrentBuyPlan()
+            }
+        }
+    }
     @Published public var completedUnlockApis: Set<String> = []
     @Published public var dismissedAugmentsForStage: String? = nil
 
     // Live Telemetry & Coach Output
     @Published public var telemetry: GameTelemetry
     @Published public var recommendation: CoachRecommendation
+    @Published public private(set) var currentBuyPlan: StageBuyPlan
 
     // Overlay Companion UX State (MetaTFT / TFTactics Dockable Corner Companion)
     @Published public var isSyncingMeta: Bool = false
@@ -54,6 +61,8 @@ public final class OverlayStateStore: ObservableObject {
     @Published public var opponentEntries: [OpponentScoutEntry] = OpponentScoutEntry.defaultLobby()
     @Published public var matchRoundCounter: Int = 0
     @Published public var postGameHistory: [PostGameReport]
+    @Published public private(set) var matchAnalyticsSummary: MatchAnalyticsSummary
+    @Published public private(set) var personalStatsProfile: PersonalStatsProfile
     @Published public var preferredRiotName: String = ""
     @Published public var currentMatchTimeline: [MatchRoundSample] = []
     @Published public var detectedRegion: String = "VN2"
@@ -107,20 +116,16 @@ public final class OverlayStateStore: ObservableObject {
     public var hasProAccess: Bool { isProLicensed || isProTrialActiveNow }
     public var remainingFreeProSessionsToday: Int { ProTrialQuotaStore.remainingSessions(state: proTrialState) }
 
-    /// Only show fullscreen click-through SpatialOverlayPanel when calibrating or when Shop/Augment markers are visible;
+    /// Only show fullscreen click-through SpatialOverlayPanel when calibrating or when Augment cards are actively visible;
     /// otherwise `orderOut(nil)` restores macOS Direct-to-Display bypass mode for maximum game FPS.
     public var shouldShowSpatialPanel: Bool {
         guard enableSpatialOverlay else { return false }
         if isCalibratingHUD { return true }
-        if isCombatPhaseLikely && recommendation.augmentAdvices.isEmpty { return false }
         let activeStage = telemetry.stage?.label ?? "aug"
+        guard dismissedAugmentsForStage != activeStage else { return false }
         return recommendation.spatialMarkers.contains { marker in
-            switch marker.payload {
-            case .shopCard:
-                return !isCombatPhaseLikely
-            case .augmentCard:
-                return dismissedAugmentsForStage != activeStage
-            }
+            if case .augmentCard = marker.payload { return true }
+            return false
         }
     }
 
@@ -143,6 +148,8 @@ public final class OverlayStateStore: ObservableObject {
 
         let history = PostGameAnalyzer.loadHistory()
         self.postGameHistory = history
+        self.matchAnalyticsSummary = PostGameAnalyzer.analyticsSummary()
+        self.personalStatsProfile = PostGameAnalyzer.personalProfile(from: history, limit: 20)
         self.lastEoGGameId = history.first?.id
         self.proTrialState = ProTrialQuotaStore.load()
         if let savedLic = CloudLicenseClient.loadSaved() {
@@ -153,6 +160,11 @@ public final class OverlayStateStore: ObservableObject {
         let initialTelemetry = GameTelemetry(sourceName: "Đang chờ cửa sổ ĐTCL...")
         self.telemetry = initialTelemetry
         self.recommendation = engine.evaluate(telemetry: initialTelemetry, playbook: loadedPlaybooks[0])
+        self.currentBuyPlan = engine.buildStageBuyPlan(
+            playbook: loadedPlaybooks[0],
+            stageIndex: 0,
+            shopUnits: initialTelemetry.shopUnits
+        )
         self.hasScreenPermission = ScreenVisionService.hasScreenCapturePermission()
         if UserDefaults.standard.object(forKey: "tft.overlay.matchFoundAlert") != nil {
             self.enableMatchFoundAlert = UserDefaults.standard.bool(forKey: "tft.overlay.matchFoundAlert")
@@ -176,8 +188,8 @@ public final class OverlayStateStore: ObservableObject {
                 let sleepNs: UInt64
                 if let self {
                     sleepNs = (self.isCombatPhaseLikely || self.targetGameCocoaFrame == nil)
-                        ? 2_400_000_000 // 2.4s low-power idle/combat cadence
-                        : 1_300_000_000 // 1.3s calm planning cadence
+                        ? 2_200_000_000 // 2.2s low-power idle/combat cadence
+                        : 1_100_000_000 // 1.1s crisp planning cadence (unchanged frames hit 0ms Path A)
                 } else {
                     sleepNs = 1_500_000_000
                 }
@@ -264,6 +276,18 @@ public final class OverlayStateStore: ObservableObject {
             ownedCarryCopies: ownedCarryCopies,
             contestedCarryCopies: effectiveContestedCarryCopies
         )
+        refreshCurrentBuyPlan()
+    }
+
+    private func refreshCurrentBuyPlan() {
+        let nextPlan = engine.buildStageBuyPlan(
+            playbook: activePlaybook,
+            stageIndex: selectedStageBoardIndex,
+            shopUnits: telemetry.shopUnits
+        )
+        if currentBuyPlan != nextPlan {
+            currentBuyPlan = nextPlan
+        }
     }
 
     // MARK: - Playbook & Deep Link Sync Management
@@ -277,8 +301,8 @@ public final class OverlayStateStore: ObservableObject {
             var copy = curated
             copy.updatedAt = Date()
             savePlaybook(copy, activate: true)
-            if alsoCopyCode, let stg = copy.stages.last {
-                copyTeamCode(for: stg)
+            if alsoCopyCode {
+                copySmartTeamCode()
             }
             return
         }
@@ -305,11 +329,7 @@ public final class OverlayStateStore: ObservableObject {
             return true
         case .importPlaybook(let pb):
             savePlaybook(pb, activate: true)
-            if let stg = pb.stages.last {
-                let code = TeamCodeCodec.encode(unitApis: stg.unitApis, snapshot: db.snapshot)
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(code, forType: .string)
-            }
+            copySmartTeamCode()
             showToast("⚡ Đã đồng bộ từ Web Builder: \(pb.title)")
             return true
         case .importTeamCode(let title, let code, let style):
@@ -327,12 +347,10 @@ public final class OverlayStateStore: ObservableObject {
         completedUnlockApis.removeAll()
         reEvaluateCoach()
         selectedStageBoardIndex = recommendation.recommendedStageIndex
+        refreshCurrentBuyPlan()
         refreshSpatialOverlayVisibility()
-        if alsoCopyCode, let stg = activePlaybook.stages.indices.contains(selectedStageBoardIndex) ? activePlaybook.stages[selectedStageBoardIndex] : activePlaybook.stages.first {
-            let code = TeamCodeCodec.encode(unitApis: stg.unitApis, snapshot: db.snapshot)
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(code, forType: .string)
-            showToast("Đã bật bài & Chép mã vào Clipboard!")
+        if alsoCopyCode {
+            copySmartTeamCode()
         } else {
             showToast("Đang đánh: \(activePlaybook.title)")
         }
@@ -384,6 +402,7 @@ public final class OverlayStateStore: ObservableObject {
         }
         persistPlaybooks()
         recommendation = engine.evaluate(telemetry: telemetry, playbook: activePlaybook)
+        refreshCurrentBuyPlan()
     }
 
     public func importPlaybookFromCode(title: String, code: String, playstyle: PlaystyleKind, note: String) -> Bool {
@@ -471,7 +490,7 @@ public final class OverlayStateStore: ObservableObject {
         onCalibrationModeChanged?(isCalibratingHUD)
         refreshSpatialOverlayVisibility()
         if isCalibratingHUD {
-            showToast("Đang mở khung căn chỉnh Shop & Lõi (⌥C)")
+            showToast("Đang mở khung căn chỉnh 3 Lõi Nâng Cấp (⌥C)")
         }
     }
 
@@ -482,7 +501,7 @@ public final class OverlayStateStore: ObservableObject {
             onCalibrationModeChanged?(false)
         }
         refreshSpatialOverlayVisibility()
-        showToast("Đã lưu cấu hình khung (\(calibrationProfile.resolutionKey))")
+        showToast("Đã lưu vị trí khung Lõi (\(calibrationProfile.resolutionKey))")
     }
 
     public func resetCalibrationProfile() {
@@ -492,26 +511,18 @@ public final class OverlayStateStore: ObservableObject {
         fresh.lockedShopBounds = nil
         calibrationProfile = fresh
         HUDCalibrationStore.saveProfile(fresh)
-        showToast("Đã đặt lại vị trí chuẩn cho \(fresh.resolutionKey)")
+        showToast("Đã đặt lại vị trí 3 Lõi chuẩn cho \(fresh.resolutionKey)")
     }
 
     public func autoLockCalibrationFromCurrentFrame() async {
         await performSingleScan()
         let w = Double(targetGameCocoaFrame?.width ?? 2560)
         let h = Double(targetGameCocoaFrame?.height ?? 1440)
-        calibrationProfile.shopOffsetX = 0
-        calibrationProfile.shopOffsetY = 0
-        calibrationProfile.shopWidthScale = 1.0
-        calibrationProfile.augmentOffsetX = 0
-        calibrationProfile.augmentOffsetY = 0
-        calibrationProfile = HUDGeometryResolver.refine(
-            profile: calibrationProfile,
-            telemetry: telemetry,
-            winW: w,
-            winH: h
-        )
-        HUDCalibrationStore.saveProfile(calibrationProfile)
-        showToast("Đã tự bắt khung 5 ô Shop từ HUD")
+        var fresh = HUDCalibrationProfile.unrealDefault(winW: w, winH: h, uiScale: unrealUIScale)
+        fresh.lockedShopBounds = nil
+        calibrationProfile = fresh
+        HUDCalibrationStore.saveProfile(fresh)
+        showToast("Đã căn chuẩn 3 Lõi theo khung game (\(fresh.resolutionKey))")
     }
 
     public func activateLicenseKey(_ rawKey: String) async {
@@ -905,6 +916,7 @@ public final class OverlayStateStore: ObservableObject {
         postGameHistory.removeAll { $0.id == report.id }
         postGameHistory.insert(report, at: 0)
         PostGameAnalyzer.saveHistory(postGameHistory)
+        refreshPostGameCaches()
 
         if !silent || !postGameHistory.isEmpty {
             showToast("🏁 Đã chấm điểm ván đấu: Top \(report.placement) • Hạng \(report.grade)")
@@ -922,6 +934,25 @@ public final class OverlayStateStore: ObservableObject {
     public func copyTeamCode(for stageBoard: PlaybookStageBoard) {
         let code = TeamCodeCodec.encode(unitApis: stageBoard.unitApis, snapshot: db.snapshot)
         copyRawCode(code, label: stageBoard.title)
+    }
+
+    public func copySmartTeamCode() {
+        let apis = currentBuyPlan.smartPlannerUnitApis.isEmpty
+            ? (activePlaybook.stages.last?.unitApis ?? [])
+            : currentBuyPlan.smartPlannerUnitApis
+        let code = TeamCodeCodec.encode(unitApis: apis, snapshot: db.snapshot)
+        copyRawCode(code, label: "Thông Minh \(apis.count) ô (Bàn + Kẹp & Để dành)")
+    }
+
+    public func copyFinalCompTeamCode() {
+        let apis = activePlaybook.stages.last?.unitApis ?? []
+        let code = TeamCodeCodec.encode(unitApis: apis, snapshot: db.snapshot)
+        copyRawCode(code, label: "Đội hình Đích cuối trận")
+    }
+
+    public func copyAltOpenerTeamCode(_ alt: AltOpenerBoard) {
+        let code = TeamCodeCodec.encode(unitApis: alt.unitApis, snapshot: db.snapshot)
+        copyRawCode(code, label: "Khung phụ \(alt.label)")
     }
 
     public func copyRawCode(_ code: String, label: String) {
@@ -965,6 +996,11 @@ public final class OverlayStateStore: ObservableObject {
 
     // MARK: - OCR Scan & Live Geometry Refinement
 
+    private func refreshPostGameCaches() {
+        matchAnalyticsSummary = PostGameAnalyzer.analyticsSummary()
+        personalStatsProfile = PostGameAnalyzer.personalProfile(from: postGameHistory, limit: 20)
+    }
+
     private func checkPostGameStatsIfNeededSilent() {
         let url = PostGameAnalyzer.defaultEoGFileURL
         let prevMod = lastEoGModDate
@@ -1006,6 +1042,7 @@ public final class OverlayStateStore: ObservableObject {
                 self.postGameHistory.removeAll { $0.id == report.id }
                 self.postGameHistory.insert(report, at: 0)
                 PostGameAnalyzer.saveHistory(self.postGameHistory)
+                self.refreshPostGameCaches()
                 if !self.postGameHistory.isEmpty {
                     self.showToast("Đã chấm điểm ván đấu: Top \(report.placement) • Hạng \(report.grade)")
                 }
@@ -1016,19 +1053,28 @@ public final class OverlayStateStore: ObservableObject {
     public func performSingleScan() async {
         scanCycleCounter += 1
         if !hasScreenPermission || scanCycleCounter % 15 == 1 {
-            hasScreenPermission = ScreenVisionService.hasScreenCapturePermission()
+            let perm = ScreenVisionService.hasScreenCapturePermission()
+            if hasScreenPermission != perm {
+                hasScreenPermission = perm
+            }
         }
         if scanCycleCounter % 5 == 0 {
             checkPostGameStatsIfNeededSilent()
             checkLiveLobbyLogIfNeeded()
         }
 
+        let skipAugScan = (telemetry.stage != nil && dismissedAugmentsForStage == telemetry.stage?.label)
         if demoController.isVisible, let cgImg = demoController.captureRenderedCGImage() {
             let demoFrame = demoController.contentScreenFrame()
             let service = visionService
             let curState = visionScanState
             if let res = try? await Task.detached(priority: .utility, operation: {
-                try service.recognizeHUDAdaptive(from: cgImg, sourceName: "Mô phỏng ĐTCL (Vision OCR)", state: curState)
+                try service.recognizeHUDAdaptive(
+                    from: cgImg,
+                    sourceName: "Mô phỏng ĐTCL (Vision OCR)",
+                    state: curState,
+                    skipAugmentCenterScan: skipAugScan
+                )
             }).value {
                 visionScanState = res.updatedState
                 if res.skippedOCR {
@@ -1045,7 +1091,11 @@ public final class OverlayStateStore: ObservableObject {
             return
         }
         let allowFallback = allowFullScreenFallback
-        if let liveScan = try? await visionService.captureAndRecognizeLiveTFTAdaptive(allowFullDisplayFallback: allowFallback, state: visionScanState) {
+        if let liveScan = try? await visionService.captureAndRecognizeLiveTFTAdaptive(
+            allowFullDisplayFallback: allowFallback,
+            state: visionScanState,
+            skipAugmentCenterScan: skipAugScan
+        ) {
             visionScanState = liveScan.updatedState
             if liveScan.skippedOCR {
                 updateSpatialTargetFrame(liveScan.targetCocoaFrame)
@@ -1098,7 +1148,7 @@ public final class OverlayStateStore: ObservableObject {
             }
         }
 
-        if merged.isSemanticallyEqual(to: telemetry) && merged.detectedShopBounds == telemetry.detectedShopBounds {
+        if merged.isSemanticallyEqual(to: telemetry) {
             updateSpatialTargetFrame(targetFrame)
             return
         }
@@ -1129,18 +1179,6 @@ public final class OverlayStateStore: ObservableObject {
             }
         }
 
-        if let frame = targetFrame {
-            let refined = HUDGeometryResolver.refine(
-                profile: calibrationProfile,
-                telemetry: incoming,
-                winW: Double(frame.width),
-                winH: Double(frame.height)
-            )
-            if refined != calibrationProfile {
-                calibrationProfile = refined
-            }
-        }
-
         let hadAugs = !self.recommendation.augmentAdvices.isEmpty
         self.telemetry = merged
         let rec = engine.evaluate(
@@ -1149,12 +1187,15 @@ public final class OverlayStateStore: ObservableObject {
             ownedCarryCopies: ownedCarryCopies,
             contestedCarryCopies: effectiveContestedCarryCopies
         )
-        self.recommendation = rec
+        if self.recommendation != rec {
+            self.recommendation = rec
+        }
         updateSpatialTargetFrame(targetFrame)
 
         if merged.stage != prevStage {
             self.selectedStageBoardIndex = rec.recommendedStageIndex
         }
+        refreshCurrentBuyPlan()
         if hadAugs != !rec.augmentAdvices.isEmpty || merged.stage != prevStage {
             onLayoutHeightChanged?()
         }

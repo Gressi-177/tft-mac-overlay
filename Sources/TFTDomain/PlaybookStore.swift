@@ -25,6 +25,14 @@ public final class PlaybookStore: Sendable {
         if let matchedCurated = curatedPool.first(where: { $0.linkedCompId == comp.id }) {
             var copy = matchedCurated
             copy.updatedAt = Date()
+            if copy.proTier == nil { copy.proTier = comp.proTier }
+            if copy.patchTrend == .stable && comp.patchTrend != .stable { copy.patchTrend = comp.patchTrend }
+            if copy.augmentPriority.isEmpty { copy.augmentPriority = comp.augmentPriority }
+            if copy.recommendedAugmentApis.isEmpty { copy.recommendedAugmentApis = comp.recommendedAugmentApis }
+            if copy.carouselPriorityApis.isEmpty { copy.carouselPriorityApis = comp.carouselPriorityApis }
+            if copy.maxCapSwaps.isEmpty { copy.maxCapSwaps = comp.maxCapSwaps }
+            if copy.altBuilds.isEmpty { copy.altBuilds = comp.altBuilds }
+            if copy.stageNotes == nil { copy.stageNotes = comp.stageNotes }
             return copy
         }
         let style: PlaystyleKind
@@ -63,13 +71,26 @@ public final class PlaybookStore: Sendable {
             ]
 
         return UserPlaybook(
+            linkedCompId: comp.id,
             title: comp.title,
-            authorTag: "MetaTFT Hạng \(comp.tier) (TB \(String(format: "%.2f", comp.avgPlacement)))",
+            authorTag: comp.proTier != nil
+                ? "TFTAcademy Hạng \(comp.proTier!) · MetaTFT TB \(String(format: "%.2f", comp.avgPlacement))"
+                : "MetaTFT Hạng \(comp.tier) (TB \(String(format: "%.2f", comp.avgPlacement)))",
+            tier: comp.tier,
             playstyle: style,
             carries: comp.carries,
             carryItemsSummary: carryText,
-            generalNote: "Lối chơi \(comp.style) • Top 4: \(String(format: "%.1f%%", comp.top4Rate)) • Thắng: \(String(format: "%.1f%%", comp.winRate))",
-            stages: stages
+            generalNote: comp.stageNotes?.generalVI
+                ?? "Lối chơi \(comp.style) • Top 4: \(String(format: "%.1f%%", comp.top4Rate)) • Thắng: \(String(format: "%.1f%%", comp.winRate))",
+            stages: stages,
+            proTier: comp.proTier,
+            patchTrend: comp.patchTrend,
+            augmentPriority: comp.augmentPriority,
+            recommendedAugmentApis: comp.recommendedAugmentApis,
+            carouselPriorityApis: comp.carouselPriorityApis,
+            maxCapSwaps: comp.maxCapSwaps,
+            altBuilds: comp.altBuilds,
+            stageNotes: comp.stageNotes
         )
     }
 

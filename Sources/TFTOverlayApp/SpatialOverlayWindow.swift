@@ -61,18 +61,8 @@ public struct SpatialOverlayRootView: View {
 
                     ForEach(store.recommendation.spatialMarkers) { marker in
                         switch marker.payload {
-                        case let .shopCard(unit, role, itemsVI, copiesHint):
-                            SpatialShopCardOverlay(
-                                store: store,
-                                unit: unit,
-                                role: role,
-                                itemsVI: itemsVI,
-                                copiesHint: copiesHint,
-                                normX: marker.normX,
-                                normYTop: marker.normYTop,
-                                winW: w,
-                                winH: h
-                            )
+                        case .shopCard:
+                            EmptyView()
 
                         case let .augmentCard(augment, rank, totalCount, synergyNote, statLine, isTrap):
                             if store.dismissedAugmentsForStage != (store.telemetry.stage?.label ?? "aug") {
@@ -104,107 +94,7 @@ public struct SpatialOverlayRootView: View {
     }
 }
 
-// MARK: - 1. In-Place Shop Slot Highlight, BiS Items & Buy Role Tag
-
-private struct SpatialShopCardOverlay: View {
-    @ObservedObject var store: OverlayStateStore
-    let unit: UnitRecord
-    let role: SpatialShopBuyRole
-    let itemsVI: [String]
-    let copiesHint: String?
-    let normX: Double
-    let normYTop: Double
-    let winW: CGFloat
-    let winH: CGFloat
-
-    private var accentColor: Color {
-        switch role {
-        case .coreCarry: return UITheme.champagne
-        case .itemHolder: return UITheme.amber
-        case .boardNow: return UITheme.emerald
-        case .benchHold: return UITheme.appleBlue
-        }
-    }
-
-    var body: some View {
-        let box = TFTSpatialLayout.shopCardBox(
-            normX: normX,
-            normYTop: normYTop,
-            winW: Double(winW),
-            winH: Double(winH),
-            profile: store.calibrationProfile
-        )
-        let fontScale = CGFloat(max(0.85, min(1.32, box.uiScale)))
-        let shape = RoundedRectangle(cornerRadius: 8 * fontScale, style: .continuous)
-
-        ZStack {
-            shape
-                .stroke(accentColor.opacity(0.95), lineWidth: 2.25 * fontScale)
-                .background(shape.fill(accentColor.opacity(0.05)))
-                .frame(width: box.frameWidth, height: box.frameHeight)
-                .position(x: box.frameCenterX, y: box.frameCenterY)
-
-            // Mini BiS Item Icons + Copies Hint tucked neatly inside top of card
-            if !itemsVI.isEmpty || copiesHint != nil {
-                HStack(spacing: 3 * fontScale) {
-                    ForEach(Array(itemsVI.prefix(3).enumerated()), id: \.offset) { _, itName in
-                        CachedRemoteImage(
-                            url: store.db.itemIconURL(forNameVI: itName),
-                            fallbackText: itName,
-                            fallbackColor: accentColor,
-                            size: 15 * fontScale,
-                            cornerRadius: 3.5 * fontScale
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 3.5 * fontScale, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.25), lineWidth: 0.75)
-                        )
-                    }
-                    if let copiesHint, !copiesHint.isEmpty {
-                        Text(copiesHint)
-                            .font(.system(size: 8.5 * fontScale, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.92))
-                            .lineLimit(1)
-                            .padding(.horizontal, 4 * fontScale)
-                    }
-                }
-                .padding(.horizontal, 4 * fontScale)
-                .padding(.vertical, 2.5 * fontScale)
-                .background(Color(red: 0.08, green: 0.08, blue: 0.095).opacity(0.86))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5 * fontScale, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.6)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 5 * fontScale, style: .continuous))
-                .fixedSize()
-                .position(
-                    x: box.frameCenterX,
-                    y: box.frameCenterY - box.frameHeight * 0.5 + 21 * fontScale
-                )
-            }
-
-            // Obsidian macOS-native role capsule straddling the top border
-            HStack(spacing: 4 * fontScale) {
-                Image(systemName: role.symbolName)
-                    .font(.system(size: 8.5 * fontScale, weight: .semibold))
-                    .foregroundColor(accentColor)
-                Text(role.rawValue)
-                    .font(.system(size: 10 * fontScale, weight: .semibold))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 8 * fontScale)
-            .padding(.vertical, 3 * fontScale)
-            .background(Color(red: 0.08, green: 0.08, blue: 0.095).opacity(0.95))
-            .overlay(Capsule().strokeBorder(accentColor.opacity(0.9), lineWidth: 1.0 * fontScale))
-            .clipShape(Capsule())
-            .fixedSize()
-            .position(x: box.badgeX, y: box.badgeY)
-        }
-    }
-}
-
-// MARK: - 2. In-Place Augment Card Verdict & Contextual Trap Detector
+// MARK: - 1. In-Place Augment Card Verdict & Contextual Trap Detector
 
 private struct SpatialAugmentCardOverlay: View {
     @ObservedObject var store: OverlayStateStore
@@ -219,18 +109,22 @@ private struct SpatialAugmentCardOverlay: View {
     let winW: CGFloat
     let winH: CGFloat
 
+    private var effTier: String {
+        augment.effectiveTier(forStage: store.telemetry.stage?.label)
+    }
+
     private var isBestPick: Bool {
-        !isTrap && rank == 1 && (augment.tier == "S" || augment.tier == "A" || totalCount >= 2)
+        !isTrap && rank == 1 && (effTier == "S" || effTier == "A" || totalCount >= 2)
     }
 
     private var isAvoid: Bool {
-        isTrap || augment.tier == "C" || augment.tier == "D"
+        isTrap || effTier == "C" || effTier == "D"
     }
 
     private var accentColor: Color {
         if isBestPick { return UITheme.emerald }
         if isAvoid { return UITheme.crimson }
-        return UITheme.tierColor(augment.tier)
+        return UITheme.tierColor(effTier)
     }
 
     private var symbolName: String {
@@ -241,10 +135,10 @@ private struct SpatialAugmentCardOverlay: View {
     }
 
     private var headlineText: String {
-        if isTrap { return "Bẫy lõi · Né ngay (Hạng \(augment.tier))" }
-        if isBestPick { return "Khuyên chọn · Hạng \(augment.tier)" }
-        if isAvoid { return "Đổi lại · Hạng \(augment.tier)" }
-        return "Hạng #\(rank) · Tier \(augment.tier)"
+        if isTrap { return "Bẫy lõi · Né ngay (Hạng \(effTier))" }
+        if isBestPick { return "Khuyên chọn · Hạng \(effTier)" }
+        if isAvoid { return "Đổi lại · Hạng \(effTier)" }
+        return "Hạng #\(rank) · Tier \(effTier)"
     }
 
     var body: some View {
@@ -313,13 +207,12 @@ private struct SpatialAugmentCardOverlay: View {
     }
 }
 
-// MARK: - 3. Interactive HUD Calibration Mode (⌥ + C)
+// MARK: - 2. Interactive Augment Calibration Mode (⌥ + C)
 
 private struct SpatialCalibrationInteractiveLayer: View {
     @ObservedObject var store: OverlayStateStore
     let winW: CGFloat
     let winH: CGFloat
-    @State private var dragShopStart: (x: Double, y: Double)? = nil
     @State private var dragAugStart: (x: Double, y: Double)? = nil
 
     var body: some View {
@@ -347,31 +240,12 @@ private struct SpatialCalibrationInteractiveLayer: View {
                     )
             }
 
-            ForEach(0..<5, id: \.self) { idx in
-                let b = TFTSpatialLayout.shopCardBox(slotIndex: idx, winW: Double(winW), winH: Double(winH), profile: profile)
-                calibFrame(box: b, title: "SHOP #\(idx + 1) · Kéo", color: UITheme.accentCyan)
-                    .gesture(
-                        DragGesture(minimumDistance: 1)
-                            .onChanged { val in
-                                let scale = max(0.35, hudScale)
-                                if dragShopStart == nil {
-                                    dragShopStart = (store.calibrationProfile.shopOffsetX, store.calibrationProfile.shopOffsetY)
-                                }
-                                if let start = dragShopStart {
-                                    store.calibrationProfile.shopOffsetX = min(220, max(-220, start.x + Double(val.translation.width) / scale))
-                                    store.calibrationProfile.shopOffsetY = min(140, max(-140, start.y + Double(val.translation.height) / scale))
-                                }
-                            }
-                            .onEnded { _ in dragShopStart = nil }
-                    )
-            }
-
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 7) {
                     Image(systemName: "viewfinder")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(UITheme.champagne)
-                    Text("Căn chỉnh khung Shop & Lõi (\(profile.resolutionKey))")
+                    Text("Căn chỉnh khung 3 Lõi Nâng Cấp (\(profile.resolutionKey))")
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundColor(.white)
                     Spacer()
@@ -386,26 +260,9 @@ private struct SpatialCalibrationInteractiveLayer: View {
                     .buttonStyle(.plain)
                 }
 
-                Text("Kéo trực tiếp khung Shop (xanh) hoặc Lõi (vàng) bằng chuột, hoặc dùng thanh trượt bên dưới.")
+                Text("Kéo trực tiếp khung 3 Lõi (vàng) hoặc chỉnh thanh trượt. Mua tướng ở Shop đã chuyển sang Team Planner 0ms (Chép mã) + báo MUA trên HUD.")
                     .font(.system(size: 11))
-                    .foregroundColor(.white.opacity(0.72))
-
-                HStack(spacing: 12) {
-                    calibSlider(title: "Shop X", value: Binding(
-                        get: { store.calibrationProfile.shopOffsetX },
-                        set: { store.calibrationProfile.shopOffsetX = $0 }
-                    ), range: -180...180)
-
-                    calibSlider(title: "Shop Y", value: Binding(
-                        get: { store.calibrationProfile.shopOffsetY },
-                        set: { store.calibrationProfile.shopOffsetY = $0 }
-                    ), range: -120...120)
-
-                    calibSlider(title: "Rộng Shop", value: Binding(
-                        get: { store.calibrationProfile.shopWidthScale },
-                        set: { store.calibrationProfile.shopWidthScale = $0 }
-                    ), range: 0.75...1.25)
-                }
+                    .foregroundColor(.white.opacity(0.75))
 
                 HStack(spacing: 12) {
                     calibSlider(title: "Lõi X", value: Binding(
@@ -423,7 +280,7 @@ private struct SpatialCalibrationInteractiveLayer: View {
                     Button(action: {
                         Task { await store.autoLockCalibrationFromCurrentFrame() }
                     }) {
-                        Label("Tự bắt khung", systemImage: "scope")
+                        Label("Căn chuẩn theo game", systemImage: "scope")
                             .font(.system(size: 11, weight: .medium))
                     }
                     .buttonStyle(.bordered)

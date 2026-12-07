@@ -32,6 +32,7 @@ const state = {
   guideState: { compId: null, stepIdx: null, itemTab: 'carries', mirrored: false },
   openerCondition: 'all',
   unitFilters: { query: '', cost: 'all', tier: 'all', sort: 'avg' },
+  bisFilters: { query: '', cost: 'all' },
   itemFilters: { query: '', component: 'all', category: 'all', mode: 'list' },
   augmentFilters: { query: '', rarity: 'all', round: 'all' },
   artifactQuery: '',
@@ -588,6 +589,101 @@ function populateTraitFilterSelect() {
   if (builderTraitSel) builderTraitSel.innerHTML = `<option value="all">✱ Mọi Tộc / Hệ</option>` + traits.map((t) => `<option value="${esc(t.nameVI)}">${esc(t.nameVI)}</option>`).join('');
 }
 
+function renderTrendBadgeHTML(c) {
+  if (!c?.patchTrendLabelVI) return '';
+  const cls = String(c.patchTrend || '').startsWith('situational') ? 'situational' : (c.patchTrend || 'stable');
+  return `<span class="trend-pill ${esc(cls)}">${esc(c.patchTrendLabelVI)}</span>`;
+}
+
+function renderAugmentPriorityStripHTML(c) {
+  if (!(c?.augmentPriority || []).length) return '';
+  return `
+    <div class="aug-prio-strip">
+      <span class="muted">Ưu tiên nhóm Lõi:</span>
+      ${c.augmentPriority.map((p, idx) => `
+        ${idx > 0 ? '<span class="priority-arrow">›</span>' : ''}
+        <span class="aug-prio-tag">${esc(p.labelVI)}</span>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderStageNotesHTML(c) {
+  const sn = c?.stageNotes;
+  if (!sn || (!sn.stage2VI && !sn.stage3VI && !sn.stage4VI)) return '';
+  return `
+    <div class="stage-notes-3col">
+      ${sn.stage2VI ? `<div class="stage-note-box"><strong>STAGE 2 · ĐẦU TRẬN</strong><p>${esc(sn.stage2VI)}</p></div>` : ''}
+      ${sn.stage3VI ? `<div class="stage-note-box"><strong>STAGE 3 · GIỮA TRẬN</strong><p>${esc(sn.stage3VI)}</p></div>` : ''}
+      ${sn.stage4VI ? `<div class="stage-note-box"><strong>STAGE 4+ · XOAY BÀI &amp; CHỐT</strong><p>${esc(sn.stage4VI)}</p></div>` : ''}
+    </div>
+  `;
+}
+
+function renderMaxCapSwapsHTML(c) {
+  const swaps = c?.maxCapSwaps || [];
+  const alts = c?.altBuilds || [];
+  if (!swaps.length && !alts.length) return '';
+  return `
+    <div style="margin-top:10px;">
+      ${swaps.length ? `
+        <div class="micro-label" style="margin-bottom:6px;">MỞ TRẦN CẤP 9 / 10 (MAX CAP)</div>
+        <div class="cap-swaps-row">
+          ${swaps.slice(0, 4).map((sw) => `
+            <div class="cap-swap-chip">
+              ${(sw.fromUnits || []).length
+                ? `${sw.fromUnits.map((u) => `<img src="${esc(u.iconUrl)}" data-tip-unit="${esc(u.apiName)}" alt=""/><span>${esc(u.nameVI)}</span>`).join('')} <span class="priority-arrow" style="color:var(--gold);">➔</span>`
+                : `<span class="pro-tier-pill">+Lv9</span>`}
+              <img src="${esc(sw.toUnit?.iconUrl || '')}" data-tip-unit="${esc(sw.toUnit?.apiName || '')}" alt=""/>
+              <strong>${esc(sw.toUnit?.nameVI || '')}</strong>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+      ${alts.length ? `
+        <div class="micro-label" style="margin:10px 0 6px;">BIẾN THỂ TẠO TÁC / ẤN (ALT BUILDS)</div>
+        <div class="cap-swaps-row">
+          ${alts.slice(0, 3).map((ab) => `
+            <div class="cap-swap-chip">
+              <img src="${esc(ab.iconUrl)}" data-tip-unit="${esc(ab.unitApi)}" alt=""/>
+              <strong>${esc(ab.unitNameVI)}:</strong>
+              ${(ab.items || []).map((it) => `<img src="${esc(it.iconUrl || '')}" data-tip-item="${esc(it.nameVI)}" style="border-radius:4px;" alt=""/>`).join('')}
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
+function render4LayerBISHTML(bis) {
+  if (!bis) return '';
+  const layers = [
+    { title: '3 ĐỒ ĐÚC CHUẨN', items: bis.coreCraftables || [] },
+    { title: 'ĐỒ LINH HOẠT', items: bis.flexCraftables || [] },
+    { title: 'ĐẬP BÚA ÁNH SÁNG', items: bis.radiants || [] },
+    { title: 'TẠO TÁC ORNN HỢP NHẤT', items: bis.artifacts || [] }
+  ].filter((l) => l.items.length > 0);
+  if (!layers.length) return '';
+  return `
+    <div class="bis-4layer-grid">
+      ${layers.map((ly) => `
+        <div class="bis-layer-box">
+          <div class="micro-label">${esc(ly.title)}</div>
+          <div class="bis-layer-items">
+            ${ly.items.map((it) => `
+              <span class="bis-item-chip" data-tip-item="${esc(it.nameVI)}">
+                ${it.iconUrl ? `<img src="${esc(it.iconUrl)}" alt=""/>` : ''}
+                <span>${esc(it.nameVI)}</span>
+              </span>
+            `).join('')}
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
 function getFilteredComps() {
   const q = norm(state.compFilters.query);
   const standaloneCurated = (state.db.curatedPlaybooks || []).filter((pb) => !pb.linkedCompId);
@@ -598,9 +694,17 @@ function getFilteredComps() {
   const selectedItems = state.compFilters.items || [];
 
   const filtered = basePool.filter((c) => {
-    if (state.compFilters.tier !== 'all' && c.tier !== state.compFilters.tier) return false;
+    if (state.compFilters.tier !== 'all') {
+      if (state.compFilters.tier === 'X') {
+        if (c.tier !== 'X' && c.proTier !== 'X') return false;
+      } else if (c.tier !== state.compFilters.tier) {
+        return false;
+      }
+    }
     if (state.compFilters.style !== 'all') {
-      if (state.compFilters.style.startsWith('dmg:')) {
+      if (state.compFilters.style === 'trend:up') {
+        if (c.patchTrend !== 'rising' && c.patchTrend !== 'new') return false;
+      } else if (state.compFilters.style.startsWith('dmg:')) {
         const wanted = state.compFilters.style.slice(4);
         if (!String(c.damageType || '').includes(wanted)) return false;
       } else if (!String(c.style || '').toLowerCase().includes(state.compFilters.style.toLowerCase())) {
@@ -690,6 +794,8 @@ function renderCompsList() {
     const step = (c.steps || [])[stepIdx];
     const diffCls = c.difficulty === 'Dễ' ? 'easy' : (c.difficulty === 'Khó' ? 'hard' : 'medium');
     const starSet = new Set(c.threeStarApis || []);
+    const displayTier = c.isSituational ? 'X' : c.tier;
+    const carouselList = (c.proCarouselChain && c.proCarouselChain.length) ? c.proCarouselChain : (c.carouselPriority || []);
 
     let detailHTML = '';
     if (isExpanded && step) {
@@ -708,7 +814,7 @@ function renderCompsList() {
           <div class="drawer-top-bar">
             <div>
               <div class="micro-label" style="margin-bottom:4px;">TỔNG QUAN CHIẾN THUẬT</div>
-              <div class="drawer-general-note">${esc(c.curatedGuide?.generalNote || fallbackDesc)}</div>
+              <div class="drawer-general-note">${esc(c.curatedGuide?.generalNote || c.stageNotes?.generalVI || fallbackDesc)}</div>
             </div>
             <div class="drawer-cta-cluster">
               <button class="btn btn-gold btn-sm open-guide-btn" data-comp-id="${esc(c.id)}">Xem Giáo Án Chi Tiết</button>
@@ -726,9 +832,9 @@ function renderCompsList() {
               </div>
               <div class="micro-label">ƯU TIÊN ĐI CHỢ</div>
               <div class="carousel-chain" style="margin-bottom:14px;">
-                ${(c.carouselPriority || []).map((cp, idx) => `
+                ${carouselList.map((cp, idx) => `
                   ${idx > 0 ? '<span class="priority-arrow">›</span>' : ''}
-                  <span class="car-item-box" data-tip-item="${esc(cp.nameVI)}"><img src="${esc(cp.iconUrl || '')}" alt="${esc(cp.shortLabel)}" /></span>
+                  <span class="car-item-box" data-tip-item="${esc(cp.nameVI)}"><img src="${esc(cp.iconUrl || '')}" alt="${esc(cp.shortLabel || cp.nameVI)}" /></span>
                 `).join('')}
               </div>
               <div class="micro-label">TƯỚNG CHỦ LỰC</div>
@@ -742,6 +848,7 @@ function renderCompsList() {
 
             <div>
               <div class="micro-label">LÕI KHUYÊN DÙNG</div>
+              ${renderAugmentPriorityStripHTML(c)}
               ${renderAugments3x3HTML(c)}
             </div>
 
@@ -765,6 +872,8 @@ function renderCompsList() {
           </div>
 
           ${renderLevelTimelineHTML(c)}
+          ${renderStageNotesHTML(c)}
+          ${renderMaxCapSwapsHTML(c)}
         </div>
       `;
     }
@@ -773,8 +882,8 @@ function renderCompsList() {
       <div class="comp-card ${isExpanded ? 'expanded' : ''}">
         <div class="comp-row" data-toggle-comp="${esc(c.id)}">
           ${c.splashUrl ? `<div class="comp-row-bg-art" style="background-image:url('${esc(c.splashUrl)}')"></div>` : ''}
-          <div class="comp-tier-strip ${esc(c.tier)}">
-            <span class="moba-tier ${esc(c.tier)}">${esc(c.tier)}</span>
+          <div class="comp-tier-strip ${esc(displayTier)}">
+            <span class="moba-tier ${esc(displayTier)}">${esc(displayTier)}</span>
           </div>
 
           <div class="comp-row-info">
@@ -785,9 +894,10 @@ function renderCompsList() {
             </div>
             <div class="comp-meta-chips">
               <span class="diff-pill ${diffCls}">${esc(c.difficulty)}</span>
-              <span class="style-pill">19.1</span>
+              <span class="style-pill">19.1b</span>
               <span class="style-pill">${esc(c.style)}</span>
               ${c.isCurated ? `<span class="curated-pill-badge">★ Giáo Án</span>` : ''}
+              ${renderTrendBadgeHTML(c)}
             </div>
           </div>
 
@@ -1122,6 +1232,8 @@ function renderCompGuideView() {
   const midStep = steps.length >= 3 ? steps[Math.min(1, steps.length - 2)] : (steps[1] || null);
   const guide = buildSynthesizedDecisionNotes(c);
   const diffCls = c.difficulty === 'Dễ' ? 'easy' : (c.difficulty === 'Khó' ? 'hard' : 'medium');
+  const displayTier = c.isSituational ? 'X' : c.tier;
+  const carouselList = (c.proCarouselChain && c.proCarouselChain.length) ? c.proCarouselChain : (c.carouselPriority || []);
 
   const renderPlanStageCard = (label, stp) => {
     if (!stp) return '';
@@ -1172,10 +1284,11 @@ function renderCompGuideView() {
       <div class="guide-title-grid">
         <div>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <span class="moba-tier ${esc(c.tier)}">${esc(c.tier)}</span>
+            <span class="moba-tier ${esc(displayTier)}">${esc(displayTier)}</span>
             <h1 style="margin:0;font-size:24px;">${esc(c.title)}</h1>
             <span class="diff-pill ${diffCls}">${esc(c.difficulty)}</span>
             ${c.isCurated ? `<span class="curated-pill-badge">★ Giáo Án Cao Thủ</span>` : ''}
+            ${renderTrendBadgeHTML(c)}
           </div>
           <div class="muted" style="font-size:12.5px;margin-top:6px;">
             ${esc(guide.authorTag)} · Patch ${esc(guide.patch || '19.1')} · ${esc(c.style)} (${esc(c.damageType)}) ·
@@ -1203,9 +1316,11 @@ function renderCompGuideView() {
               </div>
             </div>
           </div>
-          <p class="muted" style="font-size:13px;margin:0 0 12px;">${esc(guide.generalNote || `Đội hình xoay quanh ${(c.topTraits || []).slice(0, 3).join(', ')}. Bấm từng mốc cấp để xem cách chuyển giao giữ máu.`)}</p>
+          <p class="muted" style="font-size:13px;margin:0 0 12px;">${esc(guide.generalNote || c.stageNotes?.generalVI || `Đội hình xoay quanh ${(c.topTraits || []).slice(0, 3).join(', ')}. Bấm từng mốc cấp để xem cách chuyển giao giữ máu.`)}</p>
           ${renderHoneycombBoard(displayedPositions, compUnitMap, { unitItemsMap: itemMap, threeStarSet: starSet, coreSet: carrySet })}
           ${renderLevelTimelineHTML(c)}
+          ${renderStageNotesHTML(c)}
+          ${renderMaxCapSwapsHTML(c)}
         </div>
 
         <!-- 4 Decision / Unlock / Trap Cards -->
@@ -1258,9 +1373,9 @@ function renderCompGuideView() {
         <div class="moba-card">
           <div class="micro-label">ƯU TIÊN ĐI CHỢ &amp; TỔNG MẢNH ĐỒ</div>
           <div class="carousel-chain" style="margin-bottom:12px;">
-            ${(c.carouselPriority || []).map((cp, idx) => `
+            ${carouselList.map((cp, idx) => `
               ${idx > 0 ? '<span class="priority-arrow">›</span>' : ''}
-              <span class="car-item-box" data-tip-item="${esc(cp.nameVI)}"><img src="${esc(cp.iconUrl || '')}" alt="${esc(cp.shortLabel)}" /></span>
+              <span class="car-item-box" data-tip-item="${esc(cp.nameVI)}"><img src="${esc(cp.iconUrl || '')}" alt="${esc(cp.shortLabel || cp.nameVI)}" /></span>
             `).join('')}
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;">
@@ -1272,6 +1387,7 @@ function renderCompGuideView() {
 
         <div class="moba-card">
           <div class="micro-label">LÕI NÂNG CẤP KHUYÊN DÙNG</div>
+          ${renderAugmentPriorityStripHTML(c)}
           ${renderAugments3x3HTML(c)}
         </div>
 
@@ -1919,7 +2035,8 @@ document.getElementById('btn-builder-bis').addEventListener('click', () => {
   let attached = 0;
   for (const entry of targets) {
     const u = unitMap.get(entry.apiName);
-    const recItems = (u?.bestItems || []).slice(0, 3).map((b) => itemByName.get(b.nameVI)).filter(Boolean);
+    const coreList = u?.curatedBIS?.coreCraftables?.length ? u.curatedBIS.coreCraftables : (u?.bestItems || []);
+    const recItems = coreList.slice(0, 3).map((b) => itemByName.get(b.nameVI)).filter(Boolean);
     if (recItems.length) {
       entry.items = recItems;
       entry.isCore = true;
@@ -2643,6 +2760,7 @@ function openUnitDeltaExplorer(unitApi) {
 
   bodyEl.innerHTML = `
     ${u.unlockVI ? `<div class="insight-pill" style="margin-bottom:10px;"><strong style="color:var(--gold);">Điều kiện mở khóa:</strong> ${esc(u.unlockVI)}</div>` : ''}
+    ${u.curatedBIS ? `<div style="margin-bottom:12px;"><div class="micro-label" style="margin-bottom:6px;color:var(--gold);">BIS 4 TẦNG THÁCH ĐẤU (${esc(u.curatedBIS.roleVI || '')})</div>${render4LayerBISHTML(u.curatedBIS)}</div>` : ''}
     <div class="delta-explorer-grid">
       <div>
         <div class="micro-label">ĐỘ CHÊNH HẠNG THỰC TẾ (Δ) KHI GHÉP ĐỒ LÊN ${esc(u.nameVI)}</div>
@@ -2744,15 +2862,30 @@ function renderItemsComponentBar() {
 
 function renderItemsTable() {
   const q = norm(state.itemFilters.query);
+  const proRank = { S: 0, A: 1, B: 2, C: 3 };
   const filtered = state.db.items.filter((it) => {
     if (state.itemFilters.component !== 'all' && !(it.compositionVI || []).includes(state.itemFilters.component)) return false;
     if (state.itemFilters.category !== 'all' && !String(it.category).includes(state.itemFilters.category)) return false;
     return !q || norm(it.nameVI).includes(q) || norm(it.descVI).includes(q);
   });
-  document.getElementById('items-tbody').innerHTML = filtered.slice(0, 80).map((it) => `
+  if (state.itemFilters.category !== 'all') {
+    filtered.sort((a, b) => ((proRank[a.proTier] ?? 9) - (proRank[b.proTier] ?? 9)) || (a.avgPlacement - b.avgPlacement));
+  }
+  document.getElementById('items-tbody').innerHTML = filtered.slice(0, 90).map((it) => `
     <tr data-tip-item="${esc(it.nameVI)}">
-      <td><div class="unit-cell"><img src="${esc(it.iconUrl)}" style="width:28px;height:28px;border-radius:6px;" alt=""/><div><div>${esc(it.nameVI)}</div><div class="muted" style="font-size:11px;font-weight:400;">${esc(it.category)}</div></div></div></td>
-      <td>${(it.recipe || []).length === 2 ? `<div class="recipe-pill"><img src="${esc(it.recipe[0].iconUrl || '')}" alt=""/><span>+</span><img src="${esc(it.recipe[1].iconUrl || '')}" alt=""/></div>` : `<span class="muted">Đặc biệt</span>`}</td>
+      <td>
+        <div class="unit-cell">
+          <img src="${esc(it.iconUrl)}" style="width:28px;height:28px;border-radius:6px;" alt=""/>
+          <div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span>${esc(it.nameVI)}</span>
+              ${it.proTier ? `<span class="pro-tier-pill">PRO ${esc(it.proTier)}</span>` : ''}
+            </div>
+            <div class="muted" style="font-size:11px;font-weight:400;">${esc(it.category)}</div>
+          </div>
+        </div>
+      </td>
+      <td>${(it.recipe || []).length === 2 ? `<div class="recipe-pill"><img src="${esc(it.recipe[0].iconUrl || '')}" alt=""/><span>+</span><img src="${esc(it.recipe[1].iconUrl || '')}" alt=""/></div>` : `<span class="muted">${esc(it.category === 'Ánh Sáng' ? 'Ánh Sáng' : 'Đặc biệt')}</span>`}</td>
       <td><span class="moba-tier ${esc(it.tier)}" style="width:24px;height:27px;font-size:11px;">${esc(it.tier)}</span></td>
       <td class="${it.avgPlacement <= 4.15 ? 'metric-good' : ''}">${Number(it.avgPlacement).toFixed(2)}</td>
       <td>${Math.round(it.top4Rate)}%</td>
@@ -2803,29 +2936,95 @@ document.getElementById('items-cat-filters').addEventListener('click', (e) => {
 
 function renderAugmentsGrid() {
   const q = norm(state.augmentFilters.query);
+  const round = state.augmentFilters.round;
   const rarityMap = { Silver: 'Bạc', Gold: 'Vàng', Prismatic: 'Kim Cương' };
+  const tierOrder = { S: 0, A: 1, B: 2, C: 3, D: 4 };
+  const effTier = (ag) => (round !== 'all' && ag.stageTiers?.[round]) ? ag.stageTiers[round] : (ag.stageTiers?.All || ag.tier);
+
   const filtered = state.db.augments.filter((a) => {
     if (state.augmentFilters.rarity !== 'all' && a.rarity !== state.augmentFilters.rarity) return false;
-    if (state.augmentFilters.round !== 'all' && !(a.rounds || []).includes(state.augmentFilters.round)) return false;
+    if (round !== 'all' && !(a.rounds || []).includes(round)) return false;
     return !q || norm(a.nameVI).includes(q) || norm(a.descVI).includes(q);
-  });
-  document.getElementById('augments-grid').innerHTML = filtered.slice(0, 120).map((a) => `
-    <div class="aug-card ${esc(a.rarity)}" data-tip-aug="${esc(a.apiName)}">
-      <img src="${esc(a.iconUrl)}" alt="${esc(a.nameVI)}" loading="lazy"/>
-      <div style="flex:1;min-width:0;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
-          <strong style="font-size:13px;">${esc(a.nameVI)}</strong>
-          <span class="moba-tier ${esc(a.tier)}" style="width:22px;height:25px;font-size:11px;">${esc(a.tier)}</span>
+  }).slice().sort((a, b) => ((tierOrder[effTier(a)] ?? 9) - (tierOrder[effTier(b)] ?? 9)) || String(a.nameVI).localeCompare(String(b.nameVI), 'vi'));
+
+  document.getElementById('augments-grid').innerHTML = filtered.slice(0, 120).map((a) => {
+    const tBadge = effTier(a);
+    const stageBadges = ['2-1', '3-2', '4-2']
+      .filter((r) => a.stageTiers?.[r])
+      .map((r) => `<span class="stage-tier-mini ${esc(a.stageTiers[r])}">${r}:${esc(a.stageTiers[r])}</span>`)
+      .join('');
+    return `
+      <div class="aug-card ${esc(a.rarity)}" data-tip-aug="${esc(a.apiName)}">
+        <img src="${esc(a.iconUrl)}" alt="${esc(a.nameVI)}" loading="lazy"/>
+        <div style="flex:1;min-width:0;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+            <strong style="font-size:13px;">${esc(a.nameVI)}</strong>
+            <span class="moba-tier ${esc(tBadge)}" style="width:22px;height:25px;font-size:11px;">${esc(tBadge)}</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:5px;">
+            <span class="style-pill">${esc(rarityMap[a.rarity] || a.rarity)}</span>
+            <span class="style-pill">${esc((a.rounds || []).join(' · '))}</span>
+            ${stageBadges}
+          </div>
+          <div class="muted" style="font-size:12px;">${esc(a.descVI)}</div>
         </div>
-        <div style="display:flex;gap:5px;margin-bottom:5px;">
-          <span class="style-pill">${esc(rarityMap[a.rarity] || a.rarity)}</span>
-          <span class="style-pill">${esc((a.rounds || []).join(' · '))}</span>
-        </div>
-        <div class="muted" style="font-size:12px;">${esc(a.descVI)}</div>
       </div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
+
+function renderUnitBISTab() {
+  const el = document.getElementById('bis-grid');
+  if (!el) return;
+  const q = norm(state.bisFilters.query);
+  const filtered = (state.db.units || []).filter((u) => {
+    if (!u.curatedBIS) return false;
+    if (state.bisFilters.cost !== 'all') {
+      if (state.bisFilters.cost === '5') { if (u.cost < 5) return false; }
+      else if (u.cost !== Number(state.bisFilters.cost)) return false;
+    }
+    if (!q) return true;
+    const bisNames = [
+      ...(u.curatedBIS.coreCraftables || []),
+      ...(u.curatedBIS.flexCraftables || []),
+      ...(u.curatedBIS.radiants || []),
+      ...(u.curatedBIS.artifacts || [])
+    ].map((x) => x.nameVI).join(' ');
+    return norm(`${u.nameVI} ${u.nameEN} ${u.curatedBIS.roleVI || ''} ${bisNames}`).includes(q);
+  }).slice().sort((a, b) => (b.cost - a.cost) || (a.avgPlacement - b.avgPlacement));
+
+  el.innerHTML = filtered.map((u) => `
+    <div class="bis-unit-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+        <div class="unit-cell">
+          <div class="champ-circle-frame cost-${esc(u.cost)}" style="width:40px;height:40px;"><img src="${esc(u.iconUrl)}" alt="${esc(u.nameVI)}" loading="lazy"/></div>
+          <div>
+            <strong style="font-size:14px;">${esc(u.nameVI)} (${u.cost}v)</strong>
+            <div class="muted" style="font-size:11.5px;">${esc(u.curatedBIS.roleVI || '')} · ${(u.traitsVI || []).join(' · ')}</div>
+          </div>
+        </div>
+        <button type="button" class="btn btn-dark btn-xs bis-open-delta" data-unit-api="${esc(u.apiName)}">Soi Δ</button>
+      </div>
+      ${render4LayerBISHTML(u.curatedBIS)}
+    </div>
+  `).join('') || `<div class="moba-card muted">Không có tướng khớp bộ lọc BIS.</div>`;
+
+  el.querySelectorAll('.bis-open-delta').forEach((btn) => {
+    btn.addEventListener('click', () => openUnitDeltaExplorer(btn.dataset.unitApi));
+  });
+}
+
+document.getElementById('bis-search')?.addEventListener('input', (e) => {
+  state.bisFilters.query = e.target.value;
+  renderUnitBISTab();
+});
+document.getElementById('bis-cost-filters')?.addEventListener('click', (e) => {
+  const b = e.target.closest('.seg-btn'); if (!b) return;
+  document.querySelectorAll('#bis-cost-filters .seg-btn').forEach((x) => x.classList.remove('active'));
+  b.classList.add('active');
+  state.bisFilters.cost = b.dataset.biscost;
+  renderUnitBISTab();
+});
 document.getElementById('augments-search').addEventListener('input', (e) => { state.augmentFilters.query = e.target.value; renderAugmentsGrid(); });
 document.getElementById('augments-rarity-filters').addEventListener('click', (e) => {
   const p = e.target.closest('.pill'); if (!p) return;
@@ -3842,7 +4041,7 @@ async function loadReleaseAndMeta() {
     document.getElementById('intro-curated-count').textContent = String(curatedCount);
     const matchStr = full.totalMatchesAnalyzed ? `${(full.totalMatchesAnalyzed / 1_000_000).toFixed(2)}M+` : '1.56M+';
     document.getElementById('hero-kpi-matches').textContent = matchStr;
-    document.getElementById('header-meta-stats').textContent = `Patch 19.1 · ${matchStr} trận · ${curatedCount} giáo án · SQLite`;
+    document.getElementById('header-meta-stats').textContent = `Patch 19.1b · ${matchStr} trận · ${curatedCount} giáo án · SQLite`;
 
     populateTraitFilterSelect();
     renderItemsFilterPopover();
@@ -3854,6 +4053,7 @@ async function loadReleaseAndMeta() {
     renderOrnnAugView();
     renderGPIView();
     renderUnitsTable();
+    renderUnitBISTab();
     renderItemsComponentBar();
     renderItemsTable();
     renderItemsMatrix10x10();

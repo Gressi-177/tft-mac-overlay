@@ -371,17 +371,20 @@ struct VisualMetaCompsTab: View {
     }
 
     var filtered: [MetaCompRecord] {
+        let q = MetaDatabase.normalize(search)
         let list = store.db.snapshot.comps.filter { c in
             let matchesTierOrCurated: Bool = {
                 if tierFilter == "Tất cả" { return true }
                 if tierFilter == "★ Giáo Án" { return store.db.curatedPlaybooksByCompId[c.id] != nil }
+                if tierFilter == "Tăng ↑" { return c.patchTrend == .rising || c.patchTrend == .new }
+                if tierFilter == "X" { return c.tier == "X" || c.proTier == "X" }
                 return c.tier == tierFilter
             }()
             return matchesTierOrCurated
                 && (styleFilter == "Tất cả" || c.style == styleFilter)
-                && (search.isEmpty || MetaDatabase.normalize(c.title + " " + c.unitsVI.joined(separator: " ")).contains(MetaDatabase.normalize(search)))
+                && (q.isEmpty || (store.db.compSearchHaystackById[c.id]?.contains(q) ?? false))
         }
-        if tierFilter == "Tất cả" || tierFilter == "★ Giáo Án" {
+        if tierFilter == "Tất cả" || tierFilter == "★ Giáo Án" || tierFilter == "Tăng ↑" {
             return list.sorted { a, b in
                 let ca = store.db.curatedPlaybooksByCompId[a.id] != nil ? 0 : 1
                 let cb = store.db.curatedPlaybooksByCompId[b.id] != nil ? 0 : 1
@@ -399,8 +402,16 @@ struct VisualMetaCompsTab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 6) {
-                ForEach(["Tất cả", "★ Giáo Án", "S", "A", "B"], id: \.self) { t in
-                    let label = t == "Tất cả" ? "Mọi hạng" : (t == "★ Giáo Án" ? "★ Giáo Án" : "Hạng \(t)")
+                ForEach(["Tất cả", "★ Giáo Án", "Tăng ↑", "S", "A", "B", "X"], id: \.self) { t in
+                    let label: String = {
+                        switch t {
+                        case "Tất cả": return "Mọi hạng"
+                        case "★ Giáo Án": return "★ Giáo Án"
+                        case "Tăng ↑": return "Tăng ↑ / Mới"
+                        case "X": return "Hạng X (ĐK)"
+                        default: return "Hạng \(t)"
+                        }
+                    }()
                     hubFilterPill(label, active: tierFilter == t) { tierFilter = t }
                 }
                 Divider().frame(height: 16).overlay(Color.white.opacity(0.1))
@@ -408,7 +419,7 @@ struct VisualMetaCompsTab: View {
                     hubFilterPill(s == "Tất cả" ? "Mọi lối chơi" : s, active: styleFilter == s) { styleFilter = s }
                 }
                 Spacer()
-                MacSearchField("Tìm tướng hoặc đội hình...", text: $search, width: 210)
+                MacSearchField("Tìm tướng hoặc đội hình...", text: $search, width: 185)
             }
             .padding(.horizontal, 18)
             .padding(.top, 12)
@@ -425,7 +436,8 @@ struct VisualMetaCompsTab: View {
                         let isExpanded = expandedCompId == comp.id
 
                         let primaryCarryApi = comp.carries.first?.unitApi ?? comp.unitApis.last ?? "DA_19_Ahri"
-                        let activeTraits = store.db.activeTraits(for: comp.unitApis)
+                        let activeTraits = store.db.compActiveTraitsById[comp.id] ?? store.db.activeTraits(for: comp.unitApis)
+                        let compDiff = store.db.compDifficultyById[comp.id] ?? comp.difficulty(db: store.db)
                         let compIsReroll = comp.style.lowercased().contains("reroll")
                         let orderedUnits = carriesFirst(comp.unitApis, carries: comp.carries).compactMap { store.db.unitsByApi[$0] }
 
@@ -433,7 +445,7 @@ struct VisualMetaCompsTab: View {
                             HStack(spacing: 14) {
                                 VStack(alignment: .leading, spacing: 6) {
                                     HStack(spacing: 10) {
-                                        TierBadgeView(tier: comp.tier, size: 34)
+                                        TierBadgeView(tier: comp.proTier == "X" ? "X" : comp.tier, size: 34)
                                         VStack(alignment: .leading, spacing: 3.5) {
                                             HStack(spacing: 6) {
                                                 Text(cleanTitle(comp.title))
@@ -451,9 +463,10 @@ struct VisualMetaCompsTab: View {
                                                         .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(UITheme.champagne.opacity(0.55), lineWidth: 0.6))
                                                         .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                                                 }
+                                                PatchTrendPill(trend: comp.patchTrend, compact: true)
                                             }
                                             HStack(spacing: 5) {
-                                                DifficultyDotBadge(comp.difficulty(db: store.db))
+                                                DifficultyDotBadge(compDiff)
                                                 Text(comp.style)
                                                     .font(.system(size: 10, weight: .semibold))
                                                     .padding(.horizontal, 6)
@@ -673,6 +686,59 @@ private struct MetaCompExpandedDrawerView: View {
                     if !pb.unlockSecrets.isEmpty || !pb.positioningTips.isEmpty {
                         let tips = Array((pb.unlockSecrets + pb.positioningTips).prefix(2))
                         briefingBlock("Mở khóa & Xếp bài", UITheme.champagne, tips)
+                    }
+                }
+            } else if comp.stageNotes != nil || !comp.augmentPriority.isEmpty || !comp.maxCapSwaps.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        if !comp.augmentPriority.isEmpty {
+                            HStack(spacing: 5) {
+                                Label("Ưu tiên Lõi:", systemImage: "sparkles")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(UITheme.champagne)
+                                Text(comp.augmentPriority.map { AugmentCategoryPriority.labelVI(for: $0) }.joined(separator: " › "))
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundColor(.white)
+                            }
+                            .padding(.horizontal, 9).padding(.vertical, 5)
+                            .background(UITheme.bgDark.opacity(0.8))
+                            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(UITheme.champagne.opacity(0.32), lineWidth: 0.6))
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        }
+                        if !comp.carouselPriorityApis.isEmpty {
+                            HStack(spacing: 4) {
+                                Text("Đi chợ:")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(UITheme.accentCyan)
+                                ForEach(comp.carouselPriorityApis.prefix(4), id: \.self) { api in
+                                    CachedRemoteImage(url: MetaDatabase.cdnItemURL(apiName: api), fallbackText: api, size: 19, cornerRadius: 4)
+                                }
+                            }
+                            .padding(.horizontal, 9).padding(.vertical, 4.5)
+                            .background(UITheme.bgDark.opacity(0.8))
+                            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(UITheme.cardBorder, lineWidth: 0.6))
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        }
+                        Spacer()
+                    }
+
+                    HStack(alignment: .top, spacing: 10) {
+                        if let notes = comp.stageNotes {
+                            briefingBlock("Kịch bản Stage 2 · Stage 3 · Stage 4", UITheme.accentCyan, [
+                                "Stage 2: \(notes.stage2VI)",
+                                "Stage 3: \(notes.stage3VI)",
+                                "Stage 4: \(notes.stage4VI)"
+                            ])
+                        }
+                        if !comp.maxCapSwaps.isEmpty {
+                            let capLines = comp.maxCapSwaps.prefix(3).map { sw -> String in
+                                let toNm = store.db.unitsByApi[sw.toUnitApi]?.nameVI ?? sw.toUnitApi
+                                if sw.fromUnitApis.isEmpty { return "Lên Lv.9 kẹp thêm \(toNm)" }
+                                let fromNm = sw.fromUnitApis.compactMap { store.db.unitsByApi[$0]?.nameVI }.joined(separator: "/")
+                                return "Bỏ \(fromNm) ➔ Thay \(toNm)"
+                            }
+                            briefingBlock("Mở trần Cấp 9/10 (Max Cap)", UITheme.champagne, capLines)
+                        }
                     }
                 }
             }
@@ -1063,13 +1129,10 @@ struct VisualMyPlaybooksTab: View {
             }
 
             ScrollView {
+                let q = MetaDatabase.normalize(unitSearch)
                 let units = store.db.snapshot.units
                     .filter { costFilter == 0 || $0.cost == costFilter }
-                    .filter {
-                        let q = MetaDatabase.normalize(unitSearch)
-                        guard !q.isEmpty else { return true }
-                        return MetaDatabase.normalize($0.nameVI + " " + $0.traitsVI.joined(separator: " ")).contains(q)
-                    }
+                    .filter { q.isEmpty || (store.db.unitSearchHaystackByApi[$0.apiName]?.contains(q) ?? false) }
                     .sorted { ($0.cost, $0.nameVI) < ($1.cost, $1.nameVI) }
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 68), spacing: 8)], spacing: 10) {
@@ -1116,10 +1179,11 @@ struct VisualUnitsTab: View {
     @State private var expandedUnitApi: String? = nil
 
     var filtered: [UnitRecord] {
-        store.db.snapshot.units.filter { u in
+        let q = MetaDatabase.normalize(search)
+        return store.db.snapshot.units.filter { u in
             (costFilter == 0 || u.cost == costFilter)
             && (!onlyUnlockable || u.isUnlockable)
-            && (search.isEmpty || MetaDatabase.normalize(u.nameVI + " " + u.traitsVI.joined(separator: " ") + " " + (u.unlockVI ?? "")).contains(MetaDatabase.normalize(search)))
+            && (q.isEmpty || (store.db.unitSearchHaystackByApi[u.apiName]?.contains(q) ?? false))
         }
     }
 
@@ -1210,12 +1274,12 @@ struct VisualUnitsTab: View {
                                 }
                                 .frame(width: 138, alignment: .trailing)
 
-                                if !u.itemDeltas.isEmpty || !u.itemTrios.isEmpty {
+                                if !u.itemDeltas.isEmpty || !u.itemTrios.isEmpty || u.curatedBIS != nil {
                                     Button(action: {
                                         expandedUnitApi = isExpanded ? nil : u.apiName
                                     }) {
                                         HStack(spacing: 3) {
-                                            Text("Soi Δ")
+                                            Text("BIS & Δ")
                                                 .font(.system(size: 10, weight: .semibold))
                                             Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                                                 .font(.system(size: 9))
@@ -1256,11 +1320,22 @@ struct VisualItemsTab: View {
     @State private var search: String = ""
 
     var filtered: [ItemRecord] {
-        store.db.snapshot.items.filter { it in
+        let q = MetaDatabase.normalize(search)
+        let list = store.db.snapshot.items.filter { it in
             (categoryFilter == "Tất cả" || it.category == categoryFilter)
             && (selectedCompVI == "Tất cả" || it.compositionVI.contains(selectedCompVI))
-            && (search.isEmpty || MetaDatabase.normalize(it.nameVI + " " + it.topHoldersVI.joined(separator: " ")).contains(MetaDatabase.normalize(search)))
+            && (q.isEmpty || (store.db.itemSearchHaystackByApi[it.apiName]?.contains(q) ?? false))
         }
+        if categoryFilter != "Tất cả" {
+            let order = ["S": 0, "A": 1, "B": 2, "C": 3]
+            return list.sorted { a, b in
+                let pa = order[a.proTier ?? ""] ?? 9
+                let pb = order[b.proTier ?? ""] ?? 9
+                if pa != pb { return pa < pb }
+                return a.avgPlacement < b.avgPlacement
+            }
+        }
+        return list
     }
 
     var body: some View {
@@ -1334,9 +1409,20 @@ struct VisualItemsTab: View {
                             }
 
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(it.nameVI)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundColor(.white)
+                                HStack(spacing: 6) {
+                                    Text(it.nameVI)
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundColor(.white)
+                                    if let pro = it.proTier {
+                                        Text("PRO \(pro)")
+                                            .font(.system(size: 8.5, weight: .black, design: .monospaced))
+                                            .padding(.horizontal, 5).padding(.vertical, 1.5)
+                                            .background(UITheme.tierColor(pro).opacity(0.20))
+                                            .foregroundColor(UITheme.tierColor(pro))
+                                            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(UITheme.tierColor(pro).opacity(0.45), lineWidth: 0.6))
+                                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                    }
+                                }
                                 if !it.descVI.isEmpty {
                                     Text(it.descVI)
                                         .font(.system(size: 11))
@@ -1394,12 +1480,25 @@ struct VisualAugmentsTab: View {
     @State private var roundFilter: String = "Tất cả"
     @State private var search: String = ""
 
+    private var activeStageQuery: String? {
+        roundFilter == "Tất cả" ? nil : roundFilter
+    }
+
     var filtered: [AugmentRecord] {
-        store.db.snapshot.augments.filter { a in
-            (tierFilter == "Tất cả" || a.tier == tierFilter)
-            && (rarityFilter == "Tất cả" || a.rarity == rarityFilter)
-            && (roundFilter == "Tất cả" || a.rounds.isEmpty || a.rounds.contains(roundFilter))
-            && (search.isEmpty || MetaDatabase.normalize(a.nameVI + " " + a.nameEN + " " + a.descVI).contains(MetaDatabase.normalize(search)))
+        let q = MetaDatabase.normalize(search)
+        let stageQ = activeStageQuery
+        let tierOrder = ["S": 0, "A": 1, "B": 2, "C": 3, "D": 4]
+        return store.db.snapshot.augments.filter { a in
+            let eff = a.effectiveTier(forStage: stageQ)
+            return (tierFilter == "Tất cả" || eff == tierFilter)
+                && (rarityFilter == "Tất cả" || a.rarity == rarityFilter)
+                && (roundFilter == "Tất cả" || a.rounds.isEmpty || a.rounds.contains(roundFilter))
+                && (q.isEmpty || (store.db.augmentSearchHaystackByApi[a.apiName]?.contains(q) ?? false))
+        }.sorted { a, b in
+            let ta = tierOrder[a.effectiveTier(forStage: stageQ)] ?? 9
+            let tb = tierOrder[b.effectiveTier(forStage: stageQ)] ?? 9
+            if ta != tb { return ta < tb }
+            return a.nameVI < b.nameVI
         }
     }
 
@@ -1426,8 +1525,9 @@ struct VisualAugmentsTab: View {
             ScrollView {
                 LazyVStack(spacing: 7) {
                     ForEach(filtered) { aug in
+                        let effTier = aug.effectiveTier(forStage: activeStageQuery)
                         HStack(spacing: 12) {
-                            TierBadgeView(tier: aug.tier, size: 28)
+                            TierBadgeView(tier: effTier, size: 28)
 
                             CachedRemoteImage(
                                 url: MetaDatabase.cdnAugmentURL(apiName: aug.apiName),
@@ -1437,7 +1537,7 @@ struct VisualAugmentsTab: View {
                                 cornerRadius: 7
                             )
 
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: 2.5) {
                                 HStack(spacing: 7) {
                                     Text(aug.nameVI)
                                         .font(.system(size: 13, weight: .semibold))
@@ -1450,6 +1550,16 @@ struct VisualAugmentsTab: View {
                                         Text("Vòng \(aug.rounds.joined(separator: ", "))")
                                             .font(.system(size: 10, design: .monospaced))
                                             .foregroundColor(.white.opacity(0.45))
+                                    }
+                                    ForEach(["2-1", "3-2", "4-2"], id: \.self) { stg in
+                                        if let stTier = aug.stageTiers[stg] {
+                                            Text("\(stg): \(stTier)")
+                                                .font(.system(size: 8.8, weight: .bold, design: .monospaced))
+                                                .padding(.horizontal, 4.5).padding(.vertical, 1)
+                                                .background(UITheme.tierColor(stTier).opacity(0.16))
+                                                .foregroundColor(UITheme.tierColor(stTier))
+                                                .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                                        }
                                     }
                                 }
                                 Text(aug.descVI)
@@ -1493,9 +1603,14 @@ private func hubFilterPill(_ title: String, active: Bool, action: @escaping () -
 
 struct VisualFlexFinderTab: View {
     @ObservedObject var store: OverlayStateStore
+    @State private var cachedMatches: [FlexCompMatch] = []
 
-    var body: some View {
-        let matches = FlexLineFinder.rankComps(
+    private var flexInputKey: String {
+        "\(store.db.snapshot.syncedAtISO)|\(store.flexSelectedComponents.joined(separator: "|"))#\(store.telemetry.matchedAugments.map(\.apiName).joined(separator: ","))#\(store.telemetry.shopUnits.map(\.apiName).joined(separator: ","))#\(store.effectiveContestedCompIds.sorted().joined(separator: ","))"
+    }
+
+    private func recomputeMatches() {
+        cachedMatches = FlexLineFinder.rankComps(
             componentsVI: store.flexSelectedComponents,
             augments: store.telemetry.matchedAugments,
             shopUnits: store.telemetry.shopUnits,
@@ -1503,6 +1618,10 @@ struct VisualFlexFinderTab: View {
             limit: 8,
             contestedCompIds: store.effectiveContestedCompIds
         )
+    }
+
+    var body: some View {
+        let matches = cachedMatches
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
@@ -1707,6 +1826,8 @@ struct VisualFlexFinderTab: View {
                 .padding(.bottom, 18)
             }
         }
+        .onAppear { recomputeMatches() }
+        .onChange(of: flexInputKey) { _, _ in recomputeMatches() }
     }
 }
 
@@ -1774,8 +1895,8 @@ struct VisualPostGameCoachTab: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
-                    let summary = PostGameAnalyzer.analyticsSummary()
-                    let profile = PostGameAnalyzer.personalProfile(from: store.postGameHistory, limit: 20)
+                    let summary = store.matchAnalyticsSummary
+                    let profile = store.personalStatsProfile
                     LazyVStack(spacing: 10) {
                         if summary.totalGames > 0 {
                             VStack(alignment: .leading, spacing: 8) {
@@ -2133,8 +2254,43 @@ private struct UnitConditionalDeltaDrawer: View {
     let unit: UnitRecord
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             Rectangle().fill(UITheme.cardBorder).frame(height: 1)
+
+            if let bis = unit.curatedBIS, !bis.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Label("BIS 4 TẦNG THÁCH ĐẤU (TFTACADEMY)", systemImage: "crown.fill")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundColor(UITheme.champagne)
+                        if !bis.roleVI.isEmpty {
+                            Text("· \(bis.roleVI)")
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundColor(UITheme.accentCyan)
+                        }
+                    }
+
+                    HStack(alignment: .top, spacing: 10) {
+                        if !bis.coreCraftablesVI.isEmpty {
+                            bisLayerBlock("Đúc Chuẩn (3 Món)", items: bis.coreCraftablesVI, tint: UITheme.champagne)
+                        }
+                        if !bis.flexCraftablesVI.isEmpty {
+                            bisLayerBlock("Đồ Linh Hoạt", items: bis.flexCraftablesVI, tint: UITheme.emerald)
+                        }
+                        if !bis.radiantsVI.isEmpty {
+                            bisLayerBlock("Đập Ánh Sáng", items: bis.radiantsVI, tint: Color(red: 0.78, green: 0.52, blue: 0.96))
+                        }
+                        if !bis.artifactsVI.isEmpty {
+                            bisLayerBlock("Tạo Tác Ornn", items: bis.artifactsVI, tint: UITheme.accentCyan)
+                        }
+                    }
+                }
+                .padding(8)
+                .background(UITheme.bgDark.opacity(0.65))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UITheme.champagne.opacity(0.28), lineWidth: 0.6))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+
             HStack(alignment: .top, spacing: 14) {
                 if !unit.itemDeltas.isEmpty {
                     VStack(alignment: .leading, spacing: 5) {
@@ -2207,6 +2363,26 @@ private struct UnitConditionalDeltaDrawer: View {
             }
         }
         .padding(.top, 4)
+    }
+
+    private func bisLayerBlock(_ title: String, items: [String], tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.system(size: 8.8, weight: .bold))
+                .foregroundColor(tint)
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(items.prefix(4), id: \.self) { itName in
+                    HStack(spacing: 4) {
+                        CachedRemoteImage(url: db.itemIconURL(forNameVI: itName), fallbackText: itName, size: 17, cornerRadius: 3.5)
+                        Text(itName)
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundColor(.white.opacity(0.88))
+                            .lineLimit(1)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
