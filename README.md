@@ -81,7 +81,7 @@ open -g /Applications/TFTOverlay.app
 
 ## Cổng Web Thương Mại, Kho Đội Hình & Quản Lý Bản Quyền (`web/`)
 
-Thư mục `web/` chạy trên **Node 24 + `node:sqlite`** (không cần cài thư viện ngoài), tích hợp đồng bộ tự động mỗi 2 giờ (`liveMetaWorker`), Team Builder `4×7` + `⇄ Lật bên`, Đầu Trận `TFTFlow`, Soi `Δ` toàn bộ tướng Mùa 19, lưu/xem báo cáo `GPI 5 Trục`, tải file `.zip` cho Apple Silicon và cấp mã bản quyền `TFTP-...` qua VietQR:
+Thư mục `web/` và `Scripts/` chạy trực tiếp trên **Windows & macOS** bằng **Node 24 built-in + `node:sqlite`** (zero dependencies, không cần cài thư viện ngoài), tích hợp đồng bộ tự động mỗi 2 giờ (`liveMetaWorker`), Team Builder `4×7` + `⇄ Lật bên`, Đầu Trận `TFTFlow`, Soi `Δ` toàn bộ tướng Mùa 19, lưu/xem báo cáo `GPI 5 Trục`, hỗ trợ phát hành đa hệ điều hành (**Windows & macOS**) và cấp/kích hoạt bản quyền đa thiết bị `TFTP-...` qua VietQR:
 
 ```bash
 cd web

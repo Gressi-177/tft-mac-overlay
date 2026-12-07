@@ -95,6 +95,8 @@ export function openDatabase(dbPath = resolveDatabasePath()) {
       license_id INTEGER NOT NULL REFERENCES licenses(id) ON DELETE CASCADE,
       hardware_id TEXT NOT NULL,
       device_name TEXT NOT NULL,
+      os_platform TEXT NOT NULL DEFAULT 'macos',
+      os_version TEXT NOT NULL DEFAULT '',
       macos_version TEXT NOT NULL DEFAULT '',
       app_version TEXT NOT NULL DEFAULT '2.0.0',
       last_seen_at TEXT NOT NULL,
@@ -233,6 +235,24 @@ export function openDatabase(dbPath = resolveDatabasePath()) {
   db.liveSnapshotPath = dbPath !== ':memory:'
     ? path.join(path.dirname(dbPath), 'live_snapshot_cache.json')
     : null;
+
+  const deviceCols = new Set(db.prepare('PRAGMA table_info(device_activations)').all().map((c) => c.name));
+  if (!deviceCols.has('os_platform') || !deviceCols.has('os_version')) {
+    db.exec('BEGIN IMMEDIATE;');
+    try {
+      if (!deviceCols.has('os_platform')) {
+        db.exec("ALTER TABLE device_activations ADD COLUMN os_platform TEXT NOT NULL DEFAULT 'macos';");
+      }
+      if (!deviceCols.has('os_version')) {
+        db.exec("ALTER TABLE device_activations ADD COLUMN os_version TEXT NOT NULL DEFAULT '';");
+        db.exec("UPDATE device_activations SET os_version = macos_version WHERE os_version = '' AND macos_version != '';");
+      }
+      db.exec('COMMIT;');
+    } catch (err) {
+      db.exec('ROLLBACK;');
+      throw err;
+    }
+  }
 
   const existingOta = db.prepare('SELECT key FROM ota_configs WHERE key = ?').get('hud_layouts_v2');
   if (!existingOta) {

@@ -4,8 +4,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { createAppServer } from '../server/index.mjs';
-import { RELEASE_VERSION } from '../server/releaseService.mjs';
+import { RELEASE_VERSION, FALLBACK_WIN_RELEASE_URL } from '../server/releaseService.mjs';
 
 function makeTempDB() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tft-web-test-'));
@@ -752,4 +754,141 @@ test('v5.5 Set 19 Pure Player Engine, 8-Player Match Detail API, BXH TierCounts 
   assert.equal(scout.players.length, 2);
   assert.ok(scout.players.every((p) => p.found));
   assert.ok(scout.lobbyConflicts.some((c) => c.label === 'Jhin' && c.players.length === 2));
+});
+
+test('v5.6 Multi-OS Releases, Windows Device Activation, Order Polling & Direct Server Entry', async (t) => {
+  const { dir, dbPath } = makeTempDB();
+  process.env.PAYMENT_WEBHOOK_SECRET = 'test_secret_123';
+  const server = createAppServer({ dbPath });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  // 1. Multi-OS release metadata & Windows redirect + download event logging
+  const winRelRes = await fetch(`${baseUrl}/api/releases/latest?platform=windows`);
+  assert.equal(winRelRes.status, 200);
+  const winRel = await winRelRes.json();
+  assert.equal(winRel.selectedPlatform, 'windows');
+  assert.equal(winRel.platformId, 'windows-x64');
+  assert.ok(winRel.platforms?.macos && winRel.platforms?.windows);
+
+  const winDlRes = await fetch(`${baseUrl}/api/releases/download?platform=windows`, { redirect: 'manual' });
+  assert.equal(winDlRes.status, 302);
+  assert.equal(winDlRes.headers.get('location'), FALLBACK_WIN_RELEASE_URL);
+  const dlRow = server.db.prepare("SELECT platform FROM download_events WHERE platform = 'windows-x64'").get();
+  assert.equal(dlRow?.platform, 'windows-x64');
+
+  // 2. Order status polling endpoint & IDOR check
+  const reg1 = await fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'win1@test.local', displayName: 'WinUser1', password: 'password123' })
+  });
+  const u1 = await reg1.json();
+
+  const reg2 = await fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'win2@test.local', displayName: 'WinUser2', password: 'password123' })
+  });
+  const u2 = await reg2.json();
+
+  const ckRes = await fetch(`${baseUrl}/api/billing/checkout`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${u1.token}` },
+    body: JSON.stringify({ planId: 'pro_monthly', paymentMethod: 'vietqr' })
+  });
+  assert.equal(ckRes.status, 201);
+  const ck = await ckRes.json();
+  const orderCode = ck.order.orderCode;
+
+  const pollPending = await fetch(`${baseUrl}/api/billing/orders/${orderCode}`, {
+    headers: { Authorization: `Bearer ${u1.token}` }
+  });
+  assert.equal(pollPending.status, 200);
+  assert.equal((await pollPending.json()).status, 'pending');
+
+  const pollOtherUser = await fetch(`${baseUrl}/api/billing/orders/${orderCode}`, {
+    headers: { Authorization: `Bearer ${u2.token}` }
+  });
+  assert.equal(pollOtherUser.status, 404, 'Must block reading another user order status');
+
+  const hookPayload = JSON.stringify({ orderCode, status: 'paid' });
+  const sig = crypto.createHmac('sha256', 'test_secret_123').update(hookPayload).digest('hex');
+  const hookRes = await fetch(`${baseUrl}/api/webhooks/payment`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-webhook-signature': sig },
+    body: hookPayload
+  });
+  assert.equal(hookRes.status, 200);
+  const hookData = await hookRes.json();
+
+  const pollPaid = await fetch(`${baseUrl}/api/billing/orders/${orderCode}`, {
+    headers: { Authorization: `Bearer ${u1.token}` }
+  });
+  assert.equal(pollPaid.status, 200);
+  const paidOrder = await pollPaid.json();
+  assert.equal(paidOrder.status, 'paid');
+  assert.equal(paidOrder.licenseKey, hookData.licenseKey);
+
+  // 3. Windows device activation & dashboard visibility
+  const actRes = await fetch(`${baseUrl}/api/v1/client/activate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      licenseKey: paidOrder.licenseKey,
+      hardwareId: 'win-hw-guid-sha256-001',
+      deviceName: 'DESKTOP-GAMING',
+      osPlatform: 'windows',
+      osVersion: 'Windows 11 24H2',
+      appVersion: '5.5.0'
+    })
+  });
+  assert.equal(actRes.status, 200);
+  const actData = await actRes.json();
+  assert.equal(actData.osPlatform, 'windows');
+
+  const dashRes = await fetch(`${baseUrl}/api/dashboard`, {
+    headers: { Authorization: `Bearer ${u1.token}` }
+  });
+  const dash = await dashRes.json();
+  assert.equal(dash.devices[0].osPlatform, 'windows');
+  assert.equal(dash.devices[0].osVersion, 'Windows 11 24H2');
+
+  // 4. Direct entry execution (`isDirectRun`) on Windows path
+  const directDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tft-direct-run-'));
+  const serverEntry = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'server', 'index.mjs');
+  const directPort = 4399 + crypto.randomInt(1, 500);
+  const child = spawn(process.execPath, ['--no-warnings', serverEntry], {
+    env: {
+      ...process.env,
+      VERIFY_PORT: String(directPort),
+      HOST: '127.0.0.1',
+      VERIFY_DATABASE_URL: path.join(directDir, 'direct.sqlite')
+    },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+
+  try {
+    let ready = false;
+    for (let i = 0; i < 40; i++) {
+      try {
+        const h = await fetch(`http://127.0.0.1:${directPort}/api/health`);
+        if (h.ok) {
+          ready = true;
+          break;
+        }
+      } catch { /* wait */ }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.equal(ready, true, 'Direct node web/server/index.mjs invocation should listen on Windows');
+  } finally {
+    child.kill('SIGTERM');
+    await new Promise((resolve) => child.once('exit', resolve));
+    fs.rmSync(directDir, { recursive: true, force: true });
+  }
 });

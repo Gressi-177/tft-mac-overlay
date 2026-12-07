@@ -58,7 +58,7 @@
           <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.32c.68-.83 1.14-1.98 1.01-3.13-.98.04-2.16.65-2.86 1.48-.62.72-1.17 1.89-1.02 3.02 1.09.08 2.19-.55 2.87-1.37"/>
           </svg>
-          <span>Tải App macOS</span>
+          <span>Tải App</span>
         </a>
 
         <div class="global-search-wrap">
@@ -137,7 +137,7 @@
 
         <button class="rail-nav-btn" data-view="mac-app">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-          <span class="rail-label">Overlay macOS App</span>
+          <span class="rail-label">Overlay Desktop App</span>
         </button>
       </div>
 
@@ -188,7 +188,7 @@
               <h2>Để Overlay Tự Gợi Ý Đội Hình Trong Trận</h2>
               <p>Nhận diện mảnh đồ, bàn cờ và Shop ngay trong game — đồng bộ 1 chạm từ Web vào App Mac.</p>
               <div class="overlay-promo-actions">
-                <a href="/api/releases/download" class="btn btn-gold btn-sm" id="btn-hero-overlay-dl">Tải Overlay macOS</a>
+                <a href="/api/releases/download" class="btn btn-gold btn-sm" id="btn-hero-overlay-dl">Tải Overlay App</a>
                 <button class="btn btn-dark btn-sm" id="hero-btn-builder">Mở Team Builder 4×7</button>
               </div>
             </div>
@@ -945,9 +945,10 @@
 
             <div class="hero-cta-row">
               <a href="/api/releases/download" class="btn btn-gold btn-lg btn-lg-col" id="btn-hero-download">
-                <span>Tải TFTOverlay v5.4 cho macOS</span>
-                <small id="release-size-label">Apple Silicon • Universal .zip</small>
+                <span id="hero-dl-title">Tải TFTOverlay v5.5 cho Desktop</span>
+                <small id="release-size-label">Apple Silicon / Windows x64</small>
               </a>
+              <a href="/api/releases/download?platform=windows" class="btn btn-dark btn-lg" id="btn-hero-download-alt">Tải bản còn lại</a>
               <button class="btn btn-dark btn-lg" id="btn-goto-pricing">Nâng cấp Plus</button>
             </div>
 
@@ -992,7 +993,7 @@
       <!-- VIEW 11: PRICING & PLUS SUBSCRIPTION -->
       <section class="app-view hidden" id="view-pricing">
         <div class="section-center">
-          <span class="section-tag">Thanh toán VietQR 24/7 · Tặng 3 lượt dùng thử Plus mỗi ngày trên App Mac</span>
+          <span class="section-tag">Thanh toán VietQR 24/7 · Tặng 3 lượt dùng thử Plus mỗi ngày trên App Desktop</span>
           <h2>Chọn Gói Hội Viên TFTOverlay Plus</h2>
           <p class="muted">Tra cứu toàn bộ Web Đội hình, Đồ Ornn, Smeech 9 Tộc &amp; Team Builder miễn phí. Nâng cấp Plus để mở khóa Gợi Ý Xoay Bài #1, Toán Bể Tướng &amp; Phân Tích GPI Sau Trận.</p>
         </div>
@@ -1009,7 +1010,7 @@
               <p id="dash-user-email" class="muted"></p>
             </div>
             <div style="display:flex;gap:8px;">
-              <a href="/api/releases/download" class="btn btn-dark btn-sm">Tải bản mới nhất</a>
+              <a href="/api/releases/download" class="btn btn-dark btn-sm" id="btn-account-download">Tải bản mới nhất</a>
               <button class="btn btn-dark btn-sm" id="btn-logout">Đăng xuất</button>
             </div>
           </div>
@@ -1017,12 +1018,12 @@
           <div class="dash-grid">
             <div class="moba-card">
               <h3>Mã Bản Quyền Plus</h3>
-              <p class="muted" style="font-size:13px;">Dán mã <code>TFTP-...</code> vào mục <b>Bản quyền Pro</b> trong Meta Hub trên macOS.</p>
+              <p class="muted" style="font-size:13px;">Dán mã <code>TFTP-...</code> vào mục <b>Bản quyền Pro</b> trong Meta Hub trên Desktop App.</p>
               <div id="dash-licenses-list" class="stack-list"></div>
             </div>
             <div class="moba-card">
               <h3>Thiết Bị Đã Kích Hoạt</h3>
-              <p class="muted" style="font-size:13px;">Quản lý danh sách máy Mac đang sử dụng bản quyền và gỡ máy cũ khi đổi thiết bị.</p>
+              <p class="muted" style="font-size:13px;">Quản lý danh sách thiết bị (Windows / macOS) đang sử dụng bản quyền và gỡ máy cũ khi đổi thiết bị.</p>
               <div id="dash-devices-list" class="stack-list"></div>
             </div>
           </div>
@@ -1180,12 +1181,12 @@
 
       <div id="ck-success-view" class="hidden success-box">
         <div class="success-badge">Kích hoạt bản quyền Plus thành công</div>
-        <p class="muted">Mã kích hoạt dành cho ứng dụng TFTOverlay trên macOS của bạn:</p>
+        <p class="muted">Mã kích hoạt dành cho ứng dụng TFTOverlay (Windows / macOS) của bạn:</p>
         <div class="license-key-hero">
           <code id="ck-issued-key">TFTP-XXXX-XXXX-XXXX-XXXX</code>
           <button class="btn btn-gold btn-sm" id="btn-copy-issued-key">Sao chép mã</button>
         </div>
-        <p class="muted" style="font-size:12.5px;">Mở <b>TFTOverlay.app ➔ Bản quyền Pro</b> trong thanh bên và dán mã trên.</p>
+        <p class="muted" style="font-size:12.5px;">Mở <b>TFTOverlay ➔ Bản quyền Pro</b> trong thanh bên và dán mã trên.</p>
         <button class="btn btn-dark btn-full" id="btn-goto-dashboard">Đi tới Dashboard Quản Lý Thiết Bị</button>
       </div>
     </div>

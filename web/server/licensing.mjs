@@ -33,7 +33,7 @@ export const PLANS = [
       'Toán Siêu Bội Bể Tướng (E[Gold], Tỉ lệ 2★/3★ theo nhà tranh)',
       'Dự Phóng Lãi Kép Stage 4-2 & Cảnh Báo Bẫy Lõi theo HP',
       'Phân Tích 5 Trục GPI Sau Trận & Gợi ý Đi Chợ ưu tiên',
-      'Kích hoạt đồng thời tối đa 2 máy Mac (Hỗ trợ Offline 7 ngày)'
+      'Kích hoạt đồng thời tối đa 2 thiết bị (Windows / macOS, Offline 7 ngày)'
     ]
   },
   {
@@ -51,7 +51,7 @@ export const PLANS = [
       'Chấm hạng Lõi theo đúng bài đang ghim & Mở khóa Smeech/Tộc ẩn',
       'Tự động đồng bộ OTA cấu hình HUD khi Riot vá phiên bản mới',
       'Lưu không giới hạn Bài Tủ & đội hình từ Team Builder',
-      'Kích hoạt đồng thời tối đa 2 máy Mac'
+      'Kích hoạt đồng thời tối đa 2 thiết bị (Windows / macOS)'
     ]
   },
   {
@@ -67,7 +67,7 @@ export const PLANS = [
     features: [
       'Mở khóa Pro vĩnh viễn cho mọi mùa ĐTCL tương lai',
       'Không cần gia hạn định kỳ hàng tháng/mùa',
-      'Kích hoạt tối đa 3 máy Mac (Home + MacBook + Studio)',
+      'Kích hoạt tối đa 3 thiết bị (Windows PC + MacBook + Studio)',
       'Huy hiệu Founder & quyền truy cập sớm tính năng Beta'
     ]
   }
@@ -146,13 +146,24 @@ export function grantLicenseDirect(db, { userId, planId, maxDevicesOverride = nu
   return db.prepare('SELECT * FROM licenses WHERE id = ?').get(info.lastInsertRowid);
 }
 
-export function activateClientDevice(db, { licenseKey, hardwareId, deviceName, macosVersion, appVersion }) {
+function normalizeOsPlatform(osPlatform, macosVersion) {
+  const raw = String(osPlatform || '').trim().toLowerCase();
+  if (raw.startsWith('win')) return 'windows';
+  if (raw.startsWith('mac') || raw.startsWith('darwin')) return 'macos';
+  if (String(macosVersion || '').trim()) return 'macos';
+  return 'macos';
+}
+
+export function activateClientDevice(db, { licenseKey, hardwareId, deviceName, osPlatform, osVersion, macosVersion, appVersion }) {
   const cleanKey = String(licenseKey || '').trim().toUpperCase();
   const cleanHw = String(hardwareId || '').trim();
-  const cleanDevice = String(deviceName || 'Mac').trim().slice(0, 80);
+  const platform = normalizeOsPlatform(osPlatform, macosVersion);
+  const cleanDevice = String(deviceName || (platform === 'windows' ? 'Windows PC' : 'Mac')).trim().slice(0, 80);
+  const cleanOsVer = String(osVersion ?? macosVersion ?? '').trim().slice(0, 40);
+  const legacyMacVer = platform === 'macos' ? cleanOsVer : String(macosVersion || '').trim().slice(0, 40);
 
   if (!cleanKey || !cleanHw) {
-    return { ok: false, statusCode: 400, error: 'Thiếu mã bản quyền hoặc mã định danh máy Mac.' };
+    return { ok: false, statusCode: 400, error: 'Thiếu mã bản quyền hoặc mã định danh thiết bị.' };
   }
 
   const lic = db.prepare('SELECT * FROM licenses WHERE license_key = ?').get(cleanKey);
@@ -176,20 +187,20 @@ export function activateClientDevice(db, { licenseKey, hardwareId, deviceName, m
 
   if (existingDevice) {
     db.prepare(
-      'UPDATE device_activations SET device_name = ?, macos_version = ?, app_version = ?, last_seen_at = ? WHERE id = ?'
-    ).run(cleanDevice, String(macosVersion || ''), String(appVersion || '2.0.0'), nowIso, existingDevice.id);
+      'UPDATE device_activations SET device_name = ?, os_platform = ?, os_version = ?, macos_version = ?, app_version = ?, last_seen_at = ? WHERE id = ?'
+    ).run(cleanDevice, platform, cleanOsVer, legacyMacVer, String(appVersion || '2.0.0'), nowIso, existingDevice.id);
   } else {
     if (activeCount >= lic.max_devices) {
       return {
         ok: false,
         statusCode: 409,
-        error: `Mã đã đạt giới hạn ${lic.max_devices}/${lic.max_devices} máy Mac. Hãy gỡ bớt máy cũ trong Web Dashboard.`
+        error: `Mã đã đạt giới hạn ${lic.max_devices}/${lic.max_devices} thiết bị. Hãy gỡ bớt máy cũ trong Web Dashboard.`
       };
     }
     db.prepare(`
-      INSERT INTO device_activations (license_id, hardware_id, device_name, macos_version, app_version, last_seen_at, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(lic.id, cleanHw, cleanDevice, String(macosVersion || ''), String(appVersion || '2.0.0'), nowIso, nowIso);
+      INSERT INTO device_activations (license_id, hardware_id, device_name, os_platform, os_version, macos_version, app_version, last_seen_at, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(lic.id, cleanHw, cleanDevice, platform, cleanOsVer, legacyMacVer, String(appVersion || '2.0.0'), nowIso, nowIso);
     activeCount += 1;
   }
 
@@ -205,6 +216,7 @@ export function activateClientDevice(db, { licenseKey, hardwareId, deviceName, m
       licenseKey: lic.license_key,
       planId: lic.plan_id,
       planName: plan?.name || 'TFTOverlay Pro',
+      osPlatform: platform,
       expiresAt: lic.expires_at,
       maxDevices: lic.max_devices,
       activeDevices: activeCount,
@@ -214,11 +226,11 @@ export function activateClientDevice(db, { licenseKey, hardwareId, deviceName, m
   };
 }
 
-export function verifyClientDevice(db, { licenseKey, hardwareId, deviceName, macosVersion, appVersion }) {
+export function verifyClientDevice(db, { licenseKey, hardwareId, deviceName, osPlatform, osVersion, macosVersion, appVersion }) {
   const cleanKey = String(licenseKey || '').trim().toUpperCase();
   const cleanHw = String(hardwareId || '').trim();
   if (!cleanKey || !cleanHw) {
-    return { ok: false, statusCode: 400, error: 'Thiếu mã bản quyền hoặc mã định danh máy Mac.' };
+    return { ok: false, statusCode: 400, error: 'Thiếu mã bản quyền hoặc mã định danh thiết bị.' };
   }
 
   const lic = db.prepare('SELECT * FROM licenses WHERE license_key = ?').get(cleanKey);
@@ -240,10 +252,16 @@ export function verifyClientDevice(db, { licenseKey, hardwareId, deviceName, mac
   }
 
   const nowIso = new Date().toISOString();
-  const cleanDevice = String(deviceName || existingDevice.device_name || 'Mac').trim().slice(0, 80);
+  const platform = osPlatform
+    ? normalizeOsPlatform(osPlatform, macosVersion)
+    : (existingDevice.os_platform || 'macos');
+  const cleanDevice = String(deviceName || existingDevice.device_name || (platform === 'windows' ? 'Windows PC' : 'Mac')).trim().slice(0, 80);
+  const cleanOsVer = String(osVersion ?? macosVersion ?? existingDevice.os_version ?? existingDevice.macos_version ?? '').trim().slice(0, 40);
+  const legacyMacVer = platform === 'macos' ? cleanOsVer : String(macosVersion || existingDevice.macos_version || '').trim().slice(0, 40);
+
   db.prepare(
-    'UPDATE device_activations SET device_name = ?, macos_version = ?, app_version = ?, last_seen_at = ? WHERE id = ?'
-  ).run(cleanDevice, String(macosVersion || existingDevice.macos_version || ''), String(appVersion || '3.0.0'), nowIso, existingDevice.id);
+    'UPDATE device_activations SET device_name = ?, os_platform = ?, os_version = ?, macos_version = ?, app_version = ?, last_seen_at = ? WHERE id = ?'
+  ).run(cleanDevice, platform, cleanOsVer, legacyMacVer, String(appVersion || '3.0.0'), nowIso, existingDevice.id);
 
   const activeCount = db.prepare('SELECT COUNT(*) AS cnt FROM device_activations WHERE license_id = ?').get(lic.id)?.cnt || 1;
   const otaRow = db.prepare('SELECT payload_json FROM ota_configs WHERE key = ?').get('hud_layouts_v2');
@@ -258,6 +276,7 @@ export function verifyClientDevice(db, { licenseKey, hardwareId, deviceName, mac
       licenseKey: lic.license_key,
       planId: lic.plan_id,
       planName: plan?.name || 'TFTOverlay Pro',
+      osPlatform: platform,
       expiresAt: lic.expires_at,
       maxDevices: lic.max_devices,
       activeDevices: activeCount,
