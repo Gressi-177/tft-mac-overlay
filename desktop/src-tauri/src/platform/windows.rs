@@ -2,8 +2,9 @@ use super::{sha256_prefix32, windows_sys, GameWindowBounds, PlatformOverlay, Rio
 use std::path::PathBuf;
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::Graphics::Dwm::{
-    DwmSetWindowAttribute, DWMNCRP_DISABLED, DWMWA_NCRENDERING_POLICY,
+    DwmSetWindowAttribute, DWMNCRP_DISABLED, DWMWA_BORDER_COLOR, DWMWA_NCRENDERING_POLICY,
     DWMWA_TRANSITIONS_FORCEDISABLED, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
+    DWMWCP_ROUND,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetForegroundWindow, GetWindowLongPtrW, SetForegroundWindow,
@@ -28,7 +29,9 @@ impl PlatformOverlay for WindowsPlatform {
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex as isize);
             let affinity = if capture_excluded { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
             let _ = SetWindowDisplayAffinity(hwnd, affinity);
-            let corner = DWMWCP_DONOTROUND.0 as u32;
+            let border_none: u32 = 0xFFFFFFFE; // DWMWA_COLOR_NONE removes Win11 1px white corner border
+            let _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &border_none as *const _ as *const _, 4);
+            let corner = if capture_excluded { DWMWCP_DONOTROUND.0 as u32 } else { DWMWCP_ROUND.0 as u32 };
             let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corner as *const _ as *const _, 4);
             let ncrp = DWMNCRP_DISABLED.0 as u32;
             let _ = DwmSetWindowAttribute(hwnd, DWMWA_NCRENDERING_POLICY, &ncrp as *const _ as *const _, 4);
@@ -92,20 +95,58 @@ impl PlatformOverlay for WindowsPlatform {
     fn riot_paths(&self) -> RiotPaths {
         let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
         let mut lockfiles = Vec::new();
+        let mut lol_roots = Vec::new();
         if let Ok(custom) = std::env::var("RIOT_LOCKFILE_PATH") { lockfiles.push(PathBuf::from(custom)); }
-        lockfiles.push(PathBuf::from(r"C:\Riot Games\League of Legends\lockfile"));
-        lockfiles.push(PathBuf::from(r"D:\Riot Games\League of Legends\lockfile"));
-        lockfiles.push(local.join(r"Riot Games\League of Legends\lockfile"));
+        for root in discover_riot_install_roots() {
+            lockfiles.push(root.join("lockfile"));
+            if root.to_string_lossy().to_lowercase().contains("league of legends") {
+                lol_roots.push(root);
+            }
+        }
+        for fallback in [
+            PathBuf::from(r"C:\Riot Games\League of Legends"),
+            PathBuf::from(r"D:\Riot Games\League of Legends"),
+            PathBuf::from(r"D:\Games\Riot Games\League of Legends"),
+            local.join(r"Riot Games\League of Legends"),
+        ] {
+            lockfiles.push(fallback.join("lockfile"));
+            lol_roots.push(fallback);
+        }
         let log_dir = local.join(r"TFT\Saved\Logs");
         let tft_log = std::env::var_os("TFT_LOG_PATH").map(PathBuf::from).unwrap_or_else(|| log_dir.join("TFT.log"));
+        let unreal_ini = local.join(r"TFT\Saved\Config\WindowsClient\GameUserSettings.ini");
+        let lol_cfg_root = lol_roots.into_iter().find(|r| r.join("Config").exists())
+            .unwrap_or_else(|| PathBuf::from(r"C:\Riot Games\League of Legends"));
         RiotPaths {
             lockfile_candidates: lockfiles,
             tft_log_path: tft_log,
             eog_stats_path: log_dir.join("TFTEoGStats.json"),
-            persisted_settings_path: PathBuf::from(r"C:\Riot Games\League of Legends\Config\PersistedSettings.json"),
-            game_cfg_path: PathBuf::from(r"C:\Riot Games\League of Legends\Config\game.cfg"),
+            persisted_settings_path: lol_cfg_root.join(r"Config\PersistedSettings.json"),
+            game_cfg_path: if unreal_ini.exists() { unreal_ini } else { lol_cfg_root.join(r"Config\game.cfg") },
         }
     }
+}
+
+pub fn reassert_topmost(hwnd_raw: isize) {
+    if hwnd_raw == 0 { return; }
+    unsafe {
+        let _ = SetWindowPos(HWND(hwnd_raw as *mut _), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+}
+
+fn discover_riot_install_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    let Ok(raw) = std::fs::read_to_string(r"C:\ProgramData\Riot Games\RiotClientInstalls.json") else {
+        return roots;
+    };
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else { return roots; };
+    if let Some(map) = val.get("associated_client").and_then(|v| v.as_object()) {
+        for key in map.keys() {
+            let p = PathBuf::from(key);
+            if p.exists() { roots.push(p); }
+        }
+    }
+    roots
 }
 
 #[cfg(test)]

@@ -59,13 +59,24 @@ pub fn copy_to_clipboard(text: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn set_top_dock_expanded(app: AppHandle, expanded: bool) -> Result<(), String> {
+    let (w, h) = if expanded { (468.0, 168.0) } else { (360.0, 40.0) };
+    set_top_dock_bounds(app, w, h)
+}
+
+#[tauri::command]
+pub fn set_top_dock_bounds(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("top-dock") {
-        let size = if expanded {
-            LogicalSize::new(460.0, 540.0)
-        } else {
-            LogicalSize::new(280.0, 38.0)
-        };
-        win.set_size(Size::Logical(size)).map_err(|e| e.to_string())?;
+        let w = width.clamp(260.0, 560.0);
+        let h = height.clamp(36.0, 580.0);
+        win.set_size(Size::Logical(LogicalSize::new(w, h))).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn start_top_dock_drag(app: AppHandle) -> Result<(), String> {
+    if let Some(win) = app.get_webview_window("top-dock") {
+        win.start_dragging().map_err(|e| e.to_string())?;
     }
     Ok(())
 }

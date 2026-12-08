@@ -2,7 +2,7 @@ pub mod lcu_client;
 pub mod log_tailer;
 pub mod riot_config;
 
-use crate::platform::{current_platform, DisplayMode, GameWindowBounds};
+use crate::platform::{current_platform, GameWindowBounds};
 use lcu_client::{LcuClient, LcuStatus};
 use log_tailer::TftLogSnapshot;
 use serde::{Deserialize, Serialize};
@@ -22,6 +22,8 @@ pub struct OpponentEntry {
 #[serde(rename_all = "camelCase")]
 pub struct RiotSensorSnapshot {
     pub lcu_connected: bool,
+    pub game_client_running: bool,
+    pub detected_source: String,
     pub phase: String,
     pub region: String,
     pub self_riot_id: Option<String>,
@@ -41,32 +43,34 @@ pub fn collect_sensor_snapshot(lcu: &LcuClient, lcu_status: Option<LcuStatus>, _
     let eog_file = log_tailer::read_eog_file(&paths.eog_stats_path);
     let ui_scale = riot_config::read_ui_scale(&paths.persisted_settings_path, &paths.game_cfg_path);
     let game_window = platform.locate_game_window();
-    let fullscreen_warn = game_window
-        .as_ref()
-        .map(|w| w.display_mode == DisplayMode::ExclusiveFullscreen)
-        .unwrap_or(false);
+    let game_running = game_window.is_some();
+    let fullscreen_warn = game_running && riot_config::is_true_exclusive_fullscreen(&paths.game_cfg_path);
     let _ = lcu;
 
-    let (lcu_connected, phase, lcu_self, lcu_game_id, lcu_queue, lcu_opps, lcu_eog) = match lcu_status {
-        Some(s) => (
-            true,
-            s.phase,
-            s.self_riot_id,
-            s.game_id,
-            s.queue_id,
-            s.opponents,
-            s.eog_stats,
-        ),
-        None => (false, "Idle".into(), None, None, None, Vec::new(), None),
+    let (log_region, log_self, log_phase, log_game_id, log_queue, log_opps) = match log_snap {
+        Some(ls) => (ls.region, ls.self_riot_id, ls.phase, ls.game_id, ls.queue_id, ls.opponents),
+        None => ("VN2".into(), None, None, None, None, Vec::new()),
     };
 
-    let (log_region, log_self, log_game_id, log_queue, log_opps) = match log_snap {
-        Some(ls) => (ls.region, ls.self_riot_id, ls.game_id, ls.queue_id, ls.opponents),
-        None => ("VN2".into(), None, None, None, Vec::new()),
+    let (lcu_connected, detected_source, phase, lcu_self, lcu_game_id, lcu_queue, lcu_opps, lcu_eog) = match lcu_status {
+        Some(s) => (true, "lcu".to_string(), s.phase, s.self_riot_id, s.game_id, s.queue_id, s.opponents, s.eog_stats),
+        None if game_running => (
+            true,
+            "standalone_tft".to_string(),
+            log_phase.unwrap_or_else(|| "Frontend".into()),
+            None,
+            None,
+            None,
+            Vec::new(),
+            None,
+        ),
+        None => (false, "idle".to_string(), "Idle".into(), None, None, None, Vec::new(), None),
     };
 
     RiotSensorSnapshot {
         lcu_connected,
+        game_client_running: game_running,
+        detected_source,
         phase,
         region: log_region,
         self_riot_id: lcu_self.or(log_self),

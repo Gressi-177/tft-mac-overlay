@@ -12,6 +12,7 @@ const MAX_TAIL_BYTES: u64 = 3_000_000;
 pub struct TftLogSnapshot {
     pub region: String,
     pub self_riot_id: Option<String>,
+    pub phase: Option<String>,
     pub game_id: Option<String>,
     pub queue_id: Option<i64>,
     pub opponents: Vec<OpponentEntry>,
@@ -44,7 +45,8 @@ pub fn parse_log_texts(header_text: &str, tail_text: &str) -> TftLogSnapshot {
     let self_riot_id = extract_latest_self_id(tail_text).or_else(|| extract_latest_self_id(header_text));
     let self_lower = self_riot_id.as_ref().map(|s| s.to_lowercase());
     let self_name_only = self_lower.as_deref().and_then(|s| s.split('#').next()).map(|s| s.to_string());
-    let (mut game_id, mut queue_id, mut opponents) = (None, None, Vec::new());
+    let (phase, mut queue_id) = extract_standalone_phase_and_queue(tail_text);
+    let (mut game_id, mut opponents) = (None, Vec::new());
 
     for line in tail_text.lines().rev() {
         if !line.contains("tbdGameDtoV1") || !line.contains("alliedTeam") { continue; }
@@ -52,7 +54,7 @@ pub fn parse_log_texts(header_text: &str, tail_text: &str) -> TftLogSnapshot {
         if start > end { continue; }
         if let Some((gid, qid, entries)) = decode_team_builder_line(&line[start..=end]) {
             game_id = gid;
-            queue_id = qid;
+            if qid.is_some() { queue_id = qid; }
             opponents = entries.into_iter().filter(|e| {
                 self_lower.as_deref() != Some(e.riot_id.to_lowercase().as_str())
                     && self_name_only.as_deref() != Some(e.game_name.to_lowercase().as_str())
@@ -60,7 +62,7 @@ pub fn parse_log_texts(header_text: &str, tail_text: &str) -> TftLogSnapshot {
             if !opponents.is_empty() { break; }
         }
     }
-    TftLogSnapshot { region, self_riot_id, game_id, queue_id, opponents }
+    TftLogSnapshot { region, self_riot_id, phase, game_id, queue_id, opponents }
 }
 
 pub fn read_eog_file(path: &Path) -> Option<Value> {
@@ -69,14 +71,58 @@ pub fn read_eog_file(path: &Path) -> Option<Value> {
 }
 
 fn extract_region(text: &str) -> Option<String> {
-    let marker = "-riotgamesapi-settings=";
-    let idx = text.find(marker)?;
-    let token: String = text[idx + marker.len()..].chars().take_while(|c| !c.is_whitespace()).collect();
-    if token.is_empty() { return None; }
-    let rem = token.len() % 4;
-    let padded = if rem == 0 { token } else { format!("{token}{}", "=".repeat(4 - rem)) };
-    let val: Value = serde_json::from_slice(&STANDARD.decode(padded).ok()?).ok()?;
-    val.get("default_region").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(|s| s.to_uppercase())
+    if let Some(idx) = text.find("-riotgamesapi-settings=") {
+        let token: String = text[idx + 23..].chars().take_while(|c| !c.is_whitespace()).collect();
+        if !token.is_empty() {
+            let rem = token.len() % 4;
+            let padded = if rem == 0 { token } else { format!("{token}{}", "=".repeat(4 - rem)) };
+            if let Ok(bytes) = STANDARD.decode(padded) {
+                if let Ok(val) = serde_json::from_slice::<Value>(&bytes) {
+                    if let Some(reg) = val.get("default_region").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+                        return Some(reg.to_uppercase());
+                    }
+                }
+            }
+        }
+    }
+    let marker = "\"platformId\":\"";
+    if let Some(pos) = text.rfind(marker) {
+        let reg: String = text[pos + marker.len()..].chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+        if !reg.is_empty() { return Some(reg.to_uppercase()); }
+    }
+    None
+}
+
+fn extract_standalone_phase_and_queue(tail_text: &str) -> (Option<String>, Option<i64>) {
+    let mut phase: Option<String> = None;
+    let mut queue_id: Option<i64> = None;
+    for line in tail_text.lines() {
+        for qm in ["ActiveQueueId=[", "QueueId[", "to ["] {
+            if let Some(pos) = line.find(qm) {
+                let digits: String = line[pos + qm.len()..].chars().take_while(|c| c.is_ascii_digit()).collect();
+                if let Ok(q) = digits.parse::<i64>() {
+                    if q >= 1000 { queue_id = Some(q); }
+                }
+            }
+        }
+        if line.contains("Entering LobbyState[ETFTLobbyState::InGame]") {
+            phase = Some("InProgress".into());
+        } else if line.contains("Profile[ETFTLoadingBundle::Match]") && phase.as_deref() != Some("InProgress") {
+            phase = Some("GameStart".into());
+        } else if line.contains("Entering LobbyState[ETFTLobbyState::Matchmaking]") || line.contains("\"phaseName\":\"CHAMPION_SELECT\"") {
+            phase = Some("Matchmaking".into());
+        } else if line.contains("Entering LobbyState[ETFTLobbyState::EndOfGame") || line.contains("[WB_EOG_Layout") {
+            phase = Some("EndOfGame".into());
+        } else if line.contains("Entering LobbyState[ETFTLobbyState::SoloMode]")
+            || line.contains("Entering LobbyState[ETFTLobbyState::Party]")
+            || line.contains("Loading 3d level[Lobby_")
+        {
+            phase = Some("Lobby".into());
+        } else if line.contains("Entering LobbyState[ETFTLobbyState::Frontend]") || line.contains("GameModeName[Frontend") {
+            phase = Some("Frontend".into());
+        }
+    }
+    (phase, queue_id)
 }
 
 fn extract_latest_self_id(text: &str) -> Option<String> {
@@ -93,7 +139,10 @@ fn extract_latest_self_id(text: &str) -> Option<String> {
 
 fn decode_team_builder_line(outer_json: &str) -> Option<(Option<String>, Option<i64>, Vec<OpponentEntry>)> {
     let outer: Value = serde_json::from_str(outer_json).ok()?;
-    let inner: Value = serde_json::from_str(outer.pointer("/payload/payload")?.as_str()?).ok()?;
+    let inner: Value = match outer.pointer("/payload/payload").and_then(|v| v.as_str()) {
+        Some(raw) => serde_json::from_str(raw).ok()?,
+        None => outer,
+    };
     let team = inner.pointer("/championSelectState/cells/alliedTeam")?.as_array()?;
     let game_id = inner.get("gameId").and_then(|v| v.as_i64().map(|n| n.to_string()))
         .or_else(|| inner.get("contextId").and_then(|v| v.as_str()).map(|s| s.to_string()));
@@ -125,5 +174,18 @@ mod tests {
         let parsed = parse_log_texts(&format!("-riotgamesapi-settings={settings}"), &format!("Player display name update received: Me#VN2\ntbdGameDtoV1 alliedTeam {outer}"));
         assert_eq!(parsed.region, "VN2");
         assert_eq!(parsed.opponents.len(), 2);
+
+        let standalone_tail = format!(
+            "RGIOPRms: payload '{{\"player\":{{\"platformId\":\"VN2\"}}}}'\n\
+             TFT: [Standalone] ActiveQueueId=[1100]\n\
+             TFT: [Standalone] Entering LobbyState[ETFTLobbyState::SoloMode]\n\
+             RGIOPRms: resource 'teambuilder/v1/tbdGameDtoV1/tft' payload '{inner}'\n\
+             TFT: [Client] Entering LobbyState[ETFTLobbyState::InGame]"
+        );
+        let st = parse_log_texts("", &standalone_tail);
+        assert_eq!(st.region, "VN2");
+        assert_eq!(st.phase.as_deref(), Some("InProgress"));
+        assert_eq!(st.queue_id, Some(1100));
+        assert_eq!(st.opponents.len(), 3);
     }
 }

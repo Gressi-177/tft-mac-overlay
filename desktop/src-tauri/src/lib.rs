@@ -55,18 +55,23 @@ pub fn run() {
                 }
             }
         }))
-        .on_window_event(|win, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if matches!(win.label(), "top-dock" | "quick-palette" | "spatial-ar") {
-                    api.prevent_close();
-                    let _ = win.hide();
+        .on_window_event(|win, event| match event {
+            tauri::WindowEvent::CloseRequested { api, .. } if matches!(win.label(), "top-dock" | "quick-palette" | "spatial-ar") => {
+                api.prevent_close();
+                let _ = win.hide();
+            }
+            tauri::WindowEvent::Moved(pos) if win.label() == "top-dock" && pos.x > -16000 && pos.y > -16000 => {
+                if let Ok(mut guard) = win.app_handle().state::<AppState>().pending_dock_pos.lock() {
+                    *guard = Some((pos.x, pos.y));
                 }
             }
+            _ => {}
         })
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(move |app| {
             platform::window_bridge::apply_native_window_styles(&app.handle());
+            platform::window_bridge::restore_top_dock_pos(&app.handle(), &db);
             ui_verifier::maybe_arm_timeout(&app.handle());
             setup_tray(&app.handle());
             hotkey_manager::register_hotkeys(&app.handle());
@@ -92,6 +97,8 @@ pub fn run() {
             commands::set_pinned_comp,
             commands::copy_to_clipboard,
             commands::set_top_dock_expanded,
+            commands::set_top_dock_bounds,
+            commands::start_top_dock_drag,
             commands::set_ghost_mode_cmd,
             commands::open_meta_hub,
             commands::open_quick_palette,
@@ -172,13 +179,17 @@ fn setup_tray(app: &tauri::AppHandle) {
 
 fn spawn_riot_sensor_loop(app: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
-        let mut interval = tokio::time::interval(Duration::from_secs(3));
+        let mut interval = tokio::time::interval(Duration::from_secs(2));
         loop {
             interval.tick().await;
             let state = app.state::<AppState>();
+            platform::window_bridge::flush_pending_dock_pos(&state);
             let candidates = current_platform().riot_paths().lockfile_candidates;
             let lcu_status = state.lcu_client.poll_status(&candidates).await;
             let snap = collect_sensor_snapshot(&state.lcu_client, lcu_status, ());
+            if snap.game_window.as_ref().map(|g| g.is_foreground).unwrap_or(false) {
+                platform::window_bridge::reassert_overlay_topmost(&app);
+            }
             if let Ok(mut guard) = state.latest_sensor.lock() { *guard = snap.clone(); }
             let _ = app.emit("riot-sensor-update", &snap);
         }
