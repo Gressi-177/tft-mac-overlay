@@ -9,15 +9,15 @@
   "app": {
     "withGlobalTauri": true,
     "security": {
-      "csp": "default-src 'self' ipc: http://ipc.localhost; script-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost http://localhost:* http://127.0.0.1:* https:; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset: http://asset.localhost"
+      "csp": "default-src 'self' ipc: http://ipc.localhost; script-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost http://localhost:* http://127.0.0.1:* https:; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset: http://asset.localhost https://cdn.metatft.com https://raw.communitydragon.org"
     },
     "windows": [
       {
         "label": "top-dock",
         "title": "TFTOverlay",
         "url": "top-dock.html",
-        "width": 460,
-        "height": 540,
+        "width": 360,
+        "height": 40,
         "x": 24,
         "y": 16,
         "decorations": false,

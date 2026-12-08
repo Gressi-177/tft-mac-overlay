@@ -1,8 +1,8 @@
 use super::{classify_display_mode, GameWindowBounds};
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
-use windows::core::PCWSTR;
-use windows::Win32::Foundation::{BOOL, GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, POINT, RECT};
+use windows::core::{PCWSTR, PWSTR};
+use windows::Win32::Foundation::{BOOL, CloseHandle, GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
     ClientToScreen, GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
@@ -11,10 +11,14 @@ use windows::Win32::System::DataExchange::{
 };
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+use windows::Win32::System::Threading::{
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetClientRect, GetForegroundWindow, GetWindowLongPtrW, GetWindowTextW,
-    IsWindowVisible, GWL_EXSTYLE, GWL_STYLE, WS_CAPTION, WS_EX_TOPMOST, WS_POPUP,
+    GetWindowThreadProcessId, IsWindowVisible, GWL_EXSTYLE, GWL_STYLE, WS_CAPTION, WS_EX_TOPMOST,
+    WS_POPUP,
 };
 
 const CF_UNICODETEXT_ID: u32 = 13;
@@ -27,6 +31,24 @@ pub fn read_wide_text(buf: &[u16], len: usize) -> String {
         .to_string()
 }
 
+unsafe fn query_hwnd_exe_lower(hwnd: HWND) -> Option<String> {
+    let mut pid: u32 = 0;
+    let _ = GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    if pid == 0 {
+        return None;
+    }
+    let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+    let mut buf = [0u16; 320];
+    let mut len = buf.len() as u32;
+    let res = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len);
+    let _ = CloseHandle(handle);
+    if res.is_err() || len == 0 {
+        return None;
+    }
+    let full = read_wide_text(&buf, len as usize);
+    full.rsplit(['\\', '/']).next().map(|s| s.to_lowercase())
+}
+
 pub unsafe extern "system" fn enum_game_window_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
     if !IsWindowVisible(hwnd).as_bool() {
         return BOOL(1);
@@ -34,13 +56,25 @@ pub unsafe extern "system" fn enum_game_window_proc(hwnd: HWND, lparam: LPARAM) 
     let mut cls = [0u16; 128];
     let cls_len = GetClassNameW(hwnd, &mut cls) as usize;
     let class_name = read_wide_text(&cls, cls_len);
+    if class_name != "RiotWindowClass" && class_name != "UnrealWindow" {
+        return BOOL(1);
+    }
+
     let mut title = [0u16; 256];
     let title_len = GetWindowTextW(hwnd, &mut title) as usize;
     let win_title = read_wide_text(&title, title_len);
+    let exe_lower = query_hwnd_exe_lower(hwnd).unwrap_or_default();
 
-    let is_tft_match = (class_name == "RiotWindowClass" || class_name == "UnrealWindow")
-        && (win_title.contains("League of Legends") || win_title.contains("Teamfight Tactics"));
-    if !is_tft_match {
+    let exe_match = matches!(
+        exe_lower.as_str(),
+        "tftclient.exe" | "tft-win64-shipping.exe" | "tft.exe" | "league of legends.exe"
+    );
+    let title_trim = win_title.trim();
+    let title_match = title_trim.eq_ignore_ascii_case("TFT")
+        || title_trim.contains("Teamfight Tactics")
+        || title_trim.contains("Đấu Trường Chân Lý")
+        || title_trim.contains("League of Legends");
+    if !exe_match && !title_match {
         return BOOL(1);
     }
 
